@@ -1,11 +1,26 @@
-# PC FontSize / TextScale unit investigation (rev 1) (Active / Open — IHO-S101-FONT-SIZE)
+# PC FontSize / TextScale unit investigation (rev 1) (Closed — IHO-S101-FONT-SIZE)
 
 Owner: SoftwareArchitecture (2026-12-05). Implement: SoftwareEngineer. Test: SoftwareTester.
-Case id: **`IHO-S101-FONT-SIZE`** (**Active / Open** 2026-12-05). CTest: **`s101_font_size`** — **do not** invent a second CTest name / `FONTSIZE-*` / `FONT-*` / `S101FONT-*` failure-face prefixes.
+Case id: **`IHO-S101-FONT-SIZE`** (**Closed / Done** 2026-12-05). CTest: **`s101_font_size`** — **do not** invent a second CTest name / `FONTSIZE-*` / `FONT-*` / `S101FONT-*` failure-face prefixes. Supersedes Open on tip `f93b7b2` (Open CI [`47486362056`](https://github.com/MasterLivens/S100/actions/runs/47486362056)).
 
-**Status: Active / Open (2026-12-05)** — base **`3d2a569eb1a2fa842de1b7772ebf77febb9b5c42`** (`docs/PROJECT_STATUS.md` resume; push CI [`47350961810`](https://github.com/MasterLivens/S100/actions/runs/47350961810) Ubuntu+Win dual-green). MIN YE named this candidate as next at 2026-12-05 13:30 (Asia/Shanghai); Planner Open freeze same day. Oral “字体修改” follows the already-written investigation scope — **not** an instruction to change drawing immediately. **needs Eng** (not docs-close-only): investigate units, record status quo, complete the unit-contract draft. Contract display stays **rev 1**. After Closed next: **TBD** (do **not** invent; do **not** implement a unit correction in this tip).
+**Status: Closed / Done (2026-12-05)** — Eng tip-truth **`a2fc864`**; Eng CI [`47491695585`](https://github.com/MasterLivens/S100/actions/runs/47491695585) dual-green (Ubuntu 15:02:01 / Windows 15:02:58 Asia/Shanghai; `s101_font_size` on native `s100_tests` — **no Win O1 a/b**); Open `f93b7b2` / Open CI [`47486362056`](https://github.com/MasterLivens/S100/actions/runs/47486362056); base before Open `3d2a569` (CI [`47350961810`](https://github.com/MasterLivens/S100/actions/runs/47350961810)). Tip-truth: in-tree citations completed; `FontSize` / `LocalOffset` units remain **unresolved** from in-repo sources; `TextScale` / `bodySize` N/A or unresolved as recorded; helper `include/s100/text_size.hpp` + CTest **`s101_font_size`** record status quo (`FontSize:10` @96 DPI applied size **38**); **no** change to `mm_to_px` policy or text/symbol/line drawing. Contract display stays **rev 1**. Next: **TBD** (do **not** invent; a unit correction is **not** this Closed tip).
 
 **Planner freeze (kept — rev 1):** case id **`IHO-S101-FONT-SIZE`**; this tip **first** checks PC `FontSize` / `bodySize` and DPI / TextScale normative units and writes a unit-contract draft; may record status quo under fixed conditions. **Do not** replace millimetres with pixels, and **do not** apply an empirical global scale. **Eng must not change `mm_to_px` or text drawing before an approved unit contract** (the approval for *this* tip is the investigation draft, not a drawing change). CTest was unnamed in-tree — Architecture pins **`s101_font_size`** here; others must not invent a name. Third-party compare cannot replace standard clauses. Do not edit official Lua / catalogues; do not casually change millimetre conversion for symbols or linework; do not reopen Closed tips.
+
+---
+
+## Slice close — IHO-S101-FONT-SIZE 2026-12-05
+
+**Status: Closed / Done** (formal docs close after Eng tip-truth — **not** a unit-policy change / drawing fix / SHIM reopen).
+
+- Evidence: Eng tip-truth `a2fc864`; Eng CI [47491695585](https://github.com/MasterLivens/S100/actions/runs/47491695585) — Ubuntu+Win dual-green; native `s101_font_size` (MUST NOT SKIP); **no Win O1 a/b**. Open tip `f93b7b2` / Open CI [47486362056](https://github.com/MasterLivens/S100/actions/runs/47486362056) dual-green. Base before Open: `3d2a569`.
+- Tip-truth landed: unit-contract draft citation rows filled from in-tree S-101 PC 2.0.0 and code comments; `FontSize` / `LocalOffset` units **unresolved** (not assumed mm or px); `TextScale` confirmed absent on the C++ viewer path and not a PC 2.0.0 context parameter (standard requirement not citable in-repo); `bodySize` N/A in-tree. Extracted current conversion into `include/s100/text_size.hpp`; viewer uses it with intended identical numeric results. CTest **`s101_font_size`** records parse of `FontSize:10` (and default 10) and 96 DPI applied pixel size **38**.
+- Drawing policy unchanged: no change to `mm_to_px` formula, text pixel floor, 2.5 fallback, symbol or line millimetre conversion, or official Lua / catalogues.
+- Failure face stays bare CHECK / cmake `FATAL_ERROR` — do **not** invent `FONTSIZE-*` / `FONT-*` / `S101FONT-*`.
+- **Notes:** next **TBD** (do **not** invent). A later tip would implement any approved unit correction; this Closed tip is not that work. Contract display stays **rev 1**. SHIM / LOAD / DISP-REF / DISPLAY / EDITION / CANCEL / UPD / SIG / FASC / BRIDGE already Closed (do **not** reopen).
+- Boundaries: ≠ unit correction; ≠ EncDotNet/NIWC as normative unit; ≠ SHIM reopen.
+- **Non-goals this close:** inventing the follow-on tip id / `FONTSIZE-*` prefixes; changing `mm_to_px` or text drawing; treating 38-vs-10 as proof the standard unit is wrong; reopen Closed tips; Win O1 a/b / `ci.yml` / new `viewer_*`.
+
 
 ---
 
@@ -22,7 +37,7 @@ Case id: **`IHO-S101-FONT-SIZE`** (**Active / Open** 2026-12-05). CTest: **`s101
 | 7 | **Forbidden in this tip:** changing `mm_to_px`, the text pixel floor, default 2.5 substitution, symbol `scale_factor * mm_to_px(1.0)`, or line width/dash millimetre conversion; editing official Lua / catalogues; empirical 3.8 (or similar) global scale; treating “mm vs px” as already decided. |
 | 8 | **Failure face:** bare CHECK / cmake `FATAL_ERROR` only — do **not** invent `FONTSIZE-*` / `FONT-*` / `S101FONT-*`. |
 | 9 | **Closed next:** **TBD** — do **not** invent. |
-| 10 | **case-ids / docs:** register **Active / Open** this tip; soft-sync architecture, plan, status, handoff pointers. |
+| 10 | **case-ids / docs:** register **Active / Open** this tip → **Closed / Done** on docs-close; soft-sync architecture, plan, status, handoff pointers. |
 
 ---
 
@@ -56,7 +71,7 @@ Fill citations against the catalogues and standards actually used in this repo. 
 | Device DPI vs 0.28 mm/px view-scale assumption | `mm_to_px` uses device `logicalDpiX` (≈0.2646 mm/px at 96). `compute_view_scale_denom` in `src/viewer/main.cpp` assumes 0.28 mm/px. Unchanged this tip. | Related but distinct from the FontSize unit question; both are implementation conventions recorded here, not a new normative decision. | Document only |
 | Auxiliary EncDotNet / NIWC look (historical ≈10 px vs ≈38 px) | Clue only | Not a substitute for the rows above | Auxiliary |
 
-A drawing-policy decision (keep millimetres, switch units, apply TextScale, etc.) is **out of this tip** until this draft is completed and a later approved contract says so.
+A drawing-policy decision (keep millimetres, switch units, apply TextScale, etc.) remains **out of this Closed tip**. In-repo citation rows are complete; units stay unresolved until a later approved contract says otherwise.
 
 **Eng investigation (2026-12-05, Asia/Shanghai), status-quo record only:** extracted the current `mm_to_px` formula and applied text pixel-size rule into `include/s100/text_size.hpp` for CTest `s101_font_size`; viewer results are intended to stay numerically identical. No change to `mm_to_px` policy, the pixel floor, the 2.5 fallback, symbol or line millimetre conversion, or official Lua / catalogues. Citation rows above are filled from in-tree PC 2.0.0 and code comments only; blank units are marked **unresolved**, not assumed to be millimetres or pixels. A later tip (id **TBD**) would implement any approved unit correction.
 
@@ -82,15 +97,17 @@ A drawing-policy decision (keep millimetres, switch units, apply TextScale, etc.
 |------|------|
 | `origin/main` `3d2a569` / CI `47350961810` | Open base (docs resume; dual-green) |
 | `S102-GRID-SHIM-RETIRE` Closed `33509ef` / Eng `14e27bc` | Last implementation Closed — **do not reopen** |
-| Soft Backlog notes in architecture / plan / handoff | Promoted to **Active / Open** this tip — not prior tip-truth |
-| `src/core/drawing_instructions.cpp` FontSize parse | Reuse (record; do not change) |
-| `src/viewer/main.cpp` `mm_to_px` / `prepare_text_job` | Reuse (record; extract-only if needed; do not change results) |
+| Soft Backlog notes in architecture / plan / handoff | Promoted then **Closed** this tip — not a prior tip-truth |
+| Open `f93b7b2` / Open CI `47486362056` | Open docs + Active register |
+| Eng tip-truth `a2fc864` / Eng CI `47491695585` | Landed investigation + `s101_font_size` — **Closed** this tip |
+| `src/core/drawing_instructions.cpp` FontSize parse | Reuse (recorded; not changed) |
+| `src/viewer/main.cpp` `mm_to_px` / `prepare_text_job` | Reuse (helper extract only; results unchanged) |
 
 ---
 
 ## Win / CI policy
 
-| Path | Win @ this Open | Notes |
+| Path | Win @ Closed Eng tip `a2fc864` | Notes |
 |------|-----------------|-------|
 | **`s101_font_size`** (this tip) | **no O1 a/b** | native `s100_tests`; Ubuntu+Win same |
 | `s100_tests` / existing native tests | unchanged | do not drop or rewrite |
@@ -101,8 +118,8 @@ A drawing-policy decision (keep millimetres, switch units, apply TextScale, etc.
 
 ## Docs sync
 
-- Case id in `docs/testing/iho-ctest-case-ids.md` — **Active / Open** this tip.
-- `docs/architecture.md` **next** → **`IHO-S101-FONT-SIZE`** (this contract).
+- Case id in `docs/testing/iho-ctest-case-ids.md` — **Closed / Done** this tip.
+- `docs/architecture.md` **next** → **TBD**.
 - Soft sync: `docs/PROJECT_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/PROJECT_HANDOFF.md`, README pointer.
 
 ## Non-goals

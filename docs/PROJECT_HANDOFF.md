@@ -130,11 +130,11 @@ CI 在 Linux 上等价地使用 `-C Release`、`--timeout 120`，并设置 `S100
 
 运行 viewer / CLI 的示例见 README。最近一次 shim 退役重点回归见工程交接第 4 节；新改动应按影响面选测。
 
-## 8. 字号（Active / Open：`IHO-S101-FONT-SIZE`）
+## 8. 字号（Closed：`IHO-S101-FONT-SIZE`）
 
-MIN YE 已于 2026-12-05 13:30（Asia/Shanghai）点名本项为下一项；规划已 Open freeze。合同见 [`font-size-contract.md`](font-size-contract.md)。本 tip **只做**单位与 DPI / TextScale 调查、现状记录与单位合同草案；**不得**立刻改绘制，**不得**把毫米直接改成像素，也不得用经验系数全局缩放。
+本 tip 已于 2026-12-05 **Closed / Done**。合同见 [`font-size-contract.md`](font-size-contract.md)。落地的是仓库内条款核对、现状记录与 CTest **`s101_font_size`**（`FontSize:10` @96 DPI 应用值为 38）。**没有**改 `mm_to_px` 策略或文字/符号/线划绘制。从仓库内 PC 2.0.0 与代码注释，`FontSize` / `LocalOffset` 的规范单位仍为 **unresolved**；不得把 38-vs-10 的观感差当成已经裁定的标准结论。单位纠正属**后续 tip**（id TBD，不得现编），须另行点名并 freeze 后才能改绘制。
 
-群内曾报告：viewer 将 PC `FontSize:10` 按毫米经 `mm_to_px`（`logicalDpiX`，缺省 96 DPI 时约 10×96/25.4≈38 px，且文字像素大小有下限）换算，观感上比 EncDotNet 将同类值当作约 10 px 时大约 3–4 倍。该线索是**调查起点**，不是“标准单位已被证明写错”的结论，也**不等于**、且**不得重开**已 Closed 的 `S102-GRID-SHIM-RETIRE`。第三方对照不能替代标准条款。CTest 已钉为 **`s101_font_size`**，他人不得另造名称。
+本项**不等于**、且**不得重开**已 Closed 的 `S102-GRID-SHIM-RETIRE`。第三方对照不能替代标准条款。
 
 ## 9. 决策、验收与推送（离开原机器人团队也可执行）
 

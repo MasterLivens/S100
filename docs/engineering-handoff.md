@@ -57,11 +57,11 @@ Windows 请照 `.github/workflows/ci.yml` 配置 Qt 6.7.0、HDF5 和 OpenSSL，�
 
 最近一次 shim 清理重点回归为 `s100_tests`、`s102_deepen_multigrid`、`s102_uncertainty`、`s102_qbc_meta`、`s102_qbc_multigrid`。新改动还需按其影响范围选测，不限于此列表。
 
-## 5. 当前 Active：`IHO-S101-FONT-SIZE`
+## 5. 已 Closed：`IHO-S101-FONT-SIZE`；下一项 TBD
 
-2026-12-05 已点名并 Open freeze。合同见 [`font-size-contract.md`](font-size-contract.md)。CTest 已钉为 **`s101_font_size`**（native `s100_tests`，无 Win O1 a/b）。本 tip 只做单位调查、现状记录与单位合同草案，**不要**改 `mm_to_px` 或文字/符号/线划绘制，**不要**把毫米改成像素或用经验系数缩放。第三方对照不能替代标准条款。单位纠正的实现属后续 tip（id TBD）。
+2026-12-05 本 tip 已 Closed。合同见 [`font-size-contract.md`](font-size-contract.md)。CTest **`s101_font_size`** 记录现状（`FontSize:10` @96 DPI 应用值为 38），未改 `mm_to_px` 策略或绘制。仓库内来源未能裁定规范单位。单位纠正须另经点名与 freeze（id TBD，不得现编），在此之前不要改绘制。
 
-问题线索：PC 的 `FontSize:10` 在 viewer 中被按毫米换算时，96 DPI 下约为 38 px；历史对比报告称 EncDotNet 约为 10 px。该观察是调查起点，不是最终标准结论。
+问题线索：PC 的 `FontSize:10` 在 viewer 中被按毫米换算时，96 DPI 下约为 38 px；历史对比报告称 EncDotNet 约为 10 px。该观察仍是线索，不是最终标准结论。
 
 ## 6. 协作与提交约束
 
@@ -74,4 +74,4 @@ Windows 请照 `.github/workflows/ci.yml` 配置 Qt 6.7.0、HDF5 和 OpenSSL，�
 - 历史环境的 `build-eng` 曾因 Qt / HDF5 配置失败，临时复用旧对象手动编译不是可复现的接手构建方法；优先使用干净目录及 CI 依赖。
 - 原团队有周用量剩余 ≤5% 停工约束。不要把旧日期的用量或重置时间当作当前值；新环境继续任务时应确认适用额度及 owner 的限制。
 
-接手第一步：读最新 `main` → 阅读本说明及上列合同（当前 Active：`docs/font-size-contract.md`）→ 在干净目录复现构建测试。字号 tip 已 Open：按合同调查并落地 `s101_font_size`，不要改绘制。
+接手第一步：读最新 `main` → 阅读本说明及上列合同 → 在干净目录复现构建测试。`IHO-S101-FONT-SIZE` 已 Closed：不要重做调查，也不要在未点名的情况下改 `mm_to_px` 或绘制。下一项 TBD。
