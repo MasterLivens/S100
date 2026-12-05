@@ -57,20 +57,11 @@ Windows 请照 `.github/workflows/ci.yml` 配置 Qt 6.7.0、HDF5 和 OpenSSL，�
 
 最近一次 shim 清理重点回归为 `s100_tests`、`s102_deepen_multigrid`、`s102_uncertainty`、`s102_qbc_meta`、`s102_qbc_multigrid`。新改动还需按其影响范围选测，不限于此列表。
 
-## 5. 后续候选计划（未批准，不是 Active）
+## 5. 当前 Active：`IHO-S101-FONT-SIZE`
 
-架构在群内提出候选 case-id **`IHO-S101-FONT-SIZE`**，等待 MIN YE 确认及 Planner 的 BRIEF / Open freeze；截至本次交接，没有把它登记为 Active。
+2026-12-05 已点名并 Open freeze。合同见 [`font-size-contract.md`](font-size-contract.md)。CTest 已钉为 **`s101_font_size`**（native `s100_tests`，无 Win O1 a/b）。本 tip 只做单位调查、现状记录与单位合同草案，**不要**改 `mm_to_px` 或文字/符号/线划绘制，**不要**把毫米改成像素或用经验系数缩放。第三方对照不能替代标准条款。单位纠正的实现属后续 tip（id TBD）。
 
-问题线索：PC 的 `FontSize:10` 在 viewer 中被按毫米换算时，96 DPI 下约为 38 px；历史对比报告称 EncDotNet 约为 10 px。该观察是调查起点，不是最终标准结论，不应直接全局除以 3.8。
-
-建议获批后按以下顺序开展：
-
-1. 核对相应 PC 版本、标准单位、现有 `FontSize` 解析、绘制 DPI 换算和 TextScale 的职责，形成明确单位合同。
-2. 固定同一样本、比例尺、DPI、字体和截图条件，复现并记录现状；第三方 viewer 只作辅助对照，不替代标准依据。
-3. 按批准合同选择单位修复或显式缩放方案；限定修改范围，不改变符号、碰撞和已有栅格采样语义。
-4. 由 Planner / Arch 定义验收及测试映射，补充单位换算和可视回归，再经 Tester 审核及双平台 CI。
-
-其他未来模块只作为架构文档中的长期候选；接手 agent 不应自行挑选实现。
+问题线索：PC 的 `FontSize:10` 在 viewer 中被按毫米换算时，96 DPI 下约为 38 px；历史对比报告称 EncDotNet 约为 10 px。该观察是调查起点，不是最终标准结论。
 
 ## 6. 协作与提交约束
 
@@ -83,4 +74,4 @@ Windows 请照 `.github/workflows/ci.yml` 配置 Qt 6.7.0、HDF5 和 OpenSSL，�
 - 历史环境的 `build-eng` 曾因 Qt / HDF5 配置失败，临时复用旧对象手动编译不是可复现的接手构建方法；优先使用干净目录及 CI 依赖。
 - 原团队有周用量剩余 ≤5% 停工约束。不要把旧日期的用量或重置时间当作当前值；新环境继续任务时应确认适用额度及 owner 的限制。
 
-接手第一步：读最新 `main` → 阅读本说明及上列合同 → 在干净目录复现构建测试 → 向 MIN YE 确认候选字号工作是否获批；在此之前不启动功能改动。
+接手第一步：读最新 `main` → 阅读本说明及上列合同（当前 Active：`docs/font-size-contract.md`）→ 在干净目录复现构建测试。字号 tip 已 Open：按合同调查并落地 `s101_font_size`，不要改绘制。

@@ -2,67 +2,61 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04，群内「还是由你们继续」）。本文继续记录负责人、进度与当前状况，并保留日后再次移交或暂停的规程。
+项目所有者已决定**仍由原团队继续**（2026-12-04），并已于 2026-12-05 点名下一项 **`IHO-S101-FONT-SIZE`**。本文继续记录负责人、进度与当前状况。
 
 ## 1. 负责人与角色
 
 | 项 | 当前记录 |
 |----|----------|
 | 项目所有者 | MIN YE |
-| **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。依据 MIN YE 2026-12-04 21:13（Asia/Shanghai）在 S100 群的指示「还是由你们继续」。**不再等待外部新 agent。** |
-| 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。若需改流程，须由 MIN YE 明确调整。 |
+| **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
+| 当前 Active | **`IHO-S101-FONT-SIZE`**（2026-12-05 Open）。合同 [`font-size-contract.md`](font-size-contract.md)。CTest **`s101_font_size`**。 |
+| 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
 
 | 项 | 值 |
 |----|----|
 | 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2026-12-04 21:14（Asia/Shanghai） |
-| 分支 | 远端 `main`（已与本地 `arch-project-handoff` 对齐，见第 3 节） |
-| 请求范围 | 所有者决定由原团队继续。本文只更新运作快照；**不**因此自动启动功能开发、**不**把字号候选定为 Active。 |
+| 记录时间 | 2026-12-05 13:40（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（本 Open tip，待审后推送到 `main`） |
+| 请求范围 | 登记 `IHO-S101-FONT-SIZE` 为 Active / Open，并写出调查合同。本 tip **不**改绘制。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-04 21:14（Asia/Shanghai）在架构工作区对 `origin` 执行 `git fetch` 后的核对，**不是**假定 2026-11-24 快照仍自动成立。
+以下为 2026-12-05 13:36（Asia/Shanghai）对账：远端 `main` 仍为 Open 基线，本 Open 文档尚未推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `263eaf916e0edbdceceef238c4f231f7216c166a`（2026-11-24 19:24:17 Asia/Shanghai）。仓库远程分支仍为 `main`。 |
-| 已推送文档栈 | `33509ef` → `96695716f00cee34461ca796f6ff759caf99d03f`（Eng，`docs/engineering-handoff.md`）→ `28cf1e0ccad1e4294269ca2ddd834ccfc8dc7bab`（Arch，总览与计划）→ `8d81466e4bcf75b67678899f5675a2ffb9ddcb63`（运作快照）→ `263eaf9`（措辞修订）。上述提交**均已在** `origin/main`。 |
-| 最近已推送实现 / Closed | **`S102-GRID-SHIM-RETIRE`**（`33509ef`）。Eng tip-truth `14e27bcea431d5b96e057c95957ea2e7753c4459`。其后 main 上为文档提交，无新的功能 tip。 |
-| 文档栈推送 CI | 推送 CI [45385320240](https://github.com/MasterLivens/S100/actions/runs/45385320240) @ `263eaf9`：`build-test (ubuntu-latest)` 与 `build-test (windows-latest)` 均为 success（创建于 2026-11-24 19:33:50 Asia/Shanghai）。 |
-| 实现基线历史 CI | Close CI [42374245157](https://github.com/MasterLivens/S100/actions/runs/42374245157) @ `33509ef` 双绿；Eng CI [42372491173](https://github.com/MasterLivens/S100/actions/runs/42372491173) @ `14e27bc` 双绿（均为 2026-11-07）。 |
-
-**测试声明：** 本条快照更新本身尚未提交、也未重新执行构建或 CTest。`263eaf9` 的推送 CI 双绿只证明该已推送文档栈；不得拿它冒充本条更新提交（若随后另有提交）的测试结果。将来若推送本更新，须由 SoftwareTester 批准**该次具体提交**，并提供针对该提交范围的 CTest 证明。
+| 远端 `origin/main`（Open 基线） | `3d2a569eb1a2fa842de1b7772ebf77febb9b5c42`。推送 CI [47350961810](https://github.com/MasterLivens/S100/actions/runs/47350961810) Ubuntu+Win 双绿（12/4 22:12 / 22:19 Asia/Shanghai）。 |
+| 最近已推送实现 / Closed | **`S102-GRID-SHIM-RETIRE`**（`33509ef` / Eng tip-truth `14e27bc`）。其后 main 上为文档。不得重开。 |
+| 本 Open 文档 | 本地待审；推送前须 Tester 批准本提交，并由 Eng 对该 SHA 做提交范围 CTest。不得把 `3d2a569` 的 CI 说成是本 Open 提交的测试。 |
 
 ## 4. 当前文档工作与实现进度
 
-- **已完成（实现，已推送）：** `S102-GRID-SHIM-RETIRE` Closed。登记队列空，下一项 **TBD**。无 Active。不要重开已 Closed 的 tip。
-- **已完成（文档，已推送）：** 工程接手说明、项目交接总览与计划、运作快照均已在 `main` `263eaf9`。入口见仓库 README。
-- **进行中：** 按所有者指示，原团队恢复待命并更新本快照的所有权记录。无功能开发。
-- **不在进行：** 把工作转给外部新 agent；Open freeze；把字号候选当成 Active。
-
-能力边界、模块与文档地图见总览；构建与平台注意见工程接手；已批准 vs 提议路线见计划。本文不重复那些稳定内容。
+- **已完成（实现，已推送）：** `S102-GRID-SHIM-RETIRE` Closed。不得重开。
+- **已完成（文档，已推送）：** 交接总览、计划、运作快照（至 `3d2a569`）。
+- **进行中：** `IHO-S101-FONT-SIZE` Active / Open。调查单位与 DPI / TextScale，写单位合同草案，落地 `s101_font_size` 现状记录。
+- **不在进行：** 改 `mm_to_px` 或文字/符号/线划绘制；把毫米改成像素或用经验系数缩放；改官方 Lua / 目录；重开已 Closed tip。
 
 ## 5. 安排与未指派项
 
 | 项 | 状态 |
 |----|------|
-| Active | **无** |
-| 登记的下一项 | **TBD**（须 MIN YE 点名后再 BRIEF / Open freeze） |
-| 提议 `IHO-S101-FONT-SIZE` | **仅提议，未批准，不是实现目标。** 调查顺序见 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 第 3 节（先核对标准单位与 DPI / TextScale，不要直接把毫米改成像素）。原团队继续**不等于**已批准该 tip。 |
-| 执行责任 | 后续已批准工作由原团队执行。在 MIN YE 点名或批准立项之前，拟议 tip **仍未开工**。 |
+| Active | **`IHO-S101-FONT-SIZE`** |
+| 本 tip 范围 | 调查 + 单位合同草案 + 现状记录。CTest **`s101_font_size`**（native，无 Win O1 a/b）。 |
+| 单位纠正的实现 | **未批准**，属后续 tip（id TBD，不得现编）。 |
+| 执行责任 | 原团队。Eng 按 Open 合同调查与测试，不得在获批单位合同之前改绘制。 |
 
 ## 6. 阻碍（已核实 vs 仅报告）
 
-只区分已经再次核对的事实与口头/文档中的报告，不把未核实项写成当前确定故障。
-
 | 项 | 类别 | 说明 |
 |----|------|------|
-| 文档栈未上远端 / 缺最终 SHA 测试 | **已关闭（历史）** | 2026-11-24 快照时文档尚未推送。现已核实 `263eaf9` 在 `origin/main`，且推送 CI [45385320240](https://github.com/MasterLivens/S100/actions/runs/45385320240) Ubuntu+Win 双绿。 |
-| 无已批准 Active | **已核实（仍成立）** | 所有者决定由原团队继续，但尚未点名或批准下一项；不能据此恢复功能开发。 |
-| 2026-11-24 对 `28cf1e0` 的本机测试 | **历史报告** | 当时仅有“正在测试”的报告。最终已推送的是其后的 `263eaf9`，并以推送 CI 为准。不必再把未核实的本机 `28cf1e0` 结果当作当前门禁。 |
+| 文档栈未上远端（2026-11-24） | **已关闭（历史）** | `3d2a569` 已在 `main`，CI 47350961810 双绿。 |
+| 无已批准 Active | **已关闭** | 2026-12-05 已点名并 freeze `IHO-S101-FONT-SIZE`。 |
+| 本 Open 文档尚未进入远端 | **已核实（本快照）** | 本地提交待 Tester 审核与该 SHA 的 CTest，通过后再推。 |
+| 规范单位尚未裁定 | **进行中** | 38-vs-10 的视觉线索不能代替标准条款；草案完成前不得改绘制。 |
 
 ## 7. 移交、暂停、回到本团队的规程
 
@@ -122,3 +116,17 @@
 - **下一步：** 等 MIN YE 点名下一项，或确认是否启动候选 `IHO-S101-FONT-SIZE`（先做单位调查，不定 Active，除非另有 freeze）。
 - **未决选择：** 是否批准 `IHO-S101-FONT-SIZE` 立项；下一项具体是什么。
 - **所有权确认：** 转出给外部新 agent **取消**。接入手：**原团队（Planner / Arch / Eng / Tester）继续**。
+
+
+### 2026-12-05 13:40（Asia/Shanghai）— 点名并 Open `IHO-S101-FONT-SIZE`
+
+- **所有者：** MIN YE（13:30 点名下一项为字号）
+- **记录人：** SoftwareArchitecture
+- **依据：** 规划 Open freeze（基线 `3d2a569`）；口头「字体修改」按调查范围理解，不是立刻改绘制。
+- **分支 / 提交：** 远端 `main` 仍为 `3d2a569`。本条随 Open tip 本地提交（写入时 SHA 见该次提交；**先本地提交，待 Tester 审核后再推**）。
+- **已完成：** 交接文档已在 `main` `3d2a569`，CI `47350961810` 双绿；`S102-GRID-SHIM-RETIRE` 仍为最近实现 Closed。
+- **进行中：** `IHO-S101-FONT-SIZE` Active / Open。调查 + 单位合同草案 + `s101_font_size` 现状记录。
+- **测试 / CI：** 基线 CI 见第 3 节。本 Open 提交本身待该 SHA 的测试与放行。
+- **下一步：** Eng 按合同调查并落地 CTest；不得改 `mm_to_px` 或绘制。Closed 之后下一项 **TBD**。
+- **未决选择：** 规范单位（待草案引用条款后才能裁定）；单位纠正的实现 tip id（不得现编）。
+- **所有权确认：** 仍由原团队继续。

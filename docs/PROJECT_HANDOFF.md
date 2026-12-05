@@ -130,18 +130,11 @@ CI 在 Linux 上等价地使用 `-C Release`、`--timeout 120`，并设置 `S100
 
 运行 viewer / CLI 的示例见 README。最近一次 shim 退役重点回归见工程交接第 4 节；新改动应按影响面选测。
 
-## 8. 字号候选（提议，不是 Active）
+## 8. 字号（Active / Open：`IHO-S101-FONT-SIZE`）
 
-群内曾报告：viewer 将 PC `FontSize:10` 按毫米经 `mm_to_px`（`logicalDpiX`，缺省 96 DPI 时约 10×96/25.4≈38 px，且像素大小有下限）换算，观感上比 EncDotNet 将同类值当作约 10 px 时大约 3–4 倍。该线索已作为 **软 Backlog** 写入 `architecture.md`，**不等于** `S102-GRID-SHIM-RETIRE`，也**不得重开**该 Closed tip。
+MIN YE 已于 2026-12-05 13:30（Asia/Shanghai）点名本项为下一项；规划已 Open freeze。合同见 [`font-size-contract.md`](font-size-contract.md)。本 tip **只做**单位与 DPI / TextScale 调查、现状记录与单位合同草案；**不得**立刻改绘制，**不得**把毫米直接改成像素，也不得用经验系数全局缩放。
 
-架构曾建议若要立项，case-id 用 **`IHO-S101-FONT-SIZE`**（钉 PC `FontSize` 单位 mm-vs-px / TextScale）。这只是**提议编号，不是已登记的 Active，也不是已确认的实现目标**。在项目所有者点名、并由规划/架构完成 BRIEF 与 Open freeze 之前，不得当作当前开发任务，不得发明 CTest 名或抢跑改代码。
-
-该视觉差异是**调查起点**，不是“标准单位已被证明写错”的结论。历史对照笔记不能代替对现行 PC / 描绘标准条款、源数据单位与 DPI / TextScale 职责的核对。区分两件事：
-
-1. **已报告的视觉现象**（本 viewer 与某一外部软对照在相同 `FontSize:10` 下看起来差一截）；
-2. **已确认的规范语义**（标准要求该值以毫米、像素还是其它单位解释，以及 TextScale / 显示比例尺如何参与）。
-
-未完成第 2 步之前，**不要**把毫米直接改成像素，也不要全局除以 3.8。调查顺序见 [`PROJECT_PLAN.md`](PROJECT_PLAN.md)。
+群内曾报告：viewer 将 PC `FontSize:10` 按毫米经 `mm_to_px`（`logicalDpiX`，缺省 96 DPI 时约 10×96/25.4≈38 px，且文字像素大小有下限）换算，观感上比 EncDotNet 将同类值当作约 10 px 时大约 3–4 倍。该线索是**调查起点**，不是“标准单位已被证明写错”的结论，也**不等于**、且**不得重开**已 Closed 的 `S102-GRID-SHIM-RETIRE`。第三方对照不能替代标准条款。CTest 已钉为 **`s101_font_size`**，他人不得另造名称。
 
 ## 9. 决策、验收与推送（离开原机器人团队也可执行）
 
