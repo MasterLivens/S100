@@ -100,6 +100,7 @@ add_executable(s100_tests
   tests/test_soundings.cpp
   tests/test_feature_catalogue.cpp
   tests/test_exchange_set.cpp
+  tests/test_s101_font_size.cpp
   tests/test_s102.cpp
   tests/test_s104.cpp
   tests/test_s111.cpp
@@ -130,6 +131,7 @@ target_compile_definitions(s100_tests PRIVATE "S100_CLI_PATH=\"$<TARGET_FILE:s10
 add_dependencies(s100_tests s100_cli)
 add_test(NAME timeline_ui COMMAND s100_tests timeline_ui)
 add_test(NAME s100_tests COMMAND s100_tests)
+add_test(NAME s101_font_size COMMAND s100_tests s101_font_size)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)

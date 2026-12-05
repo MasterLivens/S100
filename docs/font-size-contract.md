@@ -47,16 +47,19 @@ CTest target `s101_font_size` fails only on MUST rows. Failure face = bare CHECK
 
 Fill citations against the catalogues and standards actually used in this repo. Do not treat a blank as “pixels” or “millimetres already proven.”
 
-| Topic | Current implementation (base `3d2a569`) | Normative unit / clause (cite) | Status |
+| Topic | Current implementation (base `3d2a569` / Open `f93b7b2`) | Normative unit / clause (cite) | Status |
 |-------|----------------------------------------|--------------------------------|--------|
-| PC `FontSize` (S-101 PC 2.0.0 Lua typically `FontSize:10`) | Bare number; default 10; drawn as millimetres via `mm_to_px` | *TBD — cite PC / S-100 Part 9 / S-101* | Open |
-| `LocalOffset` (often 3.51 in the same instruction strings) | Millimetres via `mm_to_px` | *TBD — cite* | Open |
-| TextScale / display scale participation | No C++ viewer application found at Open | *TBD — does the standard require it? Is it absent here?* | Open |
-| `bodySize` (if present in PC / standard, not only in notes) | *Confirm whether in-tree* | *TBD — cite or N/A with evidence* | Open |
-| Device DPI vs 0.28 mm/px view-scale assumption | Two conventions coexist; not changed here | *TBD — related but distinct* | Document only |
+| PC `FontSize` (S-101 PC 2.0.0 Lua typically `FontSize:10`) | Bare number; default 10 (`src/core/drawing_instructions.cpp`, `TextStyle::font_size`); drawn as millimetres via `mm_to_px` (`src/viewer/main.cpp`, helper `include/s100/text_size.hpp`). At 96 DPI, `FontSize:10` raw = `10*96/25.4`, applied pixel size **38**. | In-tree S-101 PC 2.0.0 `Rules/PortrayalModel.lua` uses the `FontSize:` token and comments a default of 10, but does not state a unit. `portrayal_catalogue.xml` `<context>` has no `FontSize` parameter. Parser comments cite S-100 Part 9a clause 9a-11.2 / Table 9a-4 for the instruction vocabulary; those in-tree comments also do not state a unit. **Unit (mm vs px) unresolved from in-repo sources.** | Unresolved (unit) |
+| `LocalOffset` (often 3.51 in the same instruction strings) | Two bare numbers; drawn as millimetres via `mm_to_px`. Header comments assume mm. | In-tree PC 2.0.0 `PortrayalModel.lua` example `'LocalOffset:0,0;FontColor:CHBLK'`; same Part 9a 9a-11.2 / Table 9a-4 vocabulary cite in the parser. No in-tree unit clause. **Unit unresolved from in-repo sources.** | Unresolved (unit) |
+| TextScale / display scale participation | Confirmed absent on the C++ viewer path (no `TextScale` in `src/` or `include/`). Not applied in `prepare_text_job`. | Not a context parameter in in-tree S-101 PC 2.0.0 `portrayal_catalogue.xml` `<context>` (parameters present: SafetyDepth, SafetyContour, FourShades, ShallowContour, DeepContour, ShallowWaterDangers, PlainBoundaries, SimplifiedSymbols, FullLightLines, RadarOverlay, IgnoreScaleMinimum, NationalLanguage). Whether S-100 / S-101 requires TextScale cannot be cited from in-repo sources. **Unresolved.** | Unresolved (absent in-tree; standard requirement not citable here) |
+| `bodySize` (if present in PC / standard, not only in notes) | No occurrences in `src/`, `include/`, `tests/`, or `catalogues/S-101/PC_2.0.0` (other than this contract). | Not present in the in-tree PC 2.0.0 catalogue or C++ code. No in-repo standard excerpt to cite. **N/A in-tree; standard meaning unresolved.** | N/A in-tree |
+| Device DPI vs 0.28 mm/px view-scale assumption | `mm_to_px` uses device `logicalDpiX` (≈0.2646 mm/px at 96). `compute_view_scale_denom` in `src/viewer/main.cpp` assumes 0.28 mm/px. Unchanged this tip. | Related but distinct from the FontSize unit question; both are implementation conventions recorded here, not a new normative decision. | Document only |
 | Auxiliary EncDotNet / NIWC look (historical ≈10 px vs ≈38 px) | Clue only | Not a substitute for the rows above | Auxiliary |
 
 A drawing-policy decision (keep millimetres, switch units, apply TextScale, etc.) is **out of this tip** until this draft is completed and a later approved contract says so.
+
+**Eng investigation (2026-12-05, Asia/Shanghai), status-quo record only:** extracted the current `mm_to_px` formula and applied text pixel-size rule into `include/s100/text_size.hpp` for CTest `s101_font_size`; viewer results are intended to stay numerically identical. No change to `mm_to_px` policy, the pixel floor, the 2.5 fallback, symbol or line millimetre conversion, or official Lua / catalogues. Citation rows above are filled from in-tree PC 2.0.0 and code comments only; blank units are marked **unresolved**, not assumed to be millimetres or pixels. A later tip (id **TBD**) would implement any approved unit correction.
+
 
 ---
 

@@ -1,4 +1,5 @@
 #include "s100/s100.hpp"
+#include "s100/text_size.hpp"
 
 #include <QApplication>
 #include <set>
@@ -314,7 +315,7 @@ AreaFillDef load_area_fill(const fs::path& area_fills_dir, const std::string& re
 
 qreal mm_to_px(const QPaintDevice* dev, double mm) {
   const qreal dpi = dev ? static_cast<qreal>(dev->logicalDpiX()) : 96.0;
-  return static_cast<qreal>(mm) * dpi / 25.4;
+  return static_cast<qreal>(s100::mm_to_px(mm, static_cast<double>(dpi)));
 }
 
 
@@ -717,8 +718,8 @@ class MapWidget : public QWidget {
     job.color = palette_.get_alpha(di.text_style.font_colour, di.text_style.font_colour_transparency,
                                    palette_.get("CHBLK", Qt::black));
     job.font = font();
-    const qreal px = mm_to_px(this, di.text_style.font_size > 0 ? di.text_style.font_size : 2.5);
-    job.font.setPixelSize(std::max(8, static_cast<int>(std::lround(px))));
+    const qreal dpi = static_cast<qreal>(logicalDpiX());
+    job.font.setPixelSize(s100::applied_text_pixel_size(di.text_style.font_size, static_cast<double>(dpi)));
     if (di.text_style.font_weight == "Bold") job.font.setBold(true);
     if (di.text_style.font_slant == "Italics" || di.text_style.font_slant == "Italic")
       job.font.setItalic(true);
