@@ -130,11 +130,13 @@ CI 在 Linux 上等价地使用 `-C Release`、`--timeout 120`，并设置 `S100
 
 运行 viewer / CLI 的示例见 README。最近一次 shim 退役重点回归见工程交接第 4 节；新改动应按影响面选测。
 
-## 8. 字号（Closed：`IHO-S101-FONT-SIZE`）
+## 8. 字号（Closed：`IHO-S101-FONT-SIZE`；Active：`IHO-S101-FONT-UNIT`）
 
-本 tip 已于 2026-12-05 **Closed / Done**。合同见 [`font-size-contract.md`](font-size-contract.md)。落地的是仓库内条款核对、现状记录与 CTest **`s101_font_size`**（`FontSize:10` @96 DPI 应用值为 38）。**没有**改 `mm_to_px` 策略或文字/符号/线划绘制。从仓库内 PC 2.0.0 与代码注释，`FontSize` / `LocalOffset` 的规范单位仍为 **unresolved**；不得把 38-vs-10 的观感差当成已经裁定的标准结论。单位纠正属**后续 tip**（id TBD，不得现编），须另行点名并 freeze 后才能改绘制。
+`IHO-S101-FONT-SIZE` 已于 2026-12-05 **Closed / Done**。合同见 [`font-size-contract.md`](font-size-contract.md)。落地调查与 CTest **`s101_font_size`**（`FontSize:10` @96 DPI 应用值 38）；未改绘制。
 
-本项**不等于**、且**不得重开**已 Closed 的 `S102-GRID-SHIM-RETIRE`。第三方对照不能替代标准条款。
+当前 Active 为 **`IHO-S101-FONT-UNIT`**（2026-12-08 Open）。合同见 [`font-unit-contract.md`](font-unit-contract.md)。单位决定 **A**：FontSize 为 **points**（Part 9a）；实现换算采用工作绑定 **1 pt = 1/72 in**（CSS 2.1 邻近参考，不宣称 S-100 明文写死）。Eng tip-truth 只改文字 FontSize→像素路径；`LocalOffset` / 符号 / 线划仍走 `mm_to_px`。新 CTest **`s101_font_unit`**（`FontSize:10` @96 DPI 应用值 **13**）。不得重写已 Closed 的 `s101_font_size` 预言。Eng tip-truth 推送前须 Tester 修正前后截图。
+
+两项均**不等于**、且**不得重开**已 Closed 的 `S102-GRID-SHIM-RETIRE`。第三方对照不能替代标准条款。
 
 ## 9. 决策、验收与推送（离开原机器人团队也可执行）
 
