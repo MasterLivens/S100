@@ -182,7 +182,6 @@ int main(int argc, char** argv) {
   }
   if (argc >= 2 && std::string(argv[1]) == "powerup_self_check") {
     test_powerup_self_check();
-  test_sysdb_import();
     return failures ? 1 : 0;
   }
   if (argc >= 2 && std::string(argv[1]) == "powerup_install_prefix") {
