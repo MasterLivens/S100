@@ -90,3 +90,16 @@ Case id: **`IHO-S101-FONT-UNIT`** (**Active / Open** 2026-12-08). CTest: **`s101
 ## Non-goals
 
 Reopen FONT-SIZE / SHIM / LOAD / DISP-REF / DISPLAY / EDITION / CANCEL / UPD / SIG / FASC / BRIDGE; change LocalOffset or symbol/line mm policy; claim S-100 literally binds “1 point = 1/72 inch” without the working-binding caveat; invent second CTest / `FONTUNIT-*` prefixes / Closed-next tip name; new `viewer_*` / Win O1 a/b / `ci.yml`.
+
+## Eng tip-truth (2026-12-09, Asia/Shanghai)
+
+Open docs tip `d29346d` is on `main`; Open CI [`48200001019`](https://github.com/MasterLivens/S100/actions/runs/48200001019) Ubuntu+Win dual-green. This Eng tip-truth changes **only** the viewer text FontSize → pixel path to unit decision A:
+
+- `pt_to_px(pt, dpi) = pt * dpi / 72.0` in `include/s100/text_size.hpp`.
+- `applied_text_pixel_size_points`: `font_size <= 0` substitutes **10** (Part 9a initial); then `max(8, lround(pt_to_px(...)))`. Viewer `prepare_text_job` calls this helper.
+- Working binding **1 pt = 1/72 in** is CSS 2.1 adjacent, **not** an S-100 clause that literally states that length.
+- `mm_to_px` is unchanged (LocalOffset, symbols, linework).
+- Closed `s101_font_size` still calls `applied_text_pixel_size` and still expects applied **38**.
+- New native CTest **`s101_font_unit`**: `FontSize:10` and documented default 10 @96 DPI → applied **13**.
+
+Status stays **Active / Open** until a later Closed docs tip. Before push of this drawing change, Tester attaches before/after screenshots.

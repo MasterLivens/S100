@@ -719,7 +719,7 @@ class MapWidget : public QWidget {
                                    palette_.get("CHBLK", Qt::black));
     job.font = font();
     const qreal dpi = static_cast<qreal>(logicalDpiX());
-    job.font.setPixelSize(s100::applied_text_pixel_size(di.text_style.font_size, static_cast<double>(dpi)));
+    job.font.setPixelSize(s100::applied_text_pixel_size_points(di.text_style.font_size, static_cast<double>(dpi)));
     if (di.text_style.font_weight == "Bold") job.font.setBold(true);
     if (di.text_style.font_slant == "Italics" || di.text_style.font_slant == "Italic")
       job.font.setItalic(true);

@@ -41,6 +41,7 @@ void test_session_pick_unified();
 void run_s124_tests();
 void test_pc_wire_111_124();
 void test_s101_font_size();
+void test_s101_font_unit();
 void test_s102_deepen_multigrid();
 void test_s102_uncertainty();
 void test_s102_qbc_meta();
@@ -62,6 +63,10 @@ void test_powerup_install_prefix();
 int main(int argc, char** argv) {
   if (argc >= 2 && std::string(argv[1]) == "s101_font_size") {
     test_s101_font_size();  // exits non-zero on the first failed check
+    return 0;
+  }
+  if (argc >= 2 && std::string(argv[1]) == "s101_font_unit") {
+    test_s101_font_unit();  // exits non-zero on the first failed check
     return 0;
   }
   if (argc >= 2 && std::string(argv[1]) == "s102_deepen_multigrid") {
@@ -222,6 +227,7 @@ int main(int argc, char** argv) {
   test_layers_all_cells();
   test_exchange_set_synthetic_and_chs();
   test_s101_font_size();
+  test_s101_font_unit();
   run_s102_tests();
   run_s104_tests();
   run_s124_tests();
