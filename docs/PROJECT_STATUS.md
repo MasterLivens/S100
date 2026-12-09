@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S101-FONT-UNIT` 的 Eng tip-truth `629ed9d` 已在 `main`，Eng CI [48204264379](https://github.com/MasterLivens/S100/actions/runs/48204264379) 双绿。本快照随 Closed 文档 tip 写出；正式 Closed 要等该文档提交上 `main` 且 Close CI 双绿。当前无新的 Active。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S101-FONT-UNIT` 的 Eng tip-truth `629ed9d` 已在 `main`，Eng CI [48204264379](https://github.com/MasterLivens/S100/actions/runs/48204264379) 双绿。该 Closed 文档 `180d6f2` 已在远端 `main`，Close CI [48207319148](https://github.com/MasterLivens/S100/actions/runs/48207319148) 双绿，`IHO-S101-FONT-UNIT` 已正式 Closed。当前 Active / Open：**`IHO-S100-SYSDB-IMPORT`**。
 
 ## 1. 负责人与角色
 
@@ -10,7 +10,7 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **无新的 Active。** `IHO-S101-FONT-UNIT` 的 Closed 文档待审（Eng tip-truth `629ed9d` 已双绿）。合同 [`font-unit-contract.md`](font-unit-contract.md)。CTest **`s101_font_unit`**。 |
+| 当前 Active | **`IHO-S100-SYSDB-IMPORT`**（Active / Open，文档 tip）。合同 [`sysdb-import-contract.md`](sysdb-import-contract.md)。CTest **`s100_sysdb_import`**。前序 `IHO-S101-FONT-UNIT` 已正式 Closed。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
@@ -18,41 +18,42 @@
 | 项 | 值 |
 |----|----|
 | 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2026-12-09 09:37（Asia/Shanghai） |
-| 分支 | 本地 `arch-docs`（本 Closed 文档，待审后推送到 `main`） |
-| 请求范围 | 写出 `IHO-S101-FONT-UNIT` 的 Closed 文档。不重开 `IHO-S101-FONT-SIZE`，不发明下一项。 |
+| 记录时间 | 2026-12-09 09:55（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（本 Open 文档，待 Tester 审核后推送到 `main`） |
+| 请求范围 | 写出 `IHO-S100-SYSDB-IMPORT` 的 Open 文档：钉内部格式与 CTest 名，并定重复导入策略。不重开 FONT-UNIT / FONT-SIZE。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-09 09:37（Asia/Shanghai）对账：远端 `main` 已是 Eng tip-truth，本 Closed 文档尚未推送。
+以下为 2026-12-09 09:52（Asia/Shanghai）对账：远端 `main` 已是 FONT-UNIT 的 Closed 文档 `180d6f2`。本 SYSDB Open 文档尚未提交。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main`（Eng tip-truth） | `629ed9d2ad7a61ab98a7eece56c74d53f00944f3`。Eng CI [48204264379](https://github.com/MasterLivens/S100/actions/runs/48204264379) Ubuntu+Win 双绿（09:25:39 / 09:27:15 Asia/Shanghai）。Ubuntu 与 Windows 日志均见 `s101_font_unit` Passed。 |
-| Open tip | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
-| 本 Closed 文档 | 本地待审；推送前须 Tester 批准本提交，并由 Eng 对该 SHA 做提交范围 CTest。不得把 `629ed9d` 的 CI 说成是本 Closed 文档提交的测试。 |
-| 前序 Closed | **`IHO-S101-FONT-SIZE`**（`b0bd695`）。不得重开。 |
+| 远端 `origin/main` | `180d6f2ebdd0baf05fa5f071836a9e36ec00b3f8`（FONT-UNIT Closed 文档）。Close CI [48207319148](https://github.com/MasterLivens/S100/actions/runs/48207319148) Ubuntu+Win 双绿（09:47:37 / 09:48:23 Asia/Shanghai）。 |
+| FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
+| 本 Open 文档 | 工作区未提交。提交后交给 Tester 按该 SHA 审核与 CTest。不得把 Close CI `48207319148` 说成是本 Open 提交的测试。 |
+| 前序 Closed | **`IHO-S101-FONT-UNIT`**（Closed 文档 `180d6f2`，正式 Closed）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
 
 ## 4. 当前文档工作与实现进度
 
 - **已完成（已推送 Eng tip-truth）：** 文字 FontSize 改为 points（`pt * dpi / 72`，≤0 用 10，下限 8）；`FontSize:10` @96 DPI 应用值 **13**；native CTest `s101_font_unit`。`mm_to_px` 与 Closed `s101_font_size`（应用值 38）未改。
-- **进行中：** 本 Closed 文档待审与推送。无新的功能开发。
+- **已完成（流程）：** `IHO-S101-FONT-UNIT` 正式 Closed（`180d6f2` + Close CI 48207319148 双绿）。
+- **进行中：** `IHO-S100-SYSDB-IMPORT` Open 文档。尚无实现。
 - **不在进行：** 重开 FONT-SIZE / FONT-UNIT 实现；发明下一项 case-id；改 LocalOffset/符号/线划 `mm_to_px`。
 
 ## 5. 安排与未指派项
 
 | 项 | 状态 |
 |----|------|
-| Active | **无新的 Active**（FONT-UNIT 的 Closed 文档待门禁） |
-| 登记的下一项 | **TBD**（须 MIN YE 点名后再 BRIEF / Open freeze） |
-| 本 Closed 文档 | 交给 Tester 按该 SHA 做 CTest；通过才 APPROVE_PUSH |
+| Active | **`IHO-S100-SYSDB-IMPORT`**（Open 文档） |
+| 登记的下一项 | **`IHO-S100-SYSDB-IMPORT`**（已点名；其后的缩放选图、叠加、联网下载未起 case-id） |
+| 本 Open 文档 | 本地提交后交给 Tester 按该 SHA 做 CTest；通过才 APPROVE_PUSH |
 
 ## 6. 阻碍（已核实 vs 仅报告）
 
 | 项 | 类别 | 说明 |
 |----|------|------|
-| 本 Closed 文档尚未进入远端 | **已核实（本快照）** | 本地提交待 Tester 审核与该 SHA 的 CTest，通过后再推。正式 Closed 在 Close CI 双绿之后。 |
+| 本 Open 文档尚未提交 | **已核实（本快照）** | 工作区文档改动，尚未本地提交。 |
 
 ## 7. 移交、暂停、回到本团队的规程
 
@@ -168,3 +169,15 @@
 - **下一步：** Tester 审本 Closed SHA → 通过后推送 → Close CI 双绿后正式 Closed。下一项 TBD，不得现编。
 - **未决选择：** 下一项是什么。
 - **所有权确认：** 仍由原团队继续。
+
+### 2026-12-09 09:55（Asia/Shanghai）— Open `IHO-S100-SYSDB-IMPORT`
+
+- **所有者：** MIN YE（要求完整可用的 S-100 系统；先做内部库与批量导入）
+- **记录人：** SoftwareArchitecture
+- **依据：** Planner BRIEF `/workspace/research/iho-s100-sysdb-import/BRIEF.md`；Arch 已点名 case-id。
+- **分支 / 提交：** 远端 `main` = `180d6f2`（FONT-UNIT Closed 文档，Close CI 48207319148 双绿）。本 Open 文档在本地 `arch-docs` 工作区，尚未提交、未推送。
+- **已完成：** 内部格式定为 A（原样保存交换集字节 + 内部索引）；还原在本项内，逐字节一致；CTest 钉为 `s100_sysdb_import`。重复导入：同一 edition 且字节一致则幂等；同一 edition 但字节不同则拒绝该系列；更旧 edition 拒绝；更新 edition / re-issue 按已 Closed 规则替换。
+- **进行中：** Open 文档待本地提交与 Tester 门禁。无实现。
+- **测试 / CI：** 本 Open 提交尚无自己的 CI。不要把 48207319148 当作本提交的测试。
+- **下一步：** 本地提交 → Tester 按该 SHA 审核与 CTest → APPROVE_PUSH → Eng 推送。实现等 Open 上 `main`。
+- **未决选择：** 无。缩放选图、叠加层、联网下载不在本项。

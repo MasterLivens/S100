@@ -57,11 +57,13 @@ Windows 请照 `.github/workflows/ci.yml` 配置 Qt 6.7.0、HDF5 和 OpenSSL，�
 
 最近一次 shim 清理重点回归为 `s100_tests`、`s102_deepen_multigrid`、`s102_uncertainty`、`s102_qbc_meta`、`s102_qbc_multigrid`。新改动还需按其影响范围选测，不限于此列表。
 
-## 5. 已 Closed：`IHO-S101-FONT-UNIT`；下一项 TBD
+## 5. 已 Closed：`IHO-S101-FONT-UNIT`；当前 Active / Open：`IHO-S100-SYSDB-IMPORT`
 
 `IHO-S101-FONT-SIZE` 已 Closed：合同 [`font-size-contract.md`](font-size-contract.md)；CTest **`s101_font_size`** 仍记录毫米解释下的现状（应用值 38），**不要改这个预言**。
 
-`IHO-S101-FONT-UNIT` 已 Closed。合同 [`font-unit-contract.md`](font-unit-contract.md)。Eng tip-truth `629ed9d` 已把文字 FontSize 改为 points：`pt * dpi / 72`（≤0 用 10；下限 8）；`FontSize:10` @96 DPI 应用值 **13**；CTest **`s101_font_unit`**。Eng CI [48204264379](https://github.com/MasterLivens/S100/actions/runs/48204264379) 双绿。不要改 `mm_to_px` 给 LocalOffset / 符号 / 线划用的公式，也不要重开这两个已 Closed tip。下一项 TBD，不得现编。
+`IHO-S101-FONT-UNIT` 已 Closed。合同 [`font-unit-contract.md`](font-unit-contract.md)。Eng tip-truth `629ed9d` 已把文字 FontSize 改为 points：`pt * dpi / 72`（≤0 用 10；下限 8）；`FontSize:10` @96 DPI 应用值 **13**；CTest **`s101_font_unit`**。Eng CI [48204264379](https://github.com/MasterLivens/S100/actions/runs/48204264379) 双绿。不要改 `mm_to_px` 给 LocalOffset / 符号 / 线划用的公式，也不要重开这两个已 Closed tip。
+
+当前 Active / Open：**`IHO-S100-SYSDB-IMPORT`**。合同 [`sysdb-import-contract.md`](sysdb-import-contract.md)。做持久化 System Database 和 Part 17 交换集批量导入：内部格式 A，原样保存交换集字节加内部索引；还原须逐字节一致。签名默认 `Enforce`。更新链不改。CTest **`s100_sysdb_import`**。本 Open 是文档；实现等这笔 Open 上 `main` 之后。
 
 ## 6. 协作与提交约束
 
@@ -74,4 +76,4 @@ Windows 请照 `.github/workflows/ci.yml` 配置 Qt 6.7.0、HDF5 和 OpenSSL，�
 - 历史环境的 `build-eng` 曾因 Qt / HDF5 配置失败，临时复用旧对象手动编译不是可复现的接手构建方法；优先使用干净目录及 CI 依赖。
 - 原团队有周用量剩余 ≤5% 停工约束。不要把旧日期的用量或重置时间当作当前值；新环境继续任务时应确认适用额度及 owner 的限制。
 
-接手第一步：读最新 `main` → 阅读本说明及合同 → 在干净目录复现构建测试。`IHO-S101-FONT-UNIT` 已 Closed：不要重做文字字号换算，也不要在未点名的情况下改 `mm_to_px` 或重开已 Closed tip。下一项 TBD。
+接手第一步：读最新 `main` → 阅读本说明及合同 → 在干净目录复现构建测试。`IHO-S101-FONT-UNIT` 已 Closed：不要重做文字字号换算，也不要改 `mm_to_px` 或重开已 Closed tip。当前下一项是 **`IHO-S100-SYSDB-IMPORT`**（Open 文档），按 [`sysdb-import-contract.md`](sysdb-import-contract.md) 实现持久库与批量导入。
