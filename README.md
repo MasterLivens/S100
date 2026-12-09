@@ -9,6 +9,7 @@ Cross-platform S-100 nautical chart system (Linux / Windows) — **C++17 + CMake
 - Project status (Chinese, mutable snapshot): [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) — current owner/assignee, progress, arrangements, blockers, transfer log
 - Engineering handoff (Chinese): [`docs/engineering-handoff.md`](docs/engineering-handoff.md) — build, code entry points, platform caveats
 - Architecture: [`docs/architecture.md`](docs/architecture.md)
+- 渲染测试报告：[`docs/testing/render-test-report.md`](docs/testing/render-test-report.md) — S-101 默认文字避让，以及覆盖类、CHS、NOAA S-102 的单张渲染图
 
 ## Scope (MVP)
 
