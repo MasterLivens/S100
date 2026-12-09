@@ -143,8 +143,8 @@ FileMap series_files(const fs::path& exchange_root, const ExchangeCellSeries& s)
   return files;
 }
 
-bool is_subset(const FileMap& small, const FileMap& big) {
-  for (const auto& [k, v] : small) {
+bool is_subset(const FileMap& subset, const FileMap& big) {
+  for (const auto& [k, v] : subset) {
     auto it = big.find(k);
     if (it == big.end() || it->second != v) return false;
   }
