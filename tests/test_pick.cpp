@@ -42,6 +42,7 @@ void run_s124_tests();
 void test_pc_wire_111_124();
 void test_s101_font_size();
 void test_s101_font_unit();
+void test_sysdb_import();
 void test_s102_deepen_multigrid();
 void test_s102_uncertainty();
 void test_s102_qbc_meta();
@@ -63,6 +64,10 @@ void test_powerup_install_prefix();
 int main(int argc, char** argv) {
   if (argc >= 2 && std::string(argv[1]) == "s101_font_size") {
     test_s101_font_size();  // exits non-zero on the first failed check
+    return 0;
+  }
+  if (argc >= 2 && std::string(argv[1]) == "s100_sysdb_import") {
+    test_sysdb_import();  // exits non-zero on the first failed check
     return 0;
   }
   if (argc >= 2 && std::string(argv[1]) == "s101_font_unit") {
@@ -177,6 +182,7 @@ int main(int argc, char** argv) {
   }
   if (argc >= 2 && std::string(argv[1]) == "powerup_self_check") {
     test_powerup_self_check();
+  test_sysdb_import();
     return failures ? 1 : 0;
   }
   if (argc >= 2 && std::string(argv[1]) == "powerup_install_prefix") {

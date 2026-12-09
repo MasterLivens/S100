@@ -57,6 +57,7 @@ add_library(s100_core
   src/core/exchange_set.cpp
   src/core/s101_update.cpp
   src/core/session.cpp
+  src/core/sysdb.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -102,6 +103,7 @@ add_executable(s100_tests
   tests/test_exchange_set.cpp
   tests/test_s101_font_size.cpp
   tests/test_s101_font_unit.cpp
+  tests/test_sysdb_import.cpp
   tests/test_s102.cpp
   tests/test_s104.cpp
   tests/test_s111.cpp
@@ -134,6 +136,8 @@ add_test(NAME timeline_ui COMMAND s100_tests timeline_ui)
 add_test(NAME s100_tests COMMAND s100_tests)
 add_test(NAME s101_font_size COMMAND s100_tests s101_font_size)
 add_test(NAME s101_font_unit COMMAND s100_tests s101_font_unit)
+# IHO-S100-SYSDB-IMPORT — MUST NOT SKIP, Linux + Windows.
+add_test(NAME s100_sysdb_import COMMAND s100_tests s100_sysdb_import)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)

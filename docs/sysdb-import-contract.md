@@ -95,3 +95,14 @@ Fixtures: reuse existing `testdata/` exchange sets. If a case needs a differing 
 
 - New row `IHO-S100-SYSDB-IMPORT` in `docs/testing/iho-ctest-case-ids.md` — **Active / Open**.
 - `docs/architecture.md`, `docs/PROJECT_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/PROJECT_HANDOFF.md`, `docs/engineering-handoff.md`, `README.md`: next item is this tip. `IHO-S101-FONT-UNIT` stays Closed.
+
+---
+
+## Eng tip-truth (2026-12-09, Asia/Shanghai)
+
+Open docs tip `140cd76` is on `main`. This Eng tip-truth implements format **A** locally and is **not** Closed:
+
+- `SystemDatabase` (`include/s100/sysdb.hpp`, `src/core/sysdb.cpp`): persistent store root with an internal index and verbatim exchange-set copies under `imports/<id>/`. Import verifies the whole set under `VerifyPolicy::Enforce` with the configured trust (default builtin IHO). A whole-set signature failure writes nothing. Per-series decision uses the existing update chain (`open_cell_series` with `VerifyPolicy::Off` after the whole-set check).
+- Same edition and byte-identical series files: idempotent, no second stored copy. Same edition and differing series files: `RejectedDuplicate`, stored current unchanged. Newer edition or catalogue purpose `reissue`: replace current; earlier stored snapshots stay for restore. Older edition: `RejectedOlderEdition`. Continuing update that advances the applied update: `UpdateApplied`. Out-of-sequence or corrupt update: existing `UpdateRejectCode`, applied update stays at the good prefix.
+- `restore_import` copies a stored import to a destination directory, byte-identical, including `CATALOG.XML` and `CATALOG.SIGN`.
+- Native CTest **`s100_sysdb_import`**. Edition and update cases use signed copies built in a temp directory with the test DS key; tracked fixtures are unchanged. No `ci.yml` change, no new `viewer_*`, no drawing change.
