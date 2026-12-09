@@ -1,11 +1,26 @@
-# PC FontSize unit decision (rev 1) (Active / Open — IHO-S101-FONT-UNIT)
+# PC FontSize unit decision (rev 1) (Closed — IHO-S101-FONT-UNIT)
 
 Owner: SoftwareArchitecture (2026-12-08). Implement: SoftwareEngineer. Test: SoftwareTester.
-Case id: **`IHO-S101-FONT-UNIT`** (**Active / Open** 2026-12-08). CTest: **`s101_font_unit`** — **do not** invent a second CTest name / `FONTSIZE-*` / `FONT-*` / `FONTUNIT-*` / `S101FONT-*` failure-face prefixes. **≠** Closed `IHO-S101-FONT-SIZE` / CTest `s101_font_size` (do **not** reopen or rewrite that oracle).
+Case id: **`IHO-S101-FONT-UNIT`** (**Closed / Done** 2026-12-09). CTest: **`s101_font_unit`** — **do not** invent a second CTest name / `FONTSIZE-*` / `FONT-*` / `FONTUNIT-*` / `S101FONT-*` failure-face prefixes. **≠** Closed `IHO-S101-FONT-SIZE` / CTest `s101_font_size` (do **not** reopen or rewrite that oracle).
 
-**Status: Active / Open (2026-12-08)** — base **`b0bd6953da662d3b7b43d2368d86fec4af933e4a`** (`IHO-S101-FONT-SIZE` Closed tip; Close CI [`47493718407`](https://github.com/MasterLivens/S100/actions/runs/47493718407) Ubuntu+Win dual-green). MIN YE named “继续字体”; Arch case-id **`IHO-S101-FONT-UNIT`**; Planner BRIEF + Open freeze 2026-12-08. **needs Eng** (not docs-close-only): implement text FontSize conversion per the unit decision below and land CTest **`s101_font_unit`**. Contract display stays **rev 1**. After Closed next: **TBD** (do **not** invent).
+**Status: Closed / Done (2026-12-09)** — Eng tip-truth **`629ed9d2ad7a61ab98a7eece56c74d53f00944f3`**; Eng CI [`48204264379`](https://github.com/MasterLivens/S100/actions/runs/48204264379) dual-green (Ubuntu 09:25:39 / Windows 09:27:15 Asia/Shanghai; native `s101_font_unit` Passed Ubuntu+Win — **no Win O1 a/b**); Open `d29346d` / Open CI [`48200001019`](https://github.com/MasterLivens/S100/actions/runs/48200001019) dual-green; base before Open `b0bd695` (Close CI [`47493718407`](https://github.com/MasterLivens/S100/actions/runs/47493718407)). Tip-truth: unit decision **A** landed on the viewer text path (`pt_to_px = pt * dpi / 72`; `font_size <= 0` → 10; floor 8; `FontSize:10` @96 DPI applied **13**). `mm_to_px` unchanged for LocalOffset / symbols / linework. Closed `s101_font_size` oracle remains applied **38**. Contract display stays **rev 1**. Next: **TBD** (do **not** invent). This Closed docs commit is local until Tester gates that SHA; do not treat Eng CI `48204264379` as a test of the later Closed docs SHA.
 
 **Planner freeze (kept — rev 1):** new tip, **do not reopen** Closed `IHO-S101-FONT-SIZE`. Baseline `b0bd695`. Settle the unit contract first; **do not** default to pixels-as-unit or millimetres-as-unit without citing. Drawing change only after this Open tip (approved unit decision) lands. Official notes from BRIEF: Part 9a FontSize is **points** (initial 10); Part 9 `bodySize` has no unit; collected S-100/S-101/S-98/S-164 text does **not** define 1 point length; CSS 2.1 `pt` = 1/72 in is an adjacent reference via Part 9 SVG Profile, **not** an S-100 explicit FontSize binding. CTest name left for Architecture — pinned here as **`s101_font_unit`**. Before any Eng tip-truth push that changes drawing: Tester before/after screenshots (MIN YE). Do not edit official Lua / catalogues; do not casually change millimetre conversion for symbols or linework; do not reopen Closed tips.
+
+---
+
+## Slice close — IHO-S101-FONT-UNIT 2026-12-09
+
+**Status: Closed / Done** (docs close after Eng tip-truth — **not** a reopen of `IHO-S101-FONT-SIZE`).
+
+- Evidence: Eng tip-truth `629ed9d`; Eng CI [48204264379](https://github.com/MasterLivens/S100/actions/runs/48204264379) — Ubuntu+Win dual-green; native `s101_font_unit` Passed Ubuntu+Win (MUST NOT SKIP); **no Win O1 a/b**. Open tip `d29346d` / Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) dual-green. Base before Open: `b0bd695`.
+- Tip-truth landed: viewer text FontSize uses `applied_text_pixel_size_points` / `pt_to_px(pt, dpi) = pt * dpi / 72.0`. `font_size <= 0` substitutes **10** (Part 9a initial); applied `max(8, lround(...))`. At 96 DPI, `FontSize:10` and documented default 10 → applied **13**. Working binding **1 pt = 1/72 in** remains CSS 2.1 adjacent, **not** an S-100 literal.
+- Unchanged: `mm_to_px` for LocalOffset, symbols, and linework. Closed CTest `s101_font_size` still expects applied **38** via `applied_text_pixel_size`.
+- Failure face stays bare CHECK / cmake `FATAL_ERROR` — do **not** invent `FONTSIZE-*` / `FONT-*` / `FONTUNIT-*` / `S101FONT-*`.
+- **Notes:** next **TBD** (do **not** invent). Contract display stays **rev 1**. `IHO-S101-FONT-SIZE` / SHIM / LOAD / DISP-REF / DISPLAY / EDITION / CANCEL / UPD / SIG / FASC / BRIDGE already Closed (do **not** reopen).
+- Boundaries: ≠ reopen FONT-SIZE; ≠ LocalOffset/symbol/line mm-policy change; ≠ claim that S-100 literally defines 1 point = 1/72 inch.
+- **Non-goals this close:** inventing the follow-on tip id; rewriting `s101_font_size`; changing `mm_to_px`; new `viewer_*` / Win O1 a/b / `ci.yml`.
+
 
 ---
 
@@ -23,7 +38,7 @@ Case id: **`IHO-S101-FONT-UNIT`** (**Active / Open** 2026-12-08). CTest: **`s101
 | 8 | **TextScale:** still absent on the in-tree C++ viewer / PC 2.0.0 path (per Closed FONT-SIZE). This tip does **not** invent a TextScale apply path. |
 | 9 | **Screenshots (MIN YE):** for the Eng tip-truth commit that changes drawing, Tester MUST attach before/after screenshots **before** APPROVE_PUSH. Open docs-only commit does not need drawing screenshots. |
 | 10 | **≠ Closed tips:** do **not** reopen `IHO-S101-FONT-SIZE`, `S102-GRID-SHIM-RETIRE`, LOAD / DISP-REF / DISPLAY / EDITION / CANCEL / UPD / SIG / FASC / BRIDGE / … |
-| 11 | **case-ids / docs:** register **Active / Open** this tip; soft-sync architecture, plan, status, handoff pointers. Contract path: **`docs/font-unit-contract.md`** (this file). Leave `docs/font-size-contract.md` as Closed FONT-SIZE history. |
+| 11 | **case-ids / docs:** register **Active / Open** this tip → **Closed / Done** on docs-close; soft-sync architecture, plan, status, handoff pointers. Contract path: **`docs/font-unit-contract.md`** (this file). Leave `docs/font-size-contract.md` as Closed FONT-SIZE history. |
 
 ---
 
@@ -60,6 +75,8 @@ Case id: **`IHO-S101-FONT-UNIT`** (**Active / Open** 2026-12-08). CTest: **`s101
 | Item | Role |
 |------|------|
 | `origin/main` `b0bd695` / Close CI `47493718407` | Open base (FONT-SIZE Closed; dual-green) |
+| Open `d29346d` / Open CI `48200001019` | Open docs + Active register |
+| Eng tip-truth `629ed9d` / Eng CI `48204264379` | Landed points text path + `s101_font_unit` — **Closed** this tip |
 | Closed `IHO-S101-FONT-SIZE` / Eng `a2fc864` / `s101_font_size` | Prior investigation + status-quo — **do not reopen** |
 | BRIEF `/workspace/research/iho-s101-font-unit/BRIEF.md` | Official evidence table (Part 9a points; CSS adjacent) |
 | `include/s100/text_size.hpp` | Reuse file; Eng updates text applied-size helper to points formula; keep `mm_to_px` for mm paths |
@@ -70,7 +87,7 @@ Case id: **`IHO-S101-FONT-UNIT`** (**Active / Open** 2026-12-08). CTest: **`s101
 
 ## Win / CI policy
 
-| Path | Win @ this Open | Notes |
+| Path | Win @ Closed Eng tip `629ed9d` | Notes |
 |------|-----------------|-------|
 | **`s101_font_unit`** (this tip) | **no O1 a/b** | native `s100_tests`; Ubuntu+Win same |
 | **`s101_font_size`** (Closed FONT-SIZE) | unchanged | keep status-quo **38** oracle |
@@ -82,8 +99,8 @@ Case id: **`IHO-S101-FONT-UNIT`** (**Active / Open** 2026-12-08). CTest: **`s101
 
 ## Docs sync
 
-- Case id in `docs/testing/iho-ctest-case-ids.md` — **Active / Open** this tip.
-- `docs/architecture.md` **next** → **`IHO-S101-FONT-UNIT`** (this contract).
+- Case id in `docs/testing/iho-ctest-case-ids.md` — **Closed / Done** this tip.
+- `docs/architecture.md` **next** → **TBD**.
 - Soft sync: `docs/PROJECT_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/PROJECT_HANDOFF.md`, `docs/engineering-handoff.md`, README pointer.
 - Closed history remains in `docs/font-size-contract.md`.
 
@@ -102,4 +119,4 @@ Open docs tip `d29346d` is on `main`; Open CI [`48200001019`](https://github.com
 - Closed `s101_font_size` still calls `applied_text_pixel_size` and still expects applied **38**.
 - New native CTest **`s101_font_unit`**: `FontSize:10` and documented default 10 @96 DPI → applied **13**.
 
-Status stays **Active / Open** until a later Closed docs tip. Before push of this drawing change, Tester attaches before/after screenshots.
+Eng tip-truth recorded here. The later Closed docs tip is this slice close above: **Closed / Done**. Screenshot gate was for the Eng tip-truth push, not for this docs-only close.

@@ -5,7 +5,7 @@ Cross-platform S-100 nautical chart system (Linux / Windows) — **C++17 + CMake
 ## Docs
 
 - Project handoff (Chinese): [`docs/PROJECT_HANDOFF.md`](docs/PROJECT_HANDOFF.md) — purpose, baseline evidence, capabilities, doc map
-- Project plan (Chinese): [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) — approved vs proposed work; FontSize investigation `IHO-S101-FONT-SIZE` is Closed; follow-on unit tip `IHO-S101-FONT-UNIT` is Active / Open (points decision + text drawing)
+- Project plan (Chinese): [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) — approved vs proposed work; FontSize investigation `IHO-S101-FONT-SIZE` is Closed; follow-on unit tip `IHO-S101-FONT-UNIT` is Closed (points decision + text drawing landed; next TBD)
 - Project status (Chinese, mutable snapshot): [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) — current owner/assignee, progress, arrangements, blockers, transfer log
 - Engineering handoff (Chinese): [`docs/engineering-handoff.md`](docs/engineering-handoff.md) — build, code entry points, platform caveats
 - Architecture: [`docs/architecture.md`](docs/architecture.md)

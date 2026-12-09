@@ -119,7 +119,7 @@ bar shows feature count, instruction count, and `lua_errors`. Flags: `--fc`, `--
 | Line `_simple_` | Width / colour / dash from inline `LineStyleDef` |
 | Line named style | Colour + width from `LineStyles/<ref>.xml` (dashes simplified) |
 | Point | PC `Symbols/<symbol_ref>.svg` via `QSvgRenderer` (Qt6::Svg). External CSS class tokens (`fCHBLK` / `sSNDG1` / …) remapped through the active Day/Dusk/Night colour profile into an embedded `<style>` **and** promoted to `fill=`/`stroke=` presentation attributes (Qt Svg Tiny does not apply stroke-via-CSS-class); renderers cached by `symbol_ref` (cache cleared on palette change). Scale: SVG user unit = mm × `scale_factor` × DPI; `LocalOffset` + `rotation` applied; pivot `(0,0)`. Missing file → tiny `CHBLK` dot |
-| Text | Token colour + LocalOffset (mm); FontSize unit decision Active — points with working 1 pt = 1/72 in (see Open contract `docs/font-unit-contract.md`; Closed investigation `docs/font-size-contract.md`) |
+| Text | Token colour + LocalOffset (mm); FontSize is points with working 1 pt = 1/72 in (Closed contract `docs/font-unit-contract.md`; Closed investigation `docs/font-size-contract.md`; viewer text applied size 13 @96 DPI for FontSize 10) |
 
 ### AreaFill formats supported
 
