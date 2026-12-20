@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-ANNEX-E-SELECT` 已正式 Closed（`93a261f` + Close CI [50627898000](https://github.com/MasterLivens/S100/actions/runs/50627898000) 双绿）。`IHO-S100-ANNEX-E-MASKS` 的 Eng tip-truth `83ac90e` 已在 `main`，CI [50633925865](https://github.com/MasterLivens/S100/actions/runs/50633925865) 双绿。本快照随 Closed 文档写出；正式 Closed 要等该文档上 `main` 且 Close CI 双绿。当前无新的 Active。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-ANNEX-E-MASKS` 已正式 Closed（`1353194` + Close CI [50640732822](https://github.com/MasterLivens/S100/actions/runs/50640732822) 双绿）。自 2026-12-20 23:05 起采用**一刀一推精简流程**（合同本地冻结直接交 Eng 合并代码+测试一次交付，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-ANNEX-E-RENDER`**（S-98 附录 E `RenderChartImage`/`RenderInstruction` 纯 C++17 核心管线，不改 Qt viewer 绘制）。
 
 ## 1. 负责人与角色
 
@@ -10,7 +10,7 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **无新的 Active。** `IHO-S100-ANNEX-E-MASKS` 的 Closed 文档待审（Eng `83ac90e` 已双绿）。合同 [`annex-e-masks-contract.md`](annex-e-masks-contract.md)。CTest **`s100_annex_e_masks`**。 |
+| 当前 Active | **`IHO-S100-ANNEX-E-RENDER`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付）。合同 [`annex-e-render-contract.md`](annex-e-render-contract.md)。CTest **`s100_annex_e_render`**。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
@@ -18,21 +18,21 @@
 | 项 | 值 |
 |----|----|
 | 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2026-12-20 22:57（Asia/Shanghai） |
-| 分支 | 本地 `arch-docs`（`IHO-S100-ANNEX-E-MASKS` Closed 文档，待 Tester 审核后推送到 `main`） |
-| 请求范围 | 写出 `IHO-S100-ANNEX-E-MASKS` 的 Closed 文档。不重开已 Closed 项，不提前起下一项 case-id。 |
+| 记录时间 | 2026-12-20 23:25（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（`IHO-S100-ANNEX-E-RENDER` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
+| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-annex-e-render/BRIEF.md` 冻结 `IHO-S100-ANNEX-E-RENDER` 合同并同步 3 份核心文档。不重开已 Closed 项，不提前起再下一项 case-id。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-20 22:57（Asia/Shanghai）对账：远端 `main` 现为 `83ac90e`（`IHO-S100-ANNEX-E-MASKS` Eng tip-truth，CI 双绿）。本 Closed 文档基于 `83ac90e` 本地提交，尚未推送。
+以下为 2026-12-20 23:25（Asia/Shanghai）对账：远端 `main` 现为 `1353194`（`IHO-S100-ANNEX-E-MASKS` 正式 Closed，Close CI 双绿）。本 Open 合同基于 `1353194` 本地提交，按新流程直接交 Eng 合并代码+测试，不单独推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `83ac90e91fe54e432df8fd9781efb85e904e80ac`（`IHO-S100-ANNEX-E-MASKS` Eng tip-truth）。CI [50633925865](https://github.com/MasterLivens/S100/actions/runs/50633925865) Ubuntu+Win 双绿（2026-12-20 21:57:58 / 21:57:42 Asia/Shanghai；Ubuntu 51/51，Windows 44/44 + 2 viewer tests，均含 `s100_annex_e_masks` Passed）。Open `1ffc173` / CI [50631521833](https://github.com/MasterLivens/S100/actions/runs/50631521833) 双绿。 |
+| 远端 `origin/main` | `135319429684f1379d2fbec7bdd8bdbb16e995a8`（`IHO-S100-ANNEX-E-MASKS` Closed 文档）。Close CI [50640732822](https://github.com/MasterLivens/S100/actions/runs/50640732822) Ubuntu+Win 双绿（2026-12-20 23:02:36 / 23:04:21 Asia/Shanghai；Ubuntu 51/51，Windows 44/44 + 2 viewer tests，均含 `s100_annex_e_masks` Passed）。 |
 | FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
-| 本 Closed 文档 | 本地 `arch-docs` 提交（基于 `83ac90e`，未推送），交给 Tester 按该 SHA 审核与 CTest。不得把 Eng CI `50633925865` 说成是本 Closed 文档提交的测试。 |
-| 前序 Closed | **`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
+| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `1353194`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核与 CTest。 |
+| 前序 Closed | **`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
 
 ## 4. 当前文档工作与实现进度
 
@@ -41,23 +41,23 @@
 - **已完成（正式 Closed）：** `IHO-S100-SYSDB-IMPORT`（Eng `eb4e137` + Closed 文档 `d054426` + Close CI 50606132663 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-COVERAGE-SCALE`（Eng `1769996` + Closed 文档 `6d1764d` + Close CI 50616638135 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-ANNEX-E-SELECT`（Eng `18dd3f9` + Closed 文档 `93a261f` + Close CI 50627898000 双绿）。
-- **已完成（已推送实现）：** `IHO-S100-ANNEX-E-MASKS`：纯 C++17 无 Qt 的 `dataset_masks.hpp/.cpp`（及共享内部头 `src/core/planar_poly_internal.hpp`），实现 S-98 Ed 2.0.0 附录 E `AssignMasks`（缺失 `minimumDisplayScale = 1:∞` 排序、严格 `eff_min(cov) > eff_min(obs)`、正面积相交、含内环洞投影足迹、数据集级去重并集、`mask_contains_point`/`mask_union_area` 精确并集查询、省略无用 `viewport`）。CTest `s100_annex_e_masks`。Eng `83ac90e`。
-- **进行中：** `IHO-S100-ANNEX-E-MASKS` Closed 文档待审与推送。
-- **不在进行：** `RenderChartImage`/`RenderInstruction` viewer 裁剪绘制；过比例尺提示（`OVERSC01`）；叠加层/联网下载；重开已 Closed 项；发明下一项 case-id；改 LocalOffset/符号/线划 `mm_to_px`。
+- **已完成（正式 Closed）：** `IHO-S100-ANNEX-E-MASKS`（Eng `83ac90e` + Closed 文档 `1353194` + Close CI 50640732822 双绿）。
+- **进行中：** `IHO-S100-ANNEX-E-RENDER`（S-98 附录 E `RenderChartImage`/`RenderInstruction` 纯 C++17 核心管线；合同 `docs/annex-e-render-contract.md`，CTest `s100_annex_e_render`；已交 Eng 合并实现）。
+- **不在进行：** Qt viewer 绘制接入与 ENC §12.5.1 无数据底纹；过比例尺提示（`OVERSC01`）；叠加层/联网下载；重开已 Closed 项；发明再下一项 case-id；改 LocalOffset/符号/线划 `mm_to_px`。
 
 ## 5. 安排与未指派项
 
 | 项 | 状态 |
 |----|------|
-| Active | **无新的 Active**（`IHO-S100-ANNEX-E-MASKS` Closed 文档待门禁） |
-| 登记的下一项 | **TBD**（`RenderChartImage`/`RenderInstruction`、过比例尺提示、叠加、联网下载未起 case-id） |
-| 本 Closed 文档 | 本地提交后交给 Tester 按该 SHA 做 CTest；通过才 APPROVE_PUSH |
+| Active | **`IHO-S100-ANNEX-E-RENDER`**（合同已冻结，待 Eng 合并实现代码+测试） |
+| 登记的再下一项 | **TBD**（Qt viewer 接入与无数据底纹、过比例尺提示、叠加、联网下载未起 case-id） |
+| 交付流程 | 一刀一推：Eng 基于本 SHA 合并实现后交 Tester 一次性审核 + Release CTest + `APPROVE_PUSH` |
 
 ## 6. 阻碍（已核实 vs 仅报告）
 
 | 项 | 类别 | 说明 |
 |----|------|------|
-| 本 Closed 文档待门禁与推送 | **已核实（本快照）** | 本地 `arch-docs` 提交待 Tester 按该 SHA 审核与 CTest，通过后再推。正式 Closed 在该文档上 `main` 且 Close CI 双绿之后。 |
+| 无阻碍 | **已核实（本快照）** | `IHO-S100-ANNEX-E-RENDER` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付。 |
 
 ## 7. 移交、暂停、回到本团队的规程
 
@@ -280,3 +280,14 @@
 - **测试 / CI：** 本 Closed 文档提交尚无自己的 CI；不得把 Eng CI `50633925865` 当作本提交的测试。
 - **下一步：** Tester 按该 SHA 审核与 CTest → APPROVE_PUSH → Eng 推送 → Close CI 双绿后正式 Closed。下一项 TBD。
 - **未决选择：** 下一项是什么（不自行发明 case-id）。
+
+### 2026-12-20 23:25（Asia/Shanghai）— Open `IHO-S100-ANNEX-E-RENDER`（一刀一推新流程）
+
+- **所有者：** MIN YE（S-98 附录 E 多图幅渲染核心管线 `RenderChartImage` / `RenderInstruction`）。
+- **记录人：** SoftwareArchitecture
+- **依据：** `IHO-S100-ANNEX-E-MASKS` 已正式 Closed（`1353194` + Close CI `50640732822` 双绿）；Planner BRIEF `/workspace/research/iho-s100-annex-e-render/BRIEF.md`；四方已定版一刀一推精简流程。
+- **分支 / 提交：** 远端 `main` = `1353194`。本 Open 合同在本地 `arch-docs` 提交（仅改 3 份核心文档），不单独推送。
+- **架构冻结：** case-id = `IHO-S100-ANNEX-E-RENDER`，CTest = `s100_annex_e_render`；纯 C++17 无 Qt 的 `s100_core` 新增 `dataset_render_plan.hpp/.cpp`（不改已有过滤器/排序/选图/遮罩对外行为与 `src/viewer/`）；复用 `visible_by_viewing_group` 与 `visible_at_scale`；跨数据集全局排序 `display_plane_rank` → `drawing_priority` → `Null(0) < Area(1) < Coverage(2) < Line(3) < Point(4) < Arrow(5) < Text(6)` → 稳定输入序；`AugmentedPoint:GeographicCRS` 优先，其次 `di.geometries` / 回调 / `Dataset*` 解析点与 `MultiPoint`（全遮挡剔除、部分遮挡保留未遮挡子点且不裁剪、非地理 CRS 保守按非点处理）；非点指令保留原指令并通过 `mask_index` + `mask_for()` 绑定所属 `CoverageMask`（不在 `s100_core` 改写几何）；剔除的点指令从最终列表移除并记录统计计数。
+- **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
+- **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester GitHub CI 监听核验双绿即宣告 Closed。
+- **未决选择：** 再下一项 TBD（Qt viewer 接入与无数据底纹、过比例尺提示 `OVERSC01`、叠加层、联网下载不在本项，不提前起 case-id）。
