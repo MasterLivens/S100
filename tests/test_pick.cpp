@@ -43,6 +43,7 @@ void test_pc_wire_111_124();
 void test_s101_font_size();
 void test_s101_font_unit();
 void test_sysdb_import();
+void test_coverage_scale();
 void test_s102_deepen_multigrid();
 void test_s102_uncertainty();
 void test_s102_qbc_meta();
@@ -68,6 +69,10 @@ int main(int argc, char** argv) {
   }
   if (argc >= 2 && std::string(argv[1]) == "s100_sysdb_import") {
     test_sysdb_import();  // exits non-zero on the first failed check
+    return 0;
+  }
+  if (argc >= 2 && std::string(argv[1]) == "s100_coverage_scale") {
+    test_coverage_scale();  // exits non-zero on the first failed check
     return 0;
   }
   if (argc >= 2 && std::string(argv[1]) == "s101_font_unit") {

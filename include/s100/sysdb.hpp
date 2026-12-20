@@ -5,7 +5,9 @@
 #include "s100/security/trust_store.hpp"
 #include "s100/security/types.hpp"
 
+#include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -55,6 +57,31 @@ struct SysdbSeriesRecord {
   bool cancelled{false};
 };
 
+/** Provenance of a stored System Database coverage record (docs/coverage-scale-contract.md). */
+enum class SysdbCoverageSource {
+  DatasetFeature,
+  CatalogueDataCoverage,
+  CatalogueBoundingBox,
+  DatasetBounds
+};
+
+const char* sysdb_coverage_source_name(SysdbCoverageSource source);
+
+/** Persistent coverage & display scale record bound to a current non-cancelled series. */
+struct SysdbCoverageRecord {
+  std::string key;
+  ProductId product{ProductId::Unknown};
+  int edition{0};
+  int applied_update{0};
+  SysdbCoverageSource source{SysdbCoverageSource::DatasetBounds};
+  bool primary{false};
+  std::vector<Ring> polygon;  // exterior + interior rings for polygon sources; empty for bbox-only sources
+  Bounds bounds;              // valid WGS84 envelope
+  std::optional<std::uint64_t> optimum_display_scale;
+  std::optional<std::uint64_t> minimum_display_scale;
+  std::optional<std::uint64_t> maximum_display_scale;
+};
+
 /** Persistent internal System Database, format A: verbatim exchange-set bytes + internal index.
  *  Signature policy is always VerifyPolicy::Enforce. There is no skip switch. */
 class SystemDatabase {
@@ -89,12 +116,19 @@ class SystemDatabase {
   /** Current row for `key`, or nullptr. */
   const SysdbSeriesRecord* current_series(const std::string& key) const;
 
+  /** All current coverage & display scale records across active (non-cancelled) series. */
+  const std::vector<SysdbCoverageRecord>& coverages() const { return coverages_; }
+
+  /** All current coverage records for one series key (empty if absent or cancelled). */
+  std::vector<SysdbCoverageRecord> coverages_for_series(const std::string& key) const;
+
  private:
   bool open_{false};
   std::filesystem::path root_;
   int next_import_{1};
   std::vector<std::string> import_ids_;
   std::vector<SysdbSeriesRecord> series_;
+  std::vector<SysdbCoverageRecord> coverages_;
   security::TrustStore trust_{security::TrustStore::builtin_iho_52()};
   security::VerifyOptions verify_options_{};
 };

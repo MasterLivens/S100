@@ -9,7 +9,9 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <map>
+#include <sstream>
 #include <string>
 
 namespace s100 {
@@ -38,7 +40,8 @@ std::string text_direct(const pugi::xml_node& n) {
   if (!n) return {};
   for (auto c : n.children()) {
     const char* ln = local(c);
-    if (std::strcmp(ln, "CharacterString") == 0 || std::strcmp(ln, "Decimal") == 0)
+    if (std::strcmp(ln, "CharacterString") == 0 || std::strcmp(ln, "Decimal") == 0 ||
+        std::strcmp(ln, "Integer") == 0)
       return c.text().as_string();
   }
   return n.text().as_string();
@@ -63,6 +66,111 @@ double decimal(const pugi::xml_node& n, const char* name, bool* ok = nullptr) {
     if (ok) *ok = false;
     return 0;
   }
+}
+
+std::optional<std::uint64_t> parse_scale_denominator(const std::string& raw) {
+  std::size_t a = 0;
+  while (a < raw.size() && std::isspace(static_cast<unsigned char>(raw[a]))) ++a;
+  std::size_t b = raw.size();
+  while (b > a && std::isspace(static_cast<unsigned char>(raw[b - 1]))) --b;
+  if (a == b) return std::nullopt;
+  std::uint64_t val = 0;
+  for (std::size_t i = a; i < b; ++i) {
+    const unsigned char ch = static_cast<unsigned char>(raw[i]);
+    if (ch < '0' || ch > '9') return std::nullopt;
+    const std::uint64_t digit = static_cast<std::uint64_t>(ch - '0');
+    if (val > (std::numeric_limits<std::uint64_t>::max() - digit) / 10) return std::nullopt;
+    val = val * 10 + digit;
+  }
+  if (val == 0) return std::nullopt;
+  return val;
+}
+
+bool parse_doubles_ws(const std::string& s, std::vector<double>& out) {
+  out.clear();
+  std::istringstream in(s);
+  double v = 0;
+  while (in >> v) out.push_back(v);
+  if (!in.eof()) return false;
+  return !out.empty();
+}
+
+pugi::xml_node find_descendant(const pugi::xml_node& n, const char* name) {
+  for (auto c : n.children()) {
+    if (std::strcmp(local(c), name) == 0) return c;
+    if (auto found = find_descendant(c, name)) return found;
+  }
+  return {};
+}
+
+bool parse_gml_ring(const pugi::xml_node& ring_wrap, Ring& out) {
+  auto ring_node = child(ring_wrap, "LinearRing");
+  if (!ring_node) ring_node = ring_wrap;
+  std::vector<double> vals;
+  if (auto pl = child(ring_node, "posList")) {
+    if (!parse_doubles_ws(pl.text().as_string(), vals) || vals.size() < 6 || (vals.size() % 2) != 0)
+      return false;
+  } else {
+    for (auto pos : children(ring_node, "pos")) {
+      std::vector<double> one;
+      if (!parse_doubles_ws(pos.text().as_string(), one) || one.size() < 2) return false;
+      vals.push_back(one[0]);
+      vals.push_back(one[1]);
+    }
+    if (vals.size() < 6) return false;
+  }
+  out.points.clear();
+  out.points.reserve(vals.size() / 2);
+  for (std::size_t i = 0; i + 1 < vals.size(); i += 2) {
+    out.points.push_back(Point{vals[i], vals[i + 1]});
+  }
+  return out.points.size() >= 3;
+}
+
+Bounds bounds_of_polygon(const std::vector<Ring>& poly) {
+  Bounds b;
+  bool any = false;
+  for (const auto& ring : poly) {
+    for (const auto& pt : ring.points) {
+      if (!any) {
+        b.west = b.east = pt.lon;
+        b.south = b.north = pt.lat;
+        any = true;
+      } else {
+        b.west = std::min(b.west, pt.lon);
+        b.east = std::max(b.east, pt.lon);
+        b.south = std::min(b.south, pt.lat);
+        b.north = std::max(b.north, pt.lat);
+      }
+    }
+  }
+  b.valid = any;
+  return b;
+}
+
+bool parse_catalogue_data_coverage(const pugi::xml_node& node, ExchangeDataCoverage& out) {
+  auto dc = child(node, "S100_DataCoverage");
+  if (!dc) dc = node;
+  auto bp = child(dc, "boundingPolygon");
+  pugi::xml_node poly = bp ? find_descendant(bp, "Polygon") : find_descendant(dc, "Polygon");
+  if (!poly && bp && child(bp, "exterior")) poly = bp;
+  if (!poly) return false;
+  auto ext = child(poly, "exterior");
+  if (!ext) return false;
+  Ring ext_ring;
+  if (!parse_gml_ring(ext, ext_ring)) return false;
+  out = ExchangeDataCoverage{};
+  out.polygon.push_back(std::move(ext_ring));
+  for (auto intr : children(poly, "interior")) {
+    Ring ir;
+    if (parse_gml_ring(intr, ir)) out.polygon.push_back(std::move(ir));
+  }
+  out.bounds = bounds_of_polygon(out.polygon);
+  if (!out.bounds.valid) return false;
+  out.optimum_display_scale = parse_scale_denominator(text(dc, "optimumDisplayScale"));
+  out.minimum_display_scale = parse_scale_denominator(text(dc, "minimumDisplayScale"));
+  out.maximum_display_scale = parse_scale_denominator(text(dc, "maximumDisplayScale"));
+  return true;
 }
 
 ProductId product_from_identifier(const std::string& id) {
@@ -180,6 +288,19 @@ bool parse_exchange_catalogue(const std::filesystem::path& path, ExchangeCatalog
       e.coverage.south = decimal(bb, "southBoundLatitude", &ok_s);
       e.coverage.north = decimal(bb, "northBoundLatitude", &ok_n);
       e.coverage.valid = ok_w && ok_e && ok_s && ok_n;
+    }
+    e.optimum_display_scale = parse_scale_denominator(text(meta, "optimumDisplayScale"));
+    e.minimum_display_scale = parse_scale_denominator(text(meta, "minimumDisplayScale"));
+    e.maximum_display_scale = parse_scale_denominator(text(meta, "maximumDisplayScale"));
+    for (auto dc : children(meta, "dataCoverage")) {
+      ExchangeDataCoverage cov;
+      if (parse_catalogue_data_coverage(dc, cov)) e.data_coverages.push_back(std::move(cov));
+    }
+    if (auto dcs = child(meta, "dataCoverages")) {
+      for (auto dc : children(dcs, "dataCoverage")) {
+        ExchangeDataCoverage cov;
+        if (parse_catalogue_data_coverage(dc, cov)) e.data_coverages.push_back(std::move(cov));
+      }
     }
     out.datasets.push_back(std::move(e));
   };

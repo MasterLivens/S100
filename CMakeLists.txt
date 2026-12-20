@@ -104,6 +104,7 @@ add_executable(s100_tests
   tests/test_s101_font_size.cpp
   tests/test_s101_font_unit.cpp
   tests/test_sysdb_import.cpp
+  tests/test_coverage_scale.cpp
   tests/test_s102.cpp
   tests/test_s104.cpp
   tests/test_s111.cpp
@@ -138,6 +139,8 @@ add_test(NAME s101_font_size COMMAND s100_tests s101_font_size)
 add_test(NAME s101_font_unit COMMAND s100_tests s101_font_unit)
 # IHO-S100-SYSDB-IMPORT — MUST NOT SKIP, Linux + Windows.
 add_test(NAME s100_sysdb_import COMMAND s100_tests s100_sysdb_import)
+# IHO-S100-COVERAGE-SCALE — MUST NOT SKIP, Linux + Windows.
+add_test(NAME s100_coverage_scale COMMAND s100_tests s100_coverage_scale)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)

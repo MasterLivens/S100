@@ -3,8 +3,12 @@
 #include "s100/security/verify.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <fstream>
+#include <iomanip>
+#include <limits>
+#include <locale>
 #include <map>
 #include <sstream>
 #include <system_error>
@@ -230,6 +234,311 @@ bool purpose_is_reissue(const ExchangeCellSeries& s) {
   return s.base_entry.purpose == "reissue";
 }
 
+std::optional<std::uint64_t> parse_scale_denominator(const std::string& raw) {
+  std::size_t a = 0;
+  while (a < raw.size() && std::isspace(static_cast<unsigned char>(raw[a]))) ++a;
+  std::size_t b = raw.size();
+  while (b > a && std::isspace(static_cast<unsigned char>(raw[b - 1]))) --b;
+  if (a == b) return std::nullopt;
+  std::uint64_t val = 0;
+  for (std::size_t i = a; i < b; ++i) {
+    const unsigned char ch = static_cast<unsigned char>(raw[i]);
+    if (ch < '0' || ch > '9') return std::nullopt;
+    const std::uint64_t digit = static_cast<std::uint64_t>(ch - '0');
+    if (val > (std::numeric_limits<std::uint64_t>::max() - digit) / 10) return std::nullopt;
+    val = val * 10 + digit;
+  }
+  if (val == 0) return std::nullopt;
+  return val;
+}
+
+std::optional<std::uint64_t> parse_scale_attr(const std::string* attr) {
+  if (!attr) return std::nullopt;
+  return parse_scale_denominator(*attr);
+}
+
+Bounds bounds_of_polygon(const std::vector<Ring>& poly) {
+  Bounds b;
+  bool any = false;
+  for (const auto& ring : poly) {
+    for (const auto& pt : ring.points) {
+      if (!any) {
+        b.west = b.east = pt.lon;
+        b.south = b.north = pt.lat;
+        any = true;
+      } else {
+        b.west = std::min(b.west, pt.lon);
+        b.east = std::max(b.east, pt.lon);
+        b.south = std::min(b.south, pt.lat);
+        b.north = std::max(b.north, pt.lat);
+      }
+    }
+  }
+  b.valid = any;
+  return b;
+}
+
+int coverage_source_rank(SysdbCoverageSource s) {
+  switch (s) {
+    case SysdbCoverageSource::DatasetFeature:
+      return 0;
+    case SysdbCoverageSource::CatalogueDataCoverage:
+      return 1;
+    case SysdbCoverageSource::CatalogueBoundingBox:
+      return 2;
+    case SysdbCoverageSource::DatasetBounds:
+      return 3;
+  }
+  return 3;
+}
+
+bool coverage_source_from_token(const std::string& s, SysdbCoverageSource& out) {
+  if (s == "DatasetFeature") {
+    out = SysdbCoverageSource::DatasetFeature;
+    return true;
+  }
+  if (s == "CatalogueDataCoverage") {
+    out = SysdbCoverageSource::CatalogueDataCoverage;
+    return true;
+  }
+  if (s == "CatalogueBoundingBox") {
+    out = SysdbCoverageSource::CatalogueBoundingBox;
+    return true;
+  }
+  if (s == "DatasetBounds") {
+    out = SysdbCoverageSource::DatasetBounds;
+    return true;
+  }
+  return false;
+}
+
+std::vector<SysdbCoverageRecord> extract_series_coverages(const SysdbSeriesRecord& rec,
+                                                          const ExchangeCellSeries& s,
+                                                          const Dataset& ds) {
+  std::vector<SysdbCoverageRecord> out;
+  if (rec.cancelled) return out;
+
+  auto make_base = [&](SysdbCoverageSource src) {
+    SysdbCoverageRecord r;
+    r.key = rec.key;
+    r.product = rec.product;
+    r.edition = rec.edition;
+    r.applied_update = rec.applied_update;
+    r.source = src;
+    return r;
+  };
+
+  bool has_dataset_feature = false;
+  if (rec.product == ProductId::S101) {
+    for (const auto& feat : ds.features) {
+      if (feat.feature_type != "DataCoverage") continue;
+      if (feat.geometry.kind != GeometryKind::Polygon || feat.geometry.polygon.empty()) continue;
+      const Bounds b = bounds_of_polygon(feat.geometry.polygon);
+      if (!b.valid) continue;
+      auto r = make_base(SysdbCoverageSource::DatasetFeature);
+      r.polygon = feat.geometry.polygon;
+      r.bounds = b;
+      r.optimum_display_scale = parse_scale_attr(feat.attribute("optimumDisplayScale"));
+      r.minimum_display_scale = parse_scale_attr(feat.attribute("minimumDisplayScale"));
+      r.maximum_display_scale = parse_scale_attr(feat.attribute("maximumDisplayScale"));
+      out.push_back(std::move(r));
+      has_dataset_feature = true;
+    }
+  }
+
+  for (const auto& dc : s.base_entry.data_coverages) {
+    if (dc.polygon.empty() || !dc.bounds.valid) continue;
+    auto r = make_base(SysdbCoverageSource::CatalogueDataCoverage);
+    r.polygon = dc.polygon;
+    r.bounds = dc.bounds;
+    r.optimum_display_scale = dc.optimum_display_scale;
+    r.minimum_display_scale = dc.minimum_display_scale;
+    r.maximum_display_scale = dc.maximum_display_scale;
+    out.push_back(std::move(r));
+  }
+
+  const Bounds cat_bb = s.base_entry.coverage.valid ? s.base_entry.coverage : s.coverage;
+  if (cat_bb.valid) {
+    auto r = make_base(SysdbCoverageSource::CatalogueBoundingBox);
+    r.bounds = cat_bb;
+    r.optimum_display_scale = s.base_entry.optimum_display_scale;
+    r.minimum_display_scale = s.base_entry.minimum_display_scale;
+    r.maximum_display_scale = s.base_entry.maximum_display_scale;
+    out.push_back(std::move(r));
+  }
+
+  if (rec.product != ProductId::S101 || !has_dataset_feature) {
+    const Bounds ds_b = ds.bounds();
+    if (ds_b.valid) {
+      auto r = make_base(SysdbCoverageSource::DatasetBounds);
+      r.bounds = ds_b;
+      r.optimum_display_scale = s.base_entry.optimum_display_scale;
+      r.minimum_display_scale = s.base_entry.minimum_display_scale;
+      r.maximum_display_scale = s.base_entry.maximum_display_scale;
+      out.push_back(std::move(r));
+    }
+  }
+
+  if (!out.empty()) {
+    int best_rank = coverage_source_rank(out.front().source);
+    for (const auto& r : out) best_rank = std::min(best_rank, coverage_source_rank(r.source));
+    for (auto& r : out) r.primary = (coverage_source_rank(r.source) == best_rank);
+  }
+  return out;
+}
+
+std::string serialize_opt_u64(const std::optional<std::uint64_t>& v) {
+  return v ? std::to_string(*v) : std::string("-");
+}
+
+std::optional<std::uint64_t> parse_opt_u64_token(const std::string& tok) {
+  if (tok == "-" || tok.empty()) return std::nullopt;
+  return parse_scale_denominator(tok);
+}
+
+bool parse_double_classic(const std::string& s, double& out) {
+  std::istringstream in(s);
+  in.imbue(std::locale::classic());
+  in >> out;
+  return static_cast<bool>(in) && in.eof();
+}
+
+std::string serialize_coverages(const std::vector<SysdbCoverageRecord>& coverages) {
+  std::ostringstream out;
+  out.imbue(std::locale::classic());
+  out << std::setprecision(17);
+  out << "S100SYSDB_COV\t1\n";
+  for (const auto& r : coverages) {
+    out << "cov\t" << r.key << "\t" << product_token(r.product) << "\t" << r.edition << "\t"
+        << r.applied_update << "\t" << sysdb_coverage_source_name(r.source) << "\t"
+        << (r.primary ? "1" : "0") << "\t" << r.bounds.west << "\t" << r.bounds.south << "\t"
+        << r.bounds.east << "\t" << r.bounds.north << "\t"
+        << serialize_opt_u64(r.optimum_display_scale) << "\t"
+        << serialize_opt_u64(r.minimum_display_scale) << "\t"
+        << serialize_opt_u64(r.maximum_display_scale) << "\t" << r.polygon.size() << "\n";
+    for (const auto& ring : r.polygon) {
+      out << "ring\t" << ring.points.size();
+      for (const auto& pt : ring.points) {
+        out << "\t" << pt.lon << "," << pt.lat;
+      }
+      out << "\n";
+    }
+  }
+  return out.str();
+}
+
+bool save_coverages(const fs::path& root, const std::vector<SysdbCoverageRecord>& coverages,
+                    std::string& err) {
+  const fs::path tmp = root / "coverages.tmp";
+  const fs::path dest = root / "coverages";
+  if (!write_all(tmp, serialize_coverages(coverages))) {
+    err = "cannot write " + tmp.string();
+    return false;
+  }
+  return replace_file(tmp, dest, err);
+}
+
+bool load_coverages_file(const fs::path& path, std::vector<SysdbCoverageRecord>& out,
+                         std::string& err) {
+  out.clear();
+  bool ok = false;
+  const std::string text = read_all(path, &ok);
+  if (!ok) {
+    err = "cannot read coverages " + path.string();
+    return false;
+  }
+  std::istringstream in(text);
+  std::string line;
+  bool header = false;
+  std::size_t expected_rings = 0;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line.empty()) continue;
+    const auto cols = split_tab(line);
+    if (!header) {
+      if (cols.size() < 2 || cols[0] != "S100SYSDB_COV" || cols[1] != "1") {
+        err = "unrecognized system database coverages file";
+        return false;
+      }
+      header = true;
+      continue;
+    }
+    if (cols[0] == "cov" && cols.size() >= 15) {
+      SysdbCoverageRecord r;
+      r.key = cols[1];
+      r.product = product_from_token(cols[2]);
+      r.edition = std::stoi(cols[3]);
+      r.applied_update = std::stoi(cols[4]);
+      if (!coverage_source_from_token(cols[5], r.source)) {
+        err = "invalid coverage source token: " + cols[5];
+        return false;
+      }
+      r.primary = cols[6] == "1";
+      double w = 0, s = 0, e = 0, n = 0;
+      if (!parse_double_classic(cols[7], w) || !parse_double_classic(cols[8], s) ||
+          !parse_double_classic(cols[9], e) || !parse_double_classic(cols[10], n)) {
+        err = "invalid coverage bounds";
+        return false;
+      }
+      r.bounds = Bounds{w, s, e, n, true};
+      r.optimum_display_scale = parse_opt_u64_token(cols[11]);
+      r.minimum_display_scale = parse_opt_u64_token(cols[12]);
+      r.maximum_display_scale = parse_opt_u64_token(cols[13]);
+      expected_rings = static_cast<std::size_t>(std::stoull(cols[14]));
+      r.polygon.reserve(expected_rings);
+      out.push_back(std::move(r));
+    } else if (cols[0] == "ring" && cols.size() >= 2 && !out.empty()) {
+      const std::size_t npts = static_cast<std::size_t>(std::stoull(cols[1]));
+      Ring ring;
+      ring.points.reserve(npts);
+      for (std::size_t i = 2; i < cols.size(); ++i) {
+        const auto comma = cols[i].find(',');
+        if (comma == std::string::npos) {
+          err = "invalid coverage ring point";
+          return false;
+        }
+        double lon = 0, lat = 0;
+        if (!parse_double_classic(cols[i].substr(0, comma), lon) ||
+            !parse_double_classic(cols[i].substr(comma + 1), lat)) {
+          err = "invalid coverage ring coordinate";
+          return false;
+        }
+        ring.points.push_back(Point{lon, lat});
+      }
+      out.back().polygon.push_back(std::move(ring));
+    }
+  }
+  if (!header) {
+    err = "empty system database coverages file";
+    return false;
+  }
+  return true;
+}
+
+void backfill_coverages_from_imports(const fs::path& root,
+                                     const std::vector<SysdbSeriesRecord>& series,
+                                     std::vector<SysdbCoverageRecord>& out) {
+  out.clear();
+  for (const auto& r : series) {
+    if (!r.current || r.cancelled) continue;
+    const fs::path dir = stored_exchange_dir(root, r.import_id);
+    ExchangeCatalogue cat;
+    if (!parse_exchange_catalogue(dir, cat, nullptr)) continue;
+    for (const auto& ss : group_cell_series(cat)) {
+      if (exchange_member_key(ss.product, ss.cell_name) != r.key) continue;
+      Dataset ds;
+      UpdateReport urep;
+      const bool loaded = open_cell_series(ss, ds, nullptr, &urep, security::VerifyPolicy::Off);
+      const bool have_good =
+          loaded || (urep.code != UpdateRejectCode::None && !ds.path.empty() && urep.rejected != ss.base);
+      if (!have_good) break;
+      auto recs = extract_series_coverages(r, ss, ds);
+      for (auto& cov : recs) out.push_back(std::move(cov));
+      break;
+    }
+  }
+}
+
 }  // namespace
 
 const char* sysdb_series_decision_name(SysdbSeriesDecision decision) {
@@ -256,11 +565,34 @@ const char* sysdb_series_decision_name(SysdbSeriesDecision decision) {
   return "RejectedBase";
 }
 
+const char* sysdb_coverage_source_name(SysdbCoverageSource source) {
+  switch (source) {
+    case SysdbCoverageSource::DatasetFeature:
+      return "DatasetFeature";
+    case SysdbCoverageSource::CatalogueDataCoverage:
+      return "CatalogueDataCoverage";
+    case SysdbCoverageSource::CatalogueBoundingBox:
+      return "CatalogueBoundingBox";
+    case SysdbCoverageSource::DatasetBounds:
+      return "DatasetBounds";
+  }
+  return "DatasetBounds";
+}
+
 const SysdbSeriesRecord* SystemDatabase::current_series(const std::string& key) const {
   for (const auto& r : series_) {
     if (r.current && r.key == key) return &r;
   }
   return nullptr;
+}
+
+std::vector<SysdbCoverageRecord> SystemDatabase::coverages_for_series(
+    const std::string& key) const {
+  std::vector<SysdbCoverageRecord> out;
+  for (const auto& r : coverages_) {
+    if (r.key == key) out.push_back(r);
+  }
+  return out;
 }
 
 void SystemDatabase::close() {
@@ -269,6 +601,7 @@ void SystemDatabase::close() {
   next_import_ = 1;
   import_ids_.clear();
   series_.clear();
+  coverages_.clear();
 }
 
 bool SystemDatabase::open(const fs::path& root, LoadError* err) {
@@ -333,6 +666,27 @@ bool SystemDatabase::open(const fs::path& root, LoadError* err) {
       if (err) {
         err->kind = LoadErrorKind::Invalid;
         err->message = "empty system database index";
+      }
+      return false;
+    }
+  }
+  const fs::path cov_path = root_ / "coverages";
+  if (fs::exists(cov_path, ec)) {
+    std::string why;
+    if (!load_coverages_file(cov_path, coverages_, why)) {
+      if (err) {
+        err->kind = LoadErrorKind::Invalid;
+        err->message = why;
+      }
+      return false;
+    }
+  } else if (!series_.empty()) {
+    backfill_coverages_from_imports(root_, series_, coverages_);
+    std::string why;
+    if (!save_coverages(root_, coverages_, why)) {
+      if (err) {
+        err->kind = LoadErrorKind::Io;
+        err->message = why;
       }
       return false;
     }
@@ -427,6 +781,7 @@ bool SystemDatabase::import_exchange_set(const fs::path& exchange_set, SysdbImpo
   struct Pending {
     SysdbSeriesResult result;
     SysdbSeriesRecord record;
+    std::vector<SysdbCoverageRecord> coverages;
     bool accept{false};       // this series changes the current index
     bool new_row{false};      // append a new current row
     bool retire_old{false};   // mark previous current not current
@@ -484,6 +839,7 @@ bool SystemDatabase::import_exchange_set(const fs::path& exchange_set, SysdbImpo
       p.accept = true;
       p.new_row = true;
       p.record.current = !p.record.cancelled;
+      p.coverages = extract_series_coverages(p.record, s, ds);
       any_accept = true;
       pending.push_back(std::move(p));
       continue;
@@ -504,6 +860,7 @@ bool SystemDatabase::import_exchange_set(const fs::path& exchange_set, SysdbImpo
       p.new_row = true;
       p.retire_old = true;
       p.record.current = !p.record.cancelled;
+      p.coverages = extract_series_coverages(p.record, s, ds);
       any_accept = true;
       pending.push_back(std::move(p));
       continue;
@@ -537,6 +894,7 @@ bool SystemDatabase::import_exchange_set(const fs::path& exchange_set, SysdbImpo
       p.new_row = true;
       p.retire_old = true;
       p.record.current = !p.record.cancelled;
+      p.coverages = extract_series_coverages(p.record, s, ds);
       any_accept = true;
       pending.push_back(std::move(p));
       continue;
@@ -576,6 +934,7 @@ bool SystemDatabase::import_exchange_set(const fs::path& exchange_set, SysdbImpo
         p.new_row = true;
         p.retire_old = true;
         p.record.current = !p.record.cancelled;
+        p.coverages = extract_series_coverages(p.record, s, ds);
         any_accept = true;
         pending.push_back(std::move(p));
         continue;
@@ -629,6 +988,7 @@ bool SystemDatabase::import_exchange_set(const fs::path& exchange_set, SysdbImpo
   }
 
   auto next_series = series_;
+  auto next_coverages = coverages_;
   auto next_imports = import_ids_;
   int next_no = next_import_;
   if (any_accept) {
@@ -647,13 +1007,21 @@ bool SystemDatabase::import_exchange_set(const fs::path& exchange_set, SysdbImpo
         p.record.import_id = new_id;
         next_series.push_back(p.record);
       }
+      next_coverages.erase(
+          std::remove_if(next_coverages.begin(), next_coverages.end(),
+                         [&](const SysdbCoverageRecord& c) { return c.key == p.record.key; }),
+          next_coverages.end());
+      if (!p.record.cancelled) {
+        for (auto& c : p.coverages) next_coverages.push_back(std::move(c));
+      }
     }
     result.series.push_back(p.result);
   }
 
   if (any_accept) {
     std::string why;
-    if (!save_index(root_, next_no, next_imports, next_series, why)) {
+    if (!save_coverages(root_, next_coverages, why) ||
+        !save_index(root_, next_no, next_imports, next_series, why)) {
       result.message = why;
       if (err) {
         err->kind = LoadErrorKind::Io;
@@ -662,6 +1030,7 @@ bool SystemDatabase::import_exchange_set(const fs::path& exchange_set, SysdbImpo
       return false;
     }
     series_ = std::move(next_series);
+    coverages_ = std::move(next_coverages);
     import_ids_ = std::move(next_imports);
     next_import_ = next_no;
     result.stored_import_id = new_id;

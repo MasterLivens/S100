@@ -3,11 +3,22 @@
 #include "s100/security/types.hpp"
 #include "s100/product.hpp"
 #include "s100/types.hpp"
+#include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace s100 {
+
+/** One S100_DataCoverage row from CATALOG.XML datasetDiscoveryMetadata (S-100 Part 17 §17-4.5). */
+struct ExchangeDataCoverage {
+  std::vector<Ring> polygon;  // exterior ring first, then optional interior rings (WGS84 lon/lat)
+  Bounds bounds;              // WGS84 envelope of polygon
+  std::optional<std::uint64_t> optimum_display_scale;
+  std::optional<std::uint64_t> minimum_display_scale;
+  std::optional<std::uint64_t> maximum_display_scale;
+};
 
 /** One datasetDiscoveryMetadata row from CATALOG.XML (any product). */
 struct ExchangeDatasetEntry {
@@ -22,6 +33,10 @@ struct ExchangeDatasetEntry {
   std::string purpose;
   std::string description;
   Bounds coverage;
+  std::vector<ExchangeDataCoverage> data_coverages;
+  std::optional<std::uint64_t> optimum_display_scale;
+  std::optional<std::uint64_t> minimum_display_scale;
+  std::optional<std::uint64_t> maximum_display_scale;
 };
 
 /** Parsed S-100 exchange catalogue (S100_ExchangeCatalogue / S100XC:...). */
