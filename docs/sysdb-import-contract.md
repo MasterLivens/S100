@@ -1,13 +1,23 @@
-# System Database: persistent store + exchange-set batch import (rev 1) (Open — IHO-S100-SYSDB-IMPORT)
+# System Database: persistent store + exchange-set batch import (rev 1) (Closed — IHO-S100-SYSDB-IMPORT)
 
 Owner: SoftwareArchitecture (2026-12-09). Implement: SoftwareEngineer. Test: SoftwareTester.
 Case id: **`IHO-S100-SYSDB-IMPORT`**. CTest: **`s100_sysdb_import`** — do **not** invent a second CTest name or `SYSDB-*` / `SENC-*` failure-face prefixes.
 
-**Status: Active / Open (2026-12-09).** Docs-only Open tip on baseline `180d6f2` (`IHO-S101-FONT-UNIT` Closed docs; Close CI [48207319148](https://github.com/MasterLivens/S100/actions/runs/48207319148) dual-green, Ubuntu 09:47:37 / Windows 09:48:23 Asia/Shanghai). No implementation yet. Status stays Active / Open until Eng tip-truth and a later Closed docs tip.
+**Status: Closed / Done (2026-12-09)** — Eng tip-truth on `main` is **`eb4e1372cdf9f82931dfa141a6c7653abfb06e32`** (includes feature `d511cff` and the `powerup_self_check` dispatch fix `7ea5ff9`; Windows rename of `is_subset` parameter `small` → `subset`). Eng CI [48221773891](https://github.com/MasterLivens/S100/actions/runs/48221773891) dual-green (Ubuntu 11:37:12 / Windows 11:38:41 Asia/Shanghai; `s100_sysdb_import` Passed Ubuntu 48/48 and Windows 41/41). Open `140cd76` / Open CI [48208999610](https://github.com/MasterLivens/S100/actions/runs/48208999610) dual-green. Base before Open `180d6f2`. Format **A** landed: verbatim exchange-set bytes + internal index; restore byte-identical including `CATALOG.SIGN`. Next: **TBD** (do **not** invent). This Closed docs commit is local until Tester gates that SHA; do not treat Eng CI `48221773891` as a test of the later Closed docs SHA. Formal Closed is after this Closed docs commit is on `main` and its Close CI is dual-green.
 
 **Planner BRIEF:** `/workspace/research/iho-s100-sysdb-import/BRIEF.md`. MIN YE asked for a complete usable S-100 system and named, as the first step, batch import into the machine's internal store. Arch named this case-id. Scale-based dataset selection (S-98 Annex E), overlay layers (including weather S-412 / ice S-411) and network download / SECOM are **not** this tip and get **no** case-id here.
 
 ---
+
+
+## Slice close — IHO-S100-SYSDB-IMPORT 2026-12-09
+
+**Status: Closed / Done** (docs close after Eng tip-truth).
+
+- Evidence: `origin/main` `eb4e137`; Eng CI [48221773891](https://github.com/MasterLivens/S100/actions/runs/48221773891) Ubuntu+Win dual-green; native `s100_sysdb_import` Passed on both. Open tip `140cd76` / Open CI [48208999610](https://github.com/MasterLivens/S100/actions/runs/48208999610). Intermediate `647fede` only added S-101 default text-collision-on render snapshots; its own CI failed on Windows because it still had the `small` parameter, and `eb4e137` superseded it.
+- Landed (format **A**): `SystemDatabase` stores each accepted import as a verbatim copy under `imports/<id>/` plus an internal index. `restore_import` writes that import back byte-identical, including `CATALOG.XML` and `CATALOG.SIGN`. Whole-set `VerifyPolicy::Enforce` failure writes nothing.
+- Duplicate policy as frozen: same edition + identical series bytes → idempotent; same edition + different bytes → reject that series; older edition → reject; newer edition or re-issue → replace current. Update-chain rejects keep the Closed `UpdateRejectCode` and do not advance the applied update past the good prefix.
+- Not in this close: S-98 Annex E scale selection, overlay layers, network download / SECOM, S-57 / S-63. No further case-id. `IHO-S101-FONT-UNIT` and `IHO-S101-FONT-SIZE` stay Closed.
 
 ## Official basis
 
@@ -93,14 +103,14 @@ Fixtures: reuse existing `testdata/` exchange sets. If a case needs a differing 
 
 ## Docs sync
 
-- New row `IHO-S100-SYSDB-IMPORT` in `docs/testing/iho-ctest-case-ids.md` — **Active / Open**.
+- Case id `IHO-S100-SYSDB-IMPORT` in `docs/testing/iho-ctest-case-ids.md` — **Closed / Done** this docs close.
 - `docs/architecture.md`, `docs/PROJECT_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/PROJECT_HANDOFF.md`, `docs/engineering-handoff.md`, `README.md`: next item is this tip. `IHO-S101-FONT-UNIT` stays Closed.
 
 ---
 
 ## Eng tip-truth (2026-12-09, Asia/Shanghai)
 
-Open docs tip `140cd76` is on `main`. This Eng tip-truth implements format **A** locally and is **not** Closed:
+Open docs tip `140cd76` is on `main`. This Eng tip-truth implements format **A**. The later Closed docs tip is the slice close above: **Closed / Done**.
 
 - `SystemDatabase` (`include/s100/sysdb.hpp`, `src/core/sysdb.cpp`): persistent store root with an internal index and verbatim exchange-set copies under `imports/<id>/`. Import verifies the whole set under `VerifyPolicy::Enforce` with the configured trust (default builtin IHO). A whole-set signature failure writes nothing. Per-series decision uses the existing update chain (`open_cell_series` with `VerifyPolicy::Off` after the whole-set check).
 - Same edition and byte-identical series files: idempotent, no second stored copy. Same edition and differing series files: `RejectedDuplicate`, stored current unchanged. Newer edition or catalogue purpose `reissue`: replace current; earlier stored snapshots stay for restore. Older edition: `RejectedOlderEdition`. Continuing update that advances the applied update: `UpdateApplied`. Out-of-sequence or corrupt update: existing `UpdateRejectCode`, applied update stays at the good prefix.

@@ -1,6 +1,6 @@
 # S100 项目计划
 
-更新日期：2026-12-09（Asia/Shanghai）。本文区分**已批准 / 已完成**、**当前 Active**与**仅提议**的工作。`IHO-S101-FONT-UNIT` 已 Closed（单位决定 points + 文字绘制纠正已落地）。`IHO-S101-FONT-SIZE` 已 Closed，不得重开。当前 Active / Open：**`IHO-S100-SYSDB-IMPORT`**（持久化 System Database + 交换集批量导入）。
+更新日期：2026-12-20（Asia/Shanghai）。本文区分**已批准 / 已完成**、**当前 Active**与**仅提议**的工作。`IHO-S101-FONT-UNIT` 已 Closed（单位决定 points + 文字绘制纠正已落地）。`IHO-S101-FONT-SIZE` 已 Closed，不得重开。**`IHO-S100-SYSDB-IMPORT`** 的 Closed 文档在本地写出；Eng tip-truth `eb4e137` 已在 `main` 且 CI 双绿。正式 Closed 要等该文档上 `main` 且 Close CI 双绿。当前无新的 Active。
 
 项目总览与基线证据见 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)。构建与代码入口见 [`engineering-handoff.md`](engineering-handoff.md)。当前负责人、进度与移交日志见可变快照 [`PROJECT_STATUS.md`](PROJECT_STATUS.md)。
 
@@ -8,11 +8,11 @@
 
 | 项 | 状态 |
 |----|------|
-| 已核对远端 `main` | `180d6f2ebdd0baf05fa5f071836a9e36ec00b3f8`（`IHO-S101-FONT-UNIT` Closed 文档）。Close CI [48207319148](https://github.com/MasterLivens/S100/actions/runs/48207319148) Ubuntu+Win 双绿（09:47:37 / 09:48:23 Asia/Shanghai）。 |
-| 最近 Closed | **`IHO-S101-FONT-UNIT`**（2026-12-09，points 文字字号；Eng `629ed9d`）。前序 **`IHO-S101-FONT-SIZE`**（2026-12-05）与 **`S102-GRID-SHIM-RETIRE`**（`33509ef`）均不得重开。 |
-| 登记队列 | **`IHO-S100-SYSDB-IMPORT`**（Active / Open）。Backlog 中仅余已转向 Closed 的 `IHO-S101-SCAMIN` → `IHO-SCAMIN-FILTER`、`IHO-S101-DRAW-PRIORITY` → `IHO-DISPLAY-PRIORITY`，**不要重开**。 |
-| 下一项 | **`IHO-S100-SYSDB-IMPORT`**。MIN YE 要求完整可用的 S-100 系统，先做内部库与批量导入。Planner 已写 BRIEF。 |
-| Active | **`IHO-S100-SYSDB-IMPORT`**（Open 文档，尚未实现）。 |
+| 已核对远端 `main` | `182b59a23b42193d1f4d33c02c4575d9685f50b2`（渲染测试图与 README 链接，CI [48236477998](https://github.com/MasterLivens/S100/actions/runs/48236477998) 双绿；其父提交为 `IHO-S100-SYSDB-IMPORT` Eng tip-truth `eb4e137`，CI [48221773891](https://github.com/MasterLivens/S100/actions/runs/48221773891) 双绿）。本 Closed 文档基于 `182b59a` 另提交，尚未推送。 |
+| 最近正式 Closed | **`IHO-S101-FONT-UNIT`**（2026-12-09）。**`IHO-S100-SYSDB-IMPORT`** 的实现已双绿，Closed 文档待审推送。不得重开 FONT-UNIT / FONT-SIZE。 |
+| 登记队列 | **空**（SYSDB 关闭文档待推送）。Backlog 中仅余已转向 Closed 的 `IHO-S101-SCAMIN` → `IHO-SCAMIN-FILTER`、`IHO-S101-DRAW-PRIORITY` → `IHO-DISPLAY-PRIORITY`，**不要重开**。 |
+| 下一项 | **TBD**。按缩放选图、叠加层、联网下载仍未起 case-id，须所有者点名。 |
+| Active | **无新的 Active。** SYSDB Closed 文档待 Tester 门禁。 |
 
 ## 2. 已批准且已完成的轨道（摘要）
 
@@ -57,7 +57,7 @@
 | Track A 已落地切片 | **已批准且已 Closed** | 第 2 节所述 S-101/102/104/111/124、更新链、签名验证、描绘与安装等研发刀次。 |
 | `IHO-S101-FONT-SIZE` | **已批准且已 Closed** | 调查与现状记录，未改绘制；不得重开。 |
 | `IHO-S101-FONT-UNIT` | **已批准且已 Closed** | 单位决定 A + 文字绘制纠正已落地。 |
-| `IHO-S100-SYSDB-IMPORT` | **已批准，Active / Open** | 持久化 System Database + Part 17 交换集批量导入；格式 A；CTest `s100_sysdb_import`。 |
+| `IHO-S100-SYSDB-IMPORT` | **实现已双绿；Closed 文档待推送** | 格式 A 持久库 + 批量导入 + 逐字节还原；Eng `eb4e137`；CTest `s100_sysdb_import`。 |
 | 符号 / 线划 mm 换算 | **不在本 tip** | 保持 `mm_to_px`。 |
 | 描绘与产品补全（S-98 互操作、更完整的官方描绘、更多产品深度等） | **长期提议，未排期** | 可见于架构“未来模块”与认证差距，**不是**登记中的 Active。接手者不得自行挑选开工。 |
 | Track B 认证计划 | **未启动** | MSC.530 + IEC 61174 等路径见 `docs/certification/`。无所有者明确立项前，不宣称认证工作已经开始。 |
@@ -67,6 +67,6 @@ README 中仍保留早期 P0/P1/P2 范围表述，部分能力已超出当初 MV
 
 ## 5. 立即下一步
 
-1. 当前项 **`IHO-S100-SYSDB-IMPORT`**：Open 文档交给 Tester 按该 SHA 审核与 CTest，通过后推送。之后 Eng 按 [`sysdb-import-contract.md`](sysdb-import-contract.md) 实现持久库、批量导入与逐字节还原。
+1. **`IHO-S100-SYSDB-IMPORT`** 的 Closed 文档交给 Tester 按该 SHA 审核与 CTest，通过后推送。正式 Closed 在 Close CI 双绿之后。
 2. 不要重开已 Closed 的 `IHO-S101-FONT-UNIT` / `IHO-S101-FONT-SIZE`，也不要改 LocalOffset / 符号 / 线划的 `mm_to_px`。
-3. 按缩放选图、叠加层、联网下载不在本项；不要为它们另起 case-id。
+3. 按缩放选图、叠加层、联网下载不在本项；不要为它们另起 case-id。下一项 TBD。

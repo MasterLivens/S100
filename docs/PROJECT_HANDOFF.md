@@ -138,9 +138,9 @@ CI 在 Linux 上等价地使用 `-C Release`、`--timeout 120`，并设置 `S100
 
 两项均**不等于**、且**不得重开**已 Closed 的 `S102-GRID-SHIM-RETIRE`。第三方对照不能替代标准条款。
 
-## 9. 当前 Active / Open：`IHO-S100-SYSDB-IMPORT`
+## 9. System Database（Closed 文档：`IHO-S100-SYSDB-IMPORT`）
 
-MIN YE 要求按标准规划完整可用的 S-100 系统，第一步是把 Part 17 交换集批量导入机器内部的 System Database。Arch 点名 **`IHO-S100-SYSDB-IMPORT`**。合同 [`sysdb-import-contract.md`](sysdb-import-contract.md) rev 1。内部格式 **A**：按原样保存交换集文件字节，另加内部索引；从库还原的交换集须与导入源逐字节一致，含 `CATALOG.SIGN`。不采用 B（自定序列化再写回）。签名沿用默认 `Enforce`，整集失败则不写入。更新链沿用已 Closed 规则。同一数据集同一 edition：字节一致则幂等；字节不同则拒绝该系列；更旧 edition 拒绝；更新 edition / re-issue 按已 Closed 规则替换当前。CTest **`s100_sysdb_import`**。按缩放选图、叠加层、联网下载不在本项，也不另起 case-id。
+MIN YE 要求按标准规划完整可用的 S-100 系统，第一步是把 Part 17 交换集批量导入机器内部的 System Database。Arch 点名 **`IHO-S100-SYSDB-IMPORT`**。合同 [`sysdb-import-contract.md`](sysdb-import-contract.md) rev 1。内部格式 **A**：按原样保存交换集文件字节，另加内部索引；从库还原的交换集须与导入源逐字节一致，含 `CATALOG.SIGN`。不采用 B（自定序列化再写回）。签名沿用默认 `Enforce`，整集失败则不写入。更新链沿用已 Closed 规则。同一数据集同一 edition：字节一致则幂等；字节不同则拒绝该系列；更旧 edition 拒绝；更新 edition / re-issue 按已 Closed 规则替换当前。CTest **`s100_sysdb_import`**。Eng tip-truth `eb4e137` 已在 `main`，CI [48221773891](https://github.com/MasterLivens/S100/actions/runs/48221773891) 双绿。本 Closed 文档待审推送；正式 Closed 在该文档上 `main` 且 Close CI 双绿之后。按缩放选图、叠加层、联网下载不在本项，也不另起 case-id。下一项 **TBD**。
 
 ## 9. 决策、验收与推送（离开原机器人团队也可执行）
 
