@@ -57,7 +57,7 @@ Windows 请照 `.github/workflows/ci.yml` 配置 Qt 6.7.0、HDF5 和 OpenSSL，�
 
 最近一次 shim 清理重点回归为 `s100_tests`、`s102_deepen_multigrid`、`s102_uncertainty`、`s102_qbc_meta`、`s102_qbc_multigrid`。新改动还需按其影响范围选测，不限于此列表。
 
-## 5. 已 Closed：`IHO-S100-COVERAGE-SCALE` / `IHO-S100-SYSDB-IMPORT`；当前 Open：`IHO-S100-ANNEX-E-SELECT`
+## 5. 已 Closed：`IHO-S100-COVERAGE-SCALE` / `IHO-S100-SYSDB-IMPORT`；`IHO-S100-ANNEX-E-SELECT` Closed 文档待推送
 
 `IHO-S101-FONT-SIZE` 已 Closed：合同 [`font-size-contract.md`](font-size-contract.md)；CTest **`s101_font_size`** 仍记录毫米解释下的现状（应用值 38），**不要改这个预言**。
 
@@ -67,7 +67,7 @@ Windows 请照 `.github/workflows/ci.yml` 配置 Qt 6.7.0、HDF5 和 OpenSSL，�
 
 **`IHO-S100-COVERAGE-SCALE`**：已正式 Closed（Eng `1769996` + Closed 文档 `6d1764d` + Close CI [50616638135](https://github.com/MasterLivens/S100/actions/runs/50616638135) 双绿），不要重开。
 
-**当前 Active / Open：`IHO-S100-ANNEX-E-SELECT`**（合同 [`annex-e-selection-contract.md`](annex-e-selection-contract.md)，CTest `s100_annex_e_select`）：在纯 C++17 无 Qt 的 `s100_core` 中新增 `include/s100/dataset_selection.hpp` + `src/core/dataset_selection.cpp`，实现 S-98 附录 E Table 11 15 个比例尺带、`GetScaleBand`（`msvs_denom >= 10,000,000 → 1`）、`scaleBands`、`SelectDataCoverages`（可选投影回调、支持外环与内环洞的平面多边形布尔差、确定性排序与 `dataset_keys` 去重），并提供只读 `SystemDatabase` 选图入口（默认 `S-101` + `primary == true`）。不引入第三方几何库，不改盘上格式，不做渲染遮罩与叠加层。Open 文档上 `main` 后再开工。再下一项 TBD。
+**`IHO-S100-ANNEX-E-SELECT`**：实现已在 `main` 的 `18dd3f9`，CI [50624445344](https://github.com/MasterLivens/S100/actions/runs/50624445344) 双绿。合同 [`annex-e-selection-contract.md`](annex-e-selection-contract.md) 记为 Closed 文档。纯 C++17 无 Qt 的 `dataset_selection.hpp/.cpp`（Table 11、`get_scale_band`、`scale_bands`、含可选投影与内环洞扣除的 `select_data_coverages`、确定性排序去重及 `SystemDatabase` S-101 primary 入口）已落地。不要重做这套选图，也不要提前为渲染遮罩、过比例尺提示、叠加层、联网下载起 case-id。下一项 TBD。
 
 ## 6. 协作与提交约束
 
@@ -80,4 +80,4 @@ Windows 请照 `.github/workflows/ci.yml` 配置 Qt 6.7.0、HDF5 和 OpenSSL，�
 - 历史环境的 `build-eng` 曾因 Qt / HDF5 配置失败，临时复用旧对象手动编译不是可复现的接手构建方法；优先使用干净目录及 CI 依赖。
 - 原团队有周用量剩余 ≤5% 停工约束。不要把旧日期的用量或重置时间当作当前值；新环境继续任务时应确认适用额度及 owner 的限制。
 
-接手第一步：读最新 `main` → 阅读本说明及合同 → 在干净目录复现构建测试。`IHO-S100-COVERAGE-SCALE`、`IHO-S100-SYSDB-IMPORT`、`IHO-S101-FONT-UNIT`、`IHO-S101-FONT-SIZE` 均已 Closed，不得重开。当前 Active 为 `IHO-S100-ANNEX-E-SELECT`（等 Open 文档上 `main` 后按 [`annex-e-selection-contract.md`](annex-e-selection-contract.md) 实现）。再下一项 TBD。
+接手第一步：读最新 `main` → 阅读本说明及合同 → 在干净目录复现构建测试。`IHO-S100-COVERAGE-SCALE`、`IHO-S100-SYSDB-IMPORT`、`IHO-S101-FONT-UNIT`、`IHO-S101-FONT-SIZE` 均已 Closed，不得重开。`IHO-S100-ANNEX-E-SELECT` 的实现已落地（`18dd3f9`）；Closed 文档待审推送。下一项 TBD。

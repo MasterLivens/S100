@@ -1,13 +1,21 @@
-# S-98 Annex E: dataset loading selection algorithm (rev 1) (Open — IHO-S100-ANNEX-E-SELECT)
+# S-98 Annex E: dataset loading selection algorithm (rev 1) (Closed — IHO-S100-ANNEX-E-SELECT)
 
 Owner: SoftwareArchitecture (2026-12-20). Implement: SoftwareEngineer. Test: SoftwareTester.
 Case id: **`IHO-S100-ANNEX-E-SELECT`**. CTest: **`s100_annex_e_select`** — do **not** invent a second CTest name or `ANNEXE-*` / `SELECT-*` failure-face prefixes.
 
-**Status: Open (2026-12-20)** — Base `origin/main` is **`6d1764d201ce0878ca015c12fcfb73a5bab44d50`** (`IHO-S100-COVERAGE-SCALE` Closed docs; Close CI [50616638135](https://github.com/MasterLivens/S100/actions/runs/50616638135) dual-green: Ubuntu 2026-12-20 19:04:47 / Windows 19:07:13 Asia/Shanghai; officially Closed). This Open docs commit is local on `arch-docs` until Tester gates that SHA; do **not** treat Close CI `50616638135` as a test of this Open docs commit. Implementation starts after Open is on `main`. Next after this tip: **TBD** (do **not** invent).
+**Status: Closed / Done (2026-12-20)** — Eng tip-truth on `main` is **`18dd3f9103c28014ce04fc38705f50e29b60bc45`**. Eng CI [50624445344](https://github.com/MasterLivens/S100/actions/runs/50624445344) dual-green (Ubuntu 2026-12-20 20:24:20 Asia/Shanghai, 50/50 Passed / Windows 20:26:41 Asia/Shanghai, 43/43 Passed + 2 viewer tests; `s100_annex_e_select` Passed on both). Open `3901ff6` / Open CI [50621974893](https://github.com/MasterLivens/S100/actions/runs/50621974893) dual-green. Base before Open `6d1764d` (`IHO-S100-COVERAGE-SCALE` Closed). Next: **TBD** (do **not** invent). This Closed docs commit is local until Tester gates that SHA; do **not** treat Eng CI `50624445344` as a test of the later Closed docs SHA. Formal Closed is after this Closed docs commit is on `main` and its Close CI is dual-green.
 
 **Planner BRIEF:** `/workspace/research/iho-s100-annex-e-selection/BRIEF.md`. Given a viewport and mariner's selected viewing scale (MSVS), select which stored datasets to load using the S-98 Ed 2.0.0 Annex E Dataset Loading Algorithm over `SystemDatabase::coverages()`. **This tip performs loading selection only; it does not implement rendering masks (`AssignMasks`/`RenderChartImage`), overscale indication, or viewer integration.**
 
 ---
+
+## Slice close — IHO-S100-ANNEX-E-SELECT 2026-12-20
+
+**Status: Closed / Done** (docs close after Eng tip-truth).
+
+- Evidence: `origin/main` `18dd3f9`; Eng CI [50624445344](https://github.com/MasterLivens/S100/actions/runs/50624445344) Ubuntu+Win dual-green; native `s100_annex_e_select` Passed on both. Open tip `3901ff6` / Open CI [50621974893](https://github.com/MasterLivens/S100/actions/runs/50621974893) dual-green.
+- Landed: pure C++17 Qt-free `s100_core` module (`include/s100/dataset_selection.hpp`, `src/core/dataset_selection.cpp`, `tests/test_annex_e_select.cpp`); Table 11 15 scale bands with `msvs_denom >= 10,000,000 → 1` (`0 → 0`), `scale_bands`, `select_data_coverages` with optional 2D projection callback (WGS84 identity default), deterministic planar polygon boolean subtraction preserving interior holes (Eberly hole bridging + ear-clipping + convex half-plane difference), positive-area intersection only, deterministic ordering & `dataset_keys` first-selected deduplication, and read-only `SystemDatabase` wrapper defaulting to `ProductId::S101` + `primary == true`.
+- Not in this close: Annex E Part 2 rendering/masking (`AssignMasks`/`RenderChartImage`), overscale indication (`OVERSC01`), overlay layers, network download / SECOM, S-57 / S-63, drawing or `mm_to_px` changes. No further case-id. Prior Closed tips stay Closed.
 
 ## Official basis
 
