@@ -59,6 +59,7 @@ add_library(s100_core
   src/core/session.cpp
   src/core/sysdb.cpp
   src/core/dataset_selection.cpp
+  src/core/dataset_masks.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -107,6 +108,7 @@ add_executable(s100_tests
   tests/test_sysdb_import.cpp
   tests/test_coverage_scale.cpp
   tests/test_annex_e_select.cpp
+  tests/test_annex_e_masks.cpp
   tests/test_s102.cpp
   tests/test_s104.cpp
   tests/test_s111.cpp
@@ -144,6 +146,7 @@ add_test(NAME s100_sysdb_import COMMAND s100_tests s100_sysdb_import)
 # IHO-S100-COVERAGE-SCALE — MUST NOT SKIP, Linux + Windows.
 add_test(NAME s100_coverage_scale COMMAND s100_tests s100_coverage_scale)
 add_test(NAME s100_annex_e_select COMMAND s100_tests s100_annex_e_select)
+add_test(NAME s100_annex_e_masks COMMAND s100_tests s100_annex_e_masks)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
