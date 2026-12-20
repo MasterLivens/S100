@@ -138,12 +138,12 @@ CI 在 Linux 上等价地使用 `-C Release`、`--timeout 120`，并设置 `S100
 
 两项均**不等于**、且**不得重开**已 Closed 的 `S102-GRID-SHIM-RETIRE`。第三方对照不能替代标准条款。
 
-## 9. System Database 与 S-98 附录 E（已 Closed：`SYSDB-IMPORT` / `COVERAGE-SCALE` / `ANNEX-E-SELECT`；Active：`IHO-S100-ANNEX-E-MASKS`）
+## 9. System Database 与 S-98 附录 E（已 Closed：`SYSDB-IMPORT` / `COVERAGE-SCALE` / `ANNEX-E-SELECT`；Closed 文档：`IHO-S100-ANNEX-E-MASKS`）
 
 - **`IHO-S100-SYSDB-IMPORT`（正式 Closed）：** 格式 A 持久库 + 批量导入 + 逐字节还原（`d054426` + Close CI [50606132663](https://github.com/MasterLivens/S100/actions/runs/50606132663) 双绿）。不得重开。
 - **`IHO-S100-COVERAGE-SCALE`（正式 Closed）：** `<root>/coverages` 侧车持久化 + 来源优先级 + 正整数比例尺分母 + 版本/取消同步（Eng `1769996`，Closed 文档 `6d1764d` + Close CI [50616638135](https://github.com/MasterLivens/S100/actions/runs/50616638135) 双绿）。不得重开。
 - **`IHO-S100-ANNEX-E-SELECT`（正式 Closed）：** 纯 C++17 无 Qt 的 `s100_core` 模块（`dataset_selection.hpp/.cpp`），实现 S-98 Ed 2.0.0 附录 E Dataset Loading Algorithm（Eng `18dd3f9`，Closed 文档 `93a261f` + Close CI [50627898000](https://github.com/MasterLivens/S100/actions/runs/50627898000) 双绿）。不得重开。
-- **`IHO-S100-ANNEX-E-MASKS`（当前 Active，Open 文档待审推送）：** 纯 C++17 无 Qt 的 `s100_core` 模块（`dataset_masks.hpp/.cpp`），实现 S-98 Ed 2.0.0 附录 E `AssignMasks`（缺失 `minimumDisplayScale` 当作 `1:∞`、正面积相交、保留内环洞的投影足迹列表 + 精确并集查询 `mask_contains_point`/`mask_union_area`、数据集级遮罩并集、省略未使用的 `viewport` 参数）。合同 [`annex-e-masks-contract.md`](annex-e-masks-contract.md) rev 1，CTest **`s100_annex_e_masks`**。`RenderChartImage`/`RenderInstruction` 绘制裁剪、过比例尺提示、叠加层、联网下载不在本项。再下一项 **TBD**。
+- **`IHO-S100-ANNEX-E-MASKS`（实现已双绿，Closed 文档待推送）：** 纯 C++17 无 Qt 的 `s100_core` 模块（`dataset_masks.hpp/.cpp`），实现 S-98 Ed 2.0.0 附录 E `AssignMasks`（缺失 `minimumDisplayScale` 当作 `1:∞`、正面积相交、保留内环洞的投影足迹列表 + 精确并集查询 `mask_contains_point`/`mask_union_area`、数据集级遮罩并集、省略未使用的 `viewport` 参数）。合同 [`annex-e-masks-contract.md`](annex-e-masks-contract.md) rev 1，CTest **`s100_annex_e_masks`**。Eng tip-truth `83ac90e` 已在 `main`，CI [50633925865](https://github.com/MasterLivens/S100/actions/runs/50633925865) 双绿。本 Closed 文档待审推送；正式 Closed 在该文档上 `main` 且 Close CI 双绿之后。`RenderChartImage`/`RenderInstruction` 绘制裁剪、过比例尺提示、叠加层、联网下载不在本项。下一项 **TBD**。
 
 ## 9. 决策、验收与推送（离开原机器人团队也可执行）
 

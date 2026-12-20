@@ -1,6 +1,6 @@
 # S100 项目计划
 
-更新日期：2026-12-20（Asia/Shanghai）。本文区分**已批准 / 已完成**、**当前 Active**与**仅提议**的工作。`IHO-S100-ANNEX-E-SELECT`、`IHO-S100-COVERAGE-SCALE`、`IHO-S100-SYSDB-IMPORT`、`IHO-S101-FONT-UNIT`、`IHO-S101-FONT-SIZE` 均已正式 Closed，不得重开。当前 Active 为 **`IHO-S100-ANNEX-E-MASKS`**（S-98 附录 E `AssignMasks`，Open 文档待 Tester 门禁）。再下一项 TBD。
+更新日期：2026-12-20（Asia/Shanghai）。本文区分**已批准 / 已完成**、**当前 Active**与**仅提议**的工作。`IHO-S100-ANNEX-E-SELECT`、`IHO-S100-COVERAGE-SCALE`、`IHO-S100-SYSDB-IMPORT`、`IHO-S101-FONT-UNIT`、`IHO-S101-FONT-SIZE` 均已正式 Closed，不得重开。**`IHO-S100-ANNEX-E-MASKS`** 的实现 `83ac90e` 已在 `main` 且 CI 双绿，Closed 文档在本地写出；正式 Closed 要等该文档上 `main` 且 Close CI 双绿。当前无新的 Active。下一项 TBD。
 
 项目总览与基线证据见 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)。构建与代码入口见 [`engineering-handoff.md`](engineering-handoff.md)。当前负责人、进度与移交日志见可变快照 [`PROJECT_STATUS.md`](PROJECT_STATUS.md)。
 
@@ -8,11 +8,11 @@
 
 | 项 | 状态 |
 |----|------|
-| 已核对远端 `main` | `93a261fcc4d776510c5e3f381063b73c5e70c7db`（`IHO-S100-ANNEX-E-SELECT` Closed 文档）。Close CI [50627898000](https://github.com/MasterLivens/S100/actions/runs/50627898000) Ubuntu+Win 双绿（2026-12-20 20:58:51 / 20:59:29 Asia/Shanghai；Ubuntu 50/50、Windows 43/43 + 2 viewer tests，均含 `s100_annex_e_select` Passed）。本 Open 文档基于 `93a261f` 本地提交，尚未推送。 |
-| 最近正式 Closed | **`IHO-S100-ANNEX-E-SELECT`**（2026-12-20，`93a261f` + Close CI 50627898000 双绿）。前序已 Closed 项均不得重开。 |
-| 登记队列 | **`IHO-S100-ANNEX-E-MASKS`**（Open 文档待门禁）。Backlog 中仅余已转向 Closed 的 `IHO-S101-SCAMIN` → `IHO-SCAMIN-FILTER`、`IHO-S101-DRAW-PRIORITY` → `IHO-DISPLAY-PRIORITY`，**不要重开**。 |
-| 再下一项 | **TBD**。`RenderChartImage`/`RenderInstruction` 绘制裁剪、过比例尺提示（`OVERSC01`）、叠加层、联网下载仍未起 case-id，待本项正式 Closed 后由所有者/规划推进。 |
-| Active | **`IHO-S100-ANNEX-E-MASKS`**（合同 [`annex-e-masks-contract.md`](annex-e-masks-contract.md)，CTest `s100_annex_e_masks`）。Open 文档待 Tester 门禁。 |
+| 已核对远端 `main` | `83ac90e91fe54e432df8fd9781efb85e904e80ac`（`IHO-S100-ANNEX-E-MASKS` Eng tip-truth）。CI [50633925865](https://github.com/MasterLivens/S100/actions/runs/50633925865) Ubuntu+Win 双绿（2026-12-20 21:57:58 / 21:57:42 Asia/Shanghai；Ubuntu 51/51、Windows 44/44 + 2 viewer tests，均含 `s100_annex_e_masks` Passed）。本 Closed 文档基于 `83ac90e` 本地提交，尚未推送。 |
+| 最近正式 Closed | **`IHO-S100-ANNEX-E-SELECT`**（2026-12-20，`93a261f` + Close CI 50627898000 双绿）。**`IHO-S100-ANNEX-E-MASKS`** 实现已双绿，Closed 文档待审推送。前序已 Closed 项均不得重开。 |
+| 登记队列 | **空**（`IHO-S100-ANNEX-E-MASKS` Closed 文档待推送）。Backlog 中仅余已转向 Closed 的 `IHO-S101-SCAMIN` → `IHO-SCAMIN-FILTER`、`IHO-S101-DRAW-PRIORITY` → `IHO-DISPLAY-PRIORITY`，**不要重开**。 |
+| 下一项 | **TBD**。`RenderChartImage`/`RenderInstruction` 绘制裁剪、过比例尺提示（`OVERSC01`）、叠加层、联网下载仍未起 case-id，待本项正式 Closed 后由所有者/规划推进。 |
+| Active | **无新的 Active。** `IHO-S100-ANNEX-E-MASKS` Closed 文档待 Tester 门禁。 |
 
 ## 2. 已批准且已完成的轨道（摘要）
 
@@ -60,7 +60,7 @@
 | `IHO-S100-SYSDB-IMPORT` | **已批准且已 Closed** | 格式 A 持久库 + 批量导入 + 逐字节还原；Eng `eb4e137`，Closed 文档 `d054426`，Close CI `50606132663` 双绿；不得重开。 |
 | `IHO-S100-COVERAGE-SCALE` | **已批准且已 Closed** | `<root>/coverages` 侧车持久化 + 来源优先级 + 正整数比例尺分母 + 版本/取消同步；Eng `1769996`，Closed 文档 `6d1764d`，Close CI `50616638135` 双绿；不得重开。 |
 | `IHO-S100-ANNEX-E-SELECT` | **已批准且已 Closed** | S-98 附录 E Table 11、`GetScaleBand`、`scaleBands`、`SelectDataCoverages` 纯 C++17 多边形含内环扣除与 `SystemDatabase` 只读选图入口；Eng `18dd3f9`，Closed 文档 `93a261f`，Close CI `50627898000` 双绿；不得重开。 |
-| `IHO-S100-ANNEX-E-MASKS` | **当前 Active（Open 文档待审核）** | S-98 附录 E `AssignMasks` 纯 C++17 `s100_core` 渲染遮罩计算（`dataset_masks.hpp/.cpp`，含内环洞与精确并集查询，不改 viewer 绘制）；CTest `s100_annex_e_masks`。 |
+| `IHO-S100-ANNEX-E-MASKS` | **实现已双绿；Closed 文档待推送** | S-98 附录 E `AssignMasks` 纯 C++17 `s100_core` 渲染遮罩计算（`dataset_masks.hpp/.cpp`，含内环洞与精确并集查询，不改 viewer 绘制）；Eng `83ac90e`；CTest `s100_annex_e_masks`。 |
 | 符号 / 线划 mm 换算 | **不在本 tip** | 保持 `mm_to_px`。 |
 | 描绘与产品补全（S-98 互操作、更完整的官方描绘、更多产品深度等） | **长期提议，未排期** | 可见于架构“未来模块”与认证差距，**不是**登记中的 Active。接手者不得自行挑选开工。 |
 | Track B 认证计划 | **未启动** | MSC.530 + IEC 61174 等路径见 `docs/certification/`。无所有者明确立项前，不宣称认证工作已经开始。 |
@@ -70,6 +70,6 @@ README 中仍保留早期 P0/P1/P2 范围表述，部分能力已超出当初 MV
 
 ## 5. 立即下一步
 
-1. **`IHO-S100-ANNEX-E-MASKS`** 的 Open 文档交给 Tester 按该 SHA 审核与 CTest，通过后由 Eng 推送并按 `docs/annex-e-masks-contract.md` 实现。
+1. **`IHO-S100-ANNEX-E-MASKS`** 的 Closed 文档交给 Tester 按该 SHA 审核与 CTest，通过后推送。正式 Closed 在 Close CI 双绿之后。
 2. 不要重开已 Closed 的 `IHO-S100-ANNEX-E-SELECT` / `IHO-S100-COVERAGE-SCALE` / `IHO-S100-SYSDB-IMPORT` / `IHO-S101-FONT-UNIT` / `IHO-S101-FONT-SIZE` / `IHO-SCAMIN-FILTER`，也不要改 LocalOffset / 符号 / 线划的 `mm_to_px`。
-3. `RenderChartImage`/`RenderInstruction` viewer 裁剪、过比例尺提示（`OVERSC01`）、叠加层、联网下载不在本项；不要为它们提前起 case-id。再下一项 TBD。
+3. `RenderChartImage`/`RenderInstruction` viewer 裁剪、过比例尺提示（`OVERSC01`）、叠加层、联网下载不在本项；不要为它们提前起 case-id。下一项 TBD。

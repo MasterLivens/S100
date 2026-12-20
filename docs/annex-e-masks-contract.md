@@ -1,13 +1,21 @@
-# S-98 Annex E: rendering masks `AssignMasks` (rev 1) (Open — IHO-S100-ANNEX-E-MASKS)
+# S-98 Annex E: rendering masks `AssignMasks` (rev 1) (Closed — IHO-S100-ANNEX-E-MASKS)
 
 Owner: SoftwareArchitecture (2026-12-20). Implement: SoftwareEngineer. Test: SoftwareTester.
 Case id: **`IHO-S100-ANNEX-E-MASKS`**. CTest: **`s100_annex_e_masks`** — do **not** invent a second CTest name or `MASKS-*` / `ANNEXEMASK-*` failure-face prefixes.
 
-**Status: Open (2026-12-20)** — Base `origin/main` is **`93a261fcc4d776510c5e3f381063b73c5e70c7db`** (`IHO-S100-ANNEX-E-SELECT` formally Closed; Close CI [50627898000](https://github.com/MasterLivens/S100/actions/runs/50627898000) dual-green: Ubuntu 2026-12-20 20:58:51 Asia/Shanghai 50/50 / Windows 20:59:29 Asia/Shanghai 43/43 + 2 viewer tests). Next after this tip: **TBD** (do **not** invent). This Open docs commit is local until Tester gates that SHA; do **not** treat Close CI `50627898000` as a test of this Open docs SHA.
+**Status: Closed / Done (2026-12-20)** — Eng tip-truth on `main` is **`83ac90e91fe54e432df8fd9781efb85e904e80ac`**. Eng CI [50633925865](https://github.com/MasterLivens/S100/actions/runs/50633925865) dual-green (Ubuntu 2026-12-20 21:57:58 Asia/Shanghai, 51/51 Passed / Windows 21:57:42 Asia/Shanghai, 44/44 Passed + 2 viewer tests; `s100_annex_e_masks` Passed on both). Open `1ffc173` / Open CI [50631521833](https://github.com/MasterLivens/S100/actions/runs/50631521833) dual-green. Base before Open `93a261f` (`IHO-S100-ANNEX-E-SELECT` Closed). Next: **TBD** (do **not** invent). This Closed docs commit is local until Tester gates that SHA; do **not** treat Eng CI `50633925865` as a test of the later Closed docs SHA. Formal Closed is after this Closed docs commit is on `main` and its Close CI is dual-green.
 
 **Planner BRIEF:** `/workspace/research/iho-s100-annex-e-masks/BRIEF.md`. Given the selected `DataCoverage` records from `SelectDataCoverages`, compute per-coverage and per-dataset obscuring masks per S-98 Ed 2.0.0 Annex E `AssignMasks` inside pure C++17 `s100_core`. **This tip computes masks only; it does not implement `RenderChartImage`, `RenderInstruction`, viewer clipping/masking, overscale indication, or overlay layers.**
 
 ---
+
+## Slice close — IHO-S100-ANNEX-E-MASKS 2026-12-20
+
+**Status: Closed / Done** (docs close after Eng tip-truth).
+
+- Evidence: `origin/main` `83ac90e`; Eng CI [50633925865](https://github.com/MasterLivens/S100/actions/runs/50633925865) Ubuntu+Win dual-green; native `s100_annex_e_masks` Passed on both. Open tip `1ffc173` / Open CI [50631521833](https://github.com/MasterLivens/S100/actions/runs/50631521833) dual-green.
+- Landed: pure C++17 Qt-free `s100_core` module (`include/s100/dataset_masks.hpp`, `src/core/dataset_masks.cpp`, internal shared planar polygon header `src/core/planar_poly_internal.hpp`, `tests/test_annex_e_masks.cpp`); `assign_masks` overloads for `std::vector<SysdbCoverageRecord>` and `DatasetSelectionResult` (unused `viewport` omitted), missing/zero `minimumDisplayScale` = `1:∞` ordering & strict `eff_min(cov) > eff_min(obs)` obscuration, positive-area intersection only, projected hole-preserving `MaskPolygon` list with per-dataset deduplicated union and exact union helpers (`mask_contains_point`, `mask_union_area`), preserving `dataset_selection.hpp` API & behavior unchanged.
+- Not in this close: `RenderChartImage`/`RenderInstruction` viewer clipping/masking, overscale indication (`OVERSC01`), overlay layers, network download / SECOM, S-57 / S-63, drawing or `mm_to_px` changes. No further case-id. Prior Closed tips stay Closed.
 
 ## Official basis
 

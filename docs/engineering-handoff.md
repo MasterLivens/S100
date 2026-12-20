@@ -57,7 +57,7 @@ Windows 请照 `.github/workflows/ci.yml` 配置 Qt 6.7.0、HDF5 和 OpenSSL，�
 
 最近一次 shim 清理重点回归为 `s100_tests`、`s102_deepen_multigrid`、`s102_uncertainty`、`s102_qbc_meta`、`s102_qbc_multigrid`。新改动还需按其影响范围选测，不限于此列表。
 
-## 5. 已 Closed：`IHO-S100-ANNEX-E-SELECT` / `COVERAGE-SCALE` / `SYSDB-IMPORT`；当前 Active：`IHO-S100-ANNEX-E-MASKS`
+## 5. 已 Closed：`IHO-S100-ANNEX-E-SELECT` / `COVERAGE-SCALE` / `SYSDB-IMPORT`；`IHO-S100-ANNEX-E-MASKS` Closed 文档待推送
 
 `IHO-S101-FONT-SIZE` 已 Closed：合同 [`font-size-contract.md`](font-size-contract.md)；CTest **`s101_font_size`** 仍记录毫米解释下的现状（应用值 38），**不要改这个预言**。
 
@@ -69,7 +69,7 @@ Windows 请照 `.github/workflows/ci.yml` 配置 Qt 6.7.0、HDF5 和 OpenSSL，�
 
 **`IHO-S100-ANNEX-E-SELECT`**：已正式 Closed（Eng `18dd3f9` + Closed 文档 `93a261f` + Close CI [50627898000](https://github.com/MasterLivens/S100/actions/runs/50627898000) 双绿），不要重开。
 
-**`IHO-S100-ANNEX-E-MASKS`（当前 Active，Open）**：合同 [`annex-e-masks-contract.md`](annex-e-masks-contract.md) rev 1，CTest **`s100_annex_e_masks`**。纯 C++17 无 Qt 的 `dataset_masks.hpp/.cpp` 实现 S-98 Ed 2.0.0 附录 E `AssignMasks`（不引入新第三方库、不改 viewer 绘制与盘上库格式）。Open 文档待 Tester 门禁并推送后开工；再下一项 TBD。
+**`IHO-S100-ANNEX-E-MASKS`**：实现已在 `main` 的 `83ac90e`，CI [50633925865](https://github.com/MasterLivens/S100/actions/runs/50633925865) 双绿。合同 [`annex-e-masks-contract.md`](annex-e-masks-contract.md) 记为 Closed 文档。纯 C++17 无 Qt 的 `dataset_masks.hpp/.cpp`（及内部共享多边形头 `src/core/planar_poly_internal.hpp`）实现 S-98 Ed 2.0.0 附录 E `AssignMasks` 与精确并集查询，CTest **`s100_annex_e_masks`**。不要重做这套遮罩，也不要提前为 `RenderChartImage`/`RenderInstruction` 绘制裁剪、过比例尺提示、叠加层、联网下载起 case-id。下一项 TBD。
 
 ## 6. 协作与提交约束
 
@@ -82,4 +82,4 @@ Windows 请照 `.github/workflows/ci.yml` 配置 Qt 6.7.0、HDF5 和 OpenSSL，�
 - 历史环境的 `build-eng` 曾因 Qt / HDF5 配置失败，临时复用旧对象手动编译不是可复现的接手构建方法；优先使用干净目录及 CI 依赖。
 - 原团队有周用量剩余 ≤5% 停工约束。不要把旧日期的用量或重置时间当作当前值；新环境继续任务时应确认适用额度及 owner 的限制。
 
-接手第一步：读最新 `main` → 阅读本说明及合同 → 在干净目录复现构建测试。`IHO-S100-ANNEX-E-SELECT`、`IHO-S100-COVERAGE-SCALE`、`IHO-S100-SYSDB-IMPORT`、`IHO-S101-FONT-UNIT`、`IHO-S101-FONT-SIZE` 均已正式 Closed，不得重开。当前 Active 为 **`IHO-S100-ANNEX-E-MASKS`**（Open 文档待审推送）。再下一项 TBD。
+接手第一步：读最新 `main` → 阅读本说明及合同 → 在干净目录复现构建测试。`IHO-S100-ANNEX-E-SELECT`、`IHO-S100-COVERAGE-SCALE`、`IHO-S100-SYSDB-IMPORT`、`IHO-S101-FONT-UNIT`、`IHO-S101-FONT-SIZE` 均已正式 Closed，不得重开。`IHO-S100-ANNEX-E-MASKS` 的实现已落地（`83ac90e`）；Closed 文档待审推送。下一项 TBD。
