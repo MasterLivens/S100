@@ -138,10 +138,11 @@ CI 在 Linux 上等价地使用 `-C Release`、`--timeout 120`，并设置 `S100
 
 两项均**不等于**、且**不得重开**已 Closed 的 `S102-GRID-SHIM-RETIRE`。第三方对照不能替代标准条款。
 
-## 9. System Database（Closed：`IHO-S100-SYSDB-IMPORT`；Closed 文档：`IHO-S100-COVERAGE-SCALE`）
+## 9. System Database（已 Closed：`IHO-S100-SYSDB-IMPORT` / `IHO-S100-COVERAGE-SCALE`）与当前 Open（`IHO-S100-ANNEX-E-SELECT`）
 
-- **`IHO-S100-SYSDB-IMPORT`（正式 Closed）：** 合同 [`sysdb-import-contract.md`](sysdb-import-contract.md) rev 1。内部格式 **A**（原样保存交换集字节 + 内部索引；`restore_import` 逐字节一致含 `CATALOG.SIGN`；默认 `Enforce` 验签；更新链沿用已 Closed 规则）。Eng tip-truth `eb4e137`（CI [48221773891](https://github.com/MasterLivens/S100/actions/runs/48221773891) 双绿），Closed 文档 `d054426` 已在 `main` 且 Close CI [50606132663](https://github.com/MasterLivens/S100/actions/runs/50606132663) 双绿。不得重开。
-- **`IHO-S100-COVERAGE-SCALE`（实现已双绿，Closed 文档待推送）：** 记录已入库数据集的覆盖范围（S-101 `DataCoverage` 多边形含内环 + `CATALOG.XML` `dataCoverage`/`boundingBox` + 非 ENC 数据集范围）及 `optimumDisplayScale` / `minimumDisplayScale` / `maximumDisplayScale`（原样存正整数分母，缺失/非法记 `std::nullopt`）。持久化到库根独立内部文件 `<root>/coverages`（原子写入、旧库回填、不随 `restore_import` 导出），随当前版本同步更新、取消即清空。合同 [`coverage-scale-contract.md`](coverage-scale-contract.md) rev 1，CTest **`s100_coverage_scale`**。Eng tip-truth `1769996` 已在 `main`，CI [50615779461](https://github.com/MasterLivens/S100/actions/runs/50615779461) 双绿。本 Closed 文档待审推送；正式 Closed 在该文档上 `main` 且 Close CI 双绿之后。S-98 附录 E 选图、叠加层、联网下载不在本项。下一项 **TBD**。
+- **`IHO-S100-SYSDB-IMPORT`（正式 Closed）：** 格式 A 持久库 + 批量导入 + 逐字节还原（`d054426` + Close CI [50606132663](https://github.com/MasterLivens/S100/actions/runs/50606132663) 双绿）。不得重开。
+- **`IHO-S100-COVERAGE-SCALE`（正式 Closed）：** `<root>/coverages` 侧车持久化 + 来源优先级 + 正整数比例尺分母 + 版本/取消同步（Eng `1769996`，Closed 文档 `6d1764d` + Close CI [50616638135](https://github.com/MasterLivens/S100/actions/runs/50616638135) 双绿）。不得重开。
+- **当前 Active / Open：`IHO-S100-ANNEX-E-SELECT`：** 给定视口与 MSVS，基于 `SystemDatabase::coverages()` 实现 S-98 Ed 2.0.0 附录 E Dataset Loading Algorithm（Table 11 15 个比例尺带、`GetScaleBand` 含 `1:10,000,000 → 1` 边界修正、`scaleBands`、`SelectDataCoverages` 纯 C++17 平面多边形含内环扣除与确定性排序去重；默认 S-101 `primary` 覆盖）。合同 [`annex-e-selection-contract.md`](annex-e-selection-contract.md) rev 1，CTest **`s100_annex_e_select`**。本项只做选图，不做渲染遮罩、过比例尺提示或叠加层。再下一项 **TBD**。
 
 ## 9. 决策、验收与推送（离开原机器人团队也可执行）
 

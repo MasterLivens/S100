@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-SYSDB-IMPORT` 已正式 Closed（`d054426` + Close CI [50606132663](https://github.com/MasterLivens/S100/actions/runs/50606132663) 双绿）。`IHO-S100-COVERAGE-SCALE` 的 Eng tip-truth `1769996` 已在 `main`，CI [50615779461](https://github.com/MasterLivens/S100/actions/runs/50615779461) 双绿。本快照随 Closed 文档写出；正式 Closed 要等该文档上 `main` 且 Close CI 双绿。当前无新的 Active。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-COVERAGE-SCALE` 已正式 Closed（Eng `1769996` + Closed 文档 `6d1764d` + Close CI [50616638135](https://github.com/MasterLivens/S100/actions/runs/50616638135) 双绿）。当前 Active / Open 为 **`IHO-S100-ANNEX-E-SELECT`**（S-98 附录 E 按视口与 MSVS 数据集加载选择算法），Open 文档在本地 `arch-docs` 待 Tester 门禁；上 `main` 后再由 Eng 实现。
 
 ## 1. 负责人与角色
 
@@ -10,7 +10,7 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **无新的 Active。** `IHO-S100-COVERAGE-SCALE` 的 Closed 文档待审（Eng `1769996` 已双绿）。合同 [`coverage-scale-contract.md`](coverage-scale-contract.md)。CTest **`s100_coverage_scale`**。 |
+| 当前 Active | **`IHO-S100-ANNEX-E-SELECT`**（Open 文档待 Tester 门禁）。合同 [`annex-e-selection-contract.md`](annex-e-selection-contract.md)。CTest **`s100_annex_e_select`**。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
@@ -18,44 +18,44 @@
 | 项 | 值 |
 |----|----|
 | 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2026-12-20 03:00（UTC-8） |
-| 分支 | 本地 `arch-docs`（`IHO-S100-COVERAGE-SCALE` Closed 文档，待 Tester 审核后推送到 `main`） |
-| 请求范围 | 写出 `IHO-S100-COVERAGE-SCALE` 的 Closed 文档。不重开已 Closed 项，不提前起下一项 case-id。 |
+| 记录时间 | 2026-12-20 19:25（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（`IHO-S100-ANNEX-E-SELECT` Open 文档，待 Tester 审核后推送到 `main`） |
+| 请求范围 | 审阅 `/workspace/research/iho-s100-annex-e-selection/BRIEF.md`，定 case-id (`IHO-S100-ANNEX-E-SELECT`)、CTest (`s100_annex_e_select`) 与第 4 节架构选项，写出 Open 文档。不重开已 Closed 项，不提前起再下一项 case-id。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-20 03:00（UTC-8）对账：远端 `main` 现为 `1769996`（`IHO-S100-COVERAGE-SCALE` Eng tip-truth，CI 双绿）。本 Closed 文档基于 `1769996` 本地提交，尚未推送。
+以下为 2026-12-20 19:25（Asia/Shanghai）对账：远端 `main` 现为 `6d1764d`（`IHO-S100-COVERAGE-SCALE` Closed 文档，Close CI 双绿）。本 Open 文档基于 `6d1764d` 本地提交，尚未推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `1769996d2e1ee13556a89dc3bd164e3db072c159`（`IHO-S100-COVERAGE-SCALE` Eng tip-truth）。CI [50615779461](https://github.com/MasterLivens/S100/actions/runs/50615779461) Ubuntu+Win 双绿（2026-12-20 02:56:46 / 02:58:18 UTC-8；Ubuntu 49/49，Windows 42/42 + 2 viewer tests，均含 `s100_coverage_scale` Passed）。Open `a0ce3b4` / CI [50608398444](https://github.com/MasterLivens/S100/actions/runs/50608398444) 双绿。 |
+| 远端 `origin/main` | `6d1764d201ce0878ca015c12fcfb73a5bab44d50`（`IHO-S100-COVERAGE-SCALE` Closed 文档）。Close CI [50616638135](https://github.com/MasterLivens/S100/actions/runs/50616638135) Ubuntu+Win 双绿（2026-12-20 19:04:47 / 19:07:13 Asia/Shanghai；Ubuntu 49/49，Windows 42/42 + 2 viewer tests）。 |
 | FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
-| 本 Closed 文档 | 本地 `arch-docs` 提交（基于 `1769996`，未推送），交给 Tester 按该 SHA 审核与 CTest。不得把 Eng CI `50615779461` 说成是本 Closed 文档提交的测试。 |
-| 前序 Closed | **`IHO-S100-SYSDB-IMPORT`**（Closed 文档 `d054426`，正式 Closed）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
+| 本 Open 文档 | 本地 `arch-docs` 提交（基于 `6d1764d`，未推送），交给 Tester 按该 SHA 审核与 CTest。不得把 Close CI `50616638135` 说成是本 Open 文档提交的测试。 |
+| 前序 Closed | **`IHO-S100-COVERAGE-SCALE`**（Closed 文档 `6d1764d`，正式 Closed）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
 
 ## 4. 当前文档工作与实现进度
 
 - **已完成（已推送 Eng tip-truth）：** 文字 FontSize 改为 points（`pt * dpi / 72`，≤0 用 10，下限 8）；`FontSize:10` @96 DPI 应用值 **13**；native CTest `s101_font_unit`。`mm_to_px` 与 Closed `s101_font_size`（应用值 38）未改。
 - **已完成（流程）：** `IHO-S101-FONT-UNIT` 正式 Closed（`180d6f2` + Close CI 48207319148 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-SYSDB-IMPORT`（Eng `eb4e137` + Closed 文档 `d054426` + Close CI 50606132663 双绿）。
-- **已完成（已推送实现）：** `IHO-S100-COVERAGE-SCALE`：`<root>/coverages` 侧车持久化（旧库回填、不随 `restore_import` 导出）、来源优先级与 `primary` 标记、正整数比例尺分母（缺失/非法记 `std::nullopt`）、版本/取消同步。CTest `s100_coverage_scale`。Eng `1769996`。
-- **进行中：** `IHO-S100-COVERAGE-SCALE` Closed 文档待审与推送。
-- **不在进行：** S-98 附录 E 选图实现（`SelectDataCoverages` / `scaleBands`）；叠加层/联网下载；重开已 Closed 项；发明下一项 case-id；改 LocalOffset/符号/线划 `mm_to_px`。
+- **已完成（正式 Closed）：** `IHO-S100-COVERAGE-SCALE`（Eng `1769996` + Closed 文档 `6d1764d` + Close CI 50616638135 双绿）。
+- **进行中：** `IHO-S100-ANNEX-E-SELECT` Open 文档待 Tester 门禁；上 `main` 后由 Eng 实现。
+- **不在进行：** 附录 E 渲染遮罩（`AssignMasks`/`RenderChartImage`）；过比例尺提示；叠加层/联网下载；重开已 Closed 项；发明再下一项 case-id；改 LocalOffset/符号/线划 `mm_to_px`。
 
 ## 5. 安排与未指派项
 
 | 项 | 状态 |
 |----|------|
-| Active | **无新的 Active**（`IHO-S100-COVERAGE-SCALE` Closed 文档待门禁） |
-| 登记的下一项 | **TBD**（附录 E 选图、叠加、联网下载未起 case-id） |
-| 本 Closed 文档 | 本地提交后交给 Tester 按该 SHA 做 CTest；通过才 APPROVE_PUSH |
+| Active | **`IHO-S100-ANNEX-E-SELECT`**（Open 文档待门禁；CTest `s100_annex_e_select`） |
+| 登记的再下一项 | **TBD**（渲染遮罩、过比例尺提示、叠加、联网下载未起 case-id） |
+| 本 Open 文档 | 本地提交后交给 Tester 按该 SHA 做 CTest；通过才 APPROVE_PUSH，上 `main` 后 Eng 开工 |
 
 ## 6. 阻碍（已核实 vs 仅报告）
 
 | 项 | 类别 | 说明 |
 |----|------|------|
-| 本 Closed 文档待门禁与推送 | **已核实（本快照）** | 本地 `arch-docs` 提交待 Tester 按该 SHA 审核与 CTest，通过后再推。正式 Closed 在该文档上 `main` 且 Close CI 双绿之后。 |
+| 本 Open 文档待门禁与推送 | **已核实（本快照）** | 本地 `arch-docs` 提交待 Tester 按该 SHA 审核与 CTest，通过后由 Eng 推送上 `main` 再开始实现。 |
 
 ## 7. 移交、暂停、回到本团队的规程
 
@@ -230,3 +230,15 @@
 - **测试 / CI：** 本 Closed 文档提交尚无自己的 CI；不得把 Eng CI `50615779461` 当作本提交的测试。
 - **下一步：** Tester 按该 SHA 审核与 CTest → APPROVE_PUSH → Eng 推送 → Close CI 双绿后正式 Closed。下一项 TBD。
 - **未决选择：** 下一项是什么（不自行发明 case-id）。
+
+### 2026-12-20 19:25（Asia/Shanghai）— Open `IHO-S100-ANNEX-E-SELECT`
+
+- **所有者：** MIN YE（按缩放比例决定加载哪些图：S-98 附录 E Dataset Loading Algorithm）。
+- **记录人：** SoftwareArchitecture
+- **依据：** `IHO-S100-COVERAGE-SCALE` 已正式 Closed（`6d1764d` + Close CI `50616638135` 双绿）；Planner BRIEF `/workspace/research/iho-s100-annex-e-selection/BRIEF.md`。
+- **分支 / 提交：** 远端 `main` = `6d1764d`。本 Open 文档在本地 `arch-docs` 提交，尚未推送。
+- **架构冻结：** case-id = `IHO-S100-ANNEX-E-SELECT`，CTest = `s100_annex_e_select`；纯 C++17 无 Qt 的 `s100_core` 新增 `dataset_selection.hpp/.cpp`（无新第三方库）；Table 11 15 个比例尺带且修正 `msvs_denom >= 10,000,000 → 1`（`0 → 0`）；`scaleBands` 严格按比例尺大小比较（缺 `opt` 或 `min <= opt` 返回空）；`SelectDataCoverages` 支持可选投影回调（默认 WGS84 恒等）与外环+内环洞的平面多边形布尔差（正面积交集、洞不被扣除）、确定性排序与 `dataset_keys` 首次选中顺序去重；`SystemDatabase` 只读入口默认 `ProductId::S101` + `primary == true`。本项只做选图，不做渲染遮罩/过比例尺/叠加层。
+- **进行中：** 本 Open 文档待 Tester 按该 SHA 审核与 CTest。尚未改代码。
+- **测试 / CI：** 本 Open 提交尚无自己的 CI；不得把 Close CI `50616638135` 当作本提交的测试。
+- **下一步：** Tester 按该 SHA 审核与 CTest → APPROVE_PUSH → Eng 推送 → Open 上 `main` 后由 Eng 按 `docs/annex-e-selection-contract.md` 实现。
+- **未决选择：** 再下一项 TBD（附录 E 渲染遮罩、过比例尺提示、叠加层、联网下载不在本项，不提前起 case-id）。
