@@ -1,6 +1,6 @@
 # S100 项目计划
 
-更新日期：2026-12-20（Asia/Shanghai）。本文区分**已批准 / 已完成**、**当前 Active**与**仅提议**的工作。`IHO-S101-FONT-UNIT` 已 Closed（单位决定 points + 文字绘制纠正已落地）。`IHO-S101-FONT-SIZE` 已 Closed，不得重开。**`IHO-S100-SYSDB-IMPORT`** 的 Closed 文档在本地写出；Eng tip-truth `eb4e137` 已在 `main` 且 CI 双绿。正式 Closed 要等该文档上 `main` 且 Close CI 双绿。当前无新的 Active。
+更新日期：2026-12-20（Asia/Shanghai）。本文区分**已批准 / 已完成**、**当前 Active**与**仅提议**的工作。`IHO-S100-SYSDB-IMPORT`、`IHO-S101-FONT-UNIT`、`IHO-S101-FONT-SIZE` 均已正式 Closed，不得重开。当前 Active / Open 为 **`IHO-S100-COVERAGE-SCALE`**（记录已入库数据集的覆盖范围与三个显示比例尺；合同 [`coverage-scale-contract.md`](coverage-scale-contract.md)，CTest `s100_coverage_scale`）。本项只记录与查询，不做 S-98 附录 E 选图。再下一项 TBD。
 
 项目总览与基线证据见 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)。构建与代码入口见 [`engineering-handoff.md`](engineering-handoff.md)。当前负责人、进度与移交日志见可变快照 [`PROJECT_STATUS.md`](PROJECT_STATUS.md)。
 
@@ -8,11 +8,11 @@
 
 | 项 | 状态 |
 |----|------|
-| 已核对远端 `main` | `182b59a23b42193d1f4d33c02c4575d9685f50b2`（渲染测试图与 README 链接，CI [48236477998](https://github.com/MasterLivens/S100/actions/runs/48236477998) 双绿；其父提交为 `IHO-S100-SYSDB-IMPORT` Eng tip-truth `eb4e137`，CI [48221773891](https://github.com/MasterLivens/S100/actions/runs/48221773891) 双绿）。本 Closed 文档基于 `182b59a` 另提交，尚未推送。 |
-| 最近正式 Closed | **`IHO-S101-FONT-UNIT`**（2026-12-09）。**`IHO-S100-SYSDB-IMPORT`** 的实现已双绿，Closed 文档待审推送。不得重开 FONT-UNIT / FONT-SIZE。 |
-| 登记队列 | **空**（SYSDB 关闭文档待推送）。Backlog 中仅余已转向 Closed 的 `IHO-S101-SCAMIN` → `IHO-SCAMIN-FILTER`、`IHO-S101-DRAW-PRIORITY` → `IHO-DISPLAY-PRIORITY`，**不要重开**。 |
-| 下一项 | **TBD**。按缩放选图、叠加层、联网下载仍未起 case-id，须所有者点名。 |
-| Active | **无新的 Active。** SYSDB Closed 文档待 Tester 门禁。 |
+| 已核对远端 `main` | `d0544269f48cf3b76840ae83586a337281ac1f4e`（`IHO-S100-SYSDB-IMPORT` Closed 文档；Close CI [50606132663](https://github.com/MasterLivens/S100/actions/runs/50606132663) Ubuntu+Win 双绿，2026-12-20 17:15:41 / 17:17:51 Asia/Shanghai）。本 Open 文档基于 `d054426` 本地提交，尚未推送。 |
+| 最近正式 Closed | **`IHO-S100-SYSDB-IMPORT`**（2026-12-20，`d054426` + Close CI 50606132663 双绿）。前序 `IHO-S101-FONT-UNIT`、`IHO-S101-FONT-SIZE` 均不得重开。 |
+| 登记队列 | Active：`IHO-S100-COVERAGE-SCALE`（Open 文档待门禁）。Backlog 中仅余已转向 Closed 的 `IHO-S101-SCAMIN` → `IHO-SCAMIN-FILTER`、`IHO-S101-DRAW-PRIORITY` → `IHO-DISPLAY-PRIORITY`，**不要重开**。 |
+| 再下一项 | **TBD**。S-98 附录 E 选图、叠加层、联网下载仍未起 case-id，待本项 Closed 后由所有者/规划推进。 |
+| Active | **`IHO-S100-COVERAGE-SCALE`**（Open 文档本地待 Tester 门禁；CTest `s100_coverage_scale`）。 |
 
 ## 2. 已批准且已完成的轨道（摘要）
 
@@ -57,7 +57,8 @@
 | Track A 已落地切片 | **已批准且已 Closed** | 第 2 节所述 S-101/102/104/111/124、更新链、签名验证、描绘与安装等研发刀次。 |
 | `IHO-S101-FONT-SIZE` | **已批准且已 Closed** | 调查与现状记录，未改绘制；不得重开。 |
 | `IHO-S101-FONT-UNIT` | **已批准且已 Closed** | 单位决定 A + 文字绘制纠正已落地。 |
-| `IHO-S100-SYSDB-IMPORT` | **实现已双绿；Closed 文档待推送** | 格式 A 持久库 + 批量导入 + 逐字节还原；Eng `eb4e137`；CTest `s100_sysdb_import`。 |
+| `IHO-S100-SYSDB-IMPORT` | **已批准且已 Closed** | 格式 A 持久库 + 批量导入 + 逐字节还原；Eng `eb4e137`，Closed 文档 `d054426`，Close CI `50606132663` 双绿；不得重开。 |
+| `IHO-S100-COVERAGE-SCALE` | **当前 Active（Open）** | 记录已入库数据集的覆盖范围与三个显示比例尺（独立内部文件 `<root>/coverages`，来源优先级 `DatasetFeature` > 目录 > 数据集范围，缺失记未提供）；CTest `s100_coverage_scale`。 |
 | 符号 / 线划 mm 换算 | **不在本 tip** | 保持 `mm_to_px`。 |
 | 描绘与产品补全（S-98 互操作、更完整的官方描绘、更多产品深度等） | **长期提议，未排期** | 可见于架构“未来模块”与认证差距，**不是**登记中的 Active。接手者不得自行挑选开工。 |
 | Track B 认证计划 | **未启动** | MSC.530 + IEC 61174 等路径见 `docs/certification/`。无所有者明确立项前，不宣称认证工作已经开始。 |
@@ -67,6 +68,6 @@ README 中仍保留早期 P0/P1/P2 范围表述，部分能力已超出当初 MV
 
 ## 5. 立即下一步
 
-1. **`IHO-S100-SYSDB-IMPORT`** 的 Closed 文档交给 Tester 按该 SHA 审核与 CTest，通过后推送。正式 Closed 在 Close CI 双绿之后。
-2. 不要重开已 Closed 的 `IHO-S101-FONT-UNIT` / `IHO-S101-FONT-SIZE`，也不要改 LocalOffset / 符号 / 线划的 `mm_to_px`。
-3. 按缩放选图、叠加层、联网下载不在本项；不要为它们另起 case-id。下一项 TBD。
+1. **`IHO-S100-COVERAGE-SCALE`** 的 Open 文档交给 Tester 按该 SHA 审核与 CTest，通过后推送上 `main`；Open 上 `main` 后由 Eng 按 [`coverage-scale-contract.md`](coverage-scale-contract.md) 实现。
+2. 不要重开已 Closed 的 `IHO-S100-SYSDB-IMPORT` / `IHO-S101-FONT-UNIT` / `IHO-S101-FONT-SIZE` / `IHO-SCAMIN-FILTER`，也不要改 LocalOffset / 符号 / 线划的 `mm_to_px`。
+3. S-98 附录 E 选图、叠加层、联网下载不在本项；不要为它们提前起 case-id。再下一项 TBD。
