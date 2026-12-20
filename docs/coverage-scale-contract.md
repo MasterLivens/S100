@@ -1,13 +1,21 @@
-# System Database: dataset coverage & display scale records (rev 1) (Open — IHO-S100-COVERAGE-SCALE)
+# System Database: dataset coverage & display scale records (rev 1) (Closed — IHO-S100-COVERAGE-SCALE)
 
 Owner: SoftwareArchitecture (2026-12-20). Implement: SoftwareEngineer. Test: SoftwareTester.
 Case id: **`IHO-S100-COVERAGE-SCALE`**. CTest: **`s100_coverage_scale`** — do **not** invent a second CTest name or `COV-*` / `SCALE-*` failure-face prefixes.
 
-**Status: Open (2026-12-20)** — Base `origin/main` is **`d0544269f48cf3b76840ae83586a337281ac1f4e`** (`IHO-S100-SYSDB-IMPORT` Closed docs; Close CI [50606132663](https://github.com/MasterLivens/S100/actions/runs/50606132663) dual-green: Ubuntu 2026-12-20 17:15:41 / Windows 17:17:51 Asia/Shanghai; officially Closed). This Open docs commit is local on `arch-docs` until Tester gates that SHA; do **not** treat Close CI `50606132663` as a test of this Open docs commit. Implementation starts after Open is on `main`. Next after this tip: **TBD** (do **not** invent).
+**Status: Closed / Done (2026-12-20)** — Eng tip-truth on `main` is **`1769996d2e1ee13556a89dc3bd164e3db072c159`**. Eng CI [50615779461](https://github.com/MasterLivens/S100/actions/runs/50615779461) dual-green (Ubuntu 2026-12-20 02:56:46 UTC-8, 49/49 Passed / Windows 2026-12-20 02:58:18 UTC-8, 42/42 Passed + 2 viewer tests; `s100_coverage_scale` Passed on both). Open `a0ce3b4` / Open CI [50608398444](https://github.com/MasterLivens/S100/actions/runs/50608398444) dual-green. Base before Open `d054426` (`IHO-S100-SYSDB-IMPORT` Closed). Next: **TBD** (do **not** invent). This Closed docs commit is local until Tester gates that SHA; do **not** treat Eng CI `50615779461` as a test of the later Closed docs SHA. Formal Closed is after this Closed docs commit is on `main` and its Close CI is dual-green.
 
 **Planner BRIEF:** `/workspace/research/iho-s100-coverage-scale/BRIEF.md`. MIN YE asked for a complete usable S-100 system where viewing scale determines which charts load. This tip records each stored dataset's spatial coverage and display scales in the System Database as the prerequisite for later S-98 Annex E selection. **This tip records and queries only; it does not implement Annex E selection.**
 
 ---
+
+## Slice close — IHO-S100-COVERAGE-SCALE 2026-12-20
+
+**Status: Closed / Done** (docs close after Eng tip-truth).
+
+- Evidence: `origin/main` `1769996`; Eng CI [50615779461](https://github.com/MasterLivens/S100/actions/runs/50615779461) Ubuntu+Win dual-green; native `s100_coverage_scale` Passed on both. Open tip `a0ce3b4` / Open CI [50608398444](https://github.com/MasterLivens/S100/actions/runs/50608398444) dual-green.
+- Landed: `CATALOG.XML` `dataCoverage` polygon (exterior + interior rings) and strict positive integer display scale denominator parsing; `SystemDatabase` internal `<root>/coverages` sidecar (atomic write, backfill on `open()` for legacy Format A stores, never exported by `restore_import`); provenance & priority `DatasetFeature` > `CatalogueDataCoverage` > `CatalogueBoundingBox` > `DatasetBounds` with `primary` flag; version update / replacement / cancellation / rejection sync; non-ENC bounds via `Dataset::bounds()` and missing/malformed scales recorded as `std::nullopt`.
+- Not in this close: S-98 Annex E dataset selection (`SelectDataCoverages` / `scaleBands`), overscale indication, overlay layers, network download / SECOM, S-57 / S-63, drawing or `mm_to_px` changes. No further case-id. Prior `IHO-S100-SYSDB-IMPORT`, `IHO-S101-FONT-UNIT`, `IHO-S101-FONT-SIZE`, and `IHO-SCAMIN-FILTER` stay Closed.
 
 ## Official basis
 
