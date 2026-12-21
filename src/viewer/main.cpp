@@ -1,4 +1,9 @@
+#include "annex_e_viewer.hpp"
+#include "s100/dataset_masks.hpp"
+#include "s100/dataset_render_plan.hpp"
+#include "s100/dataset_selection.hpp"
 #include "s100/s100.hpp"
+#include "s100/sysdb.hpp"
 #include "s100/text_size.hpp"
 
 #include <QApplication>
@@ -6,6 +11,8 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFile>
+#include <QFileDialog>
+#include <QPushButton>
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QHash>
@@ -37,6 +44,7 @@
 #include <memory>
 #include <optional>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #ifndef S100_DEFAULT_FC
@@ -580,9 +588,18 @@ class MapWidget : public QWidget {
     setFocusPolicy(Qt::StrongFocus);
   }
 
+  struct CachedDataset {
+    s100::Dataset ds;
+    s100::DrawingInstructions instructions;
+    std::unordered_map<std::uint64_t, const s100::Feature*> by_id;
+  };
+
   void setPortrayal(std::optional<s100::Dataset> ds, s100::DrawingInstructions instructions,
                     s100::PortrayalStats stats, ColorPalette palette, fs::path pc_root,
                     const s100::PortrayalCatalogue* pc) {
+    sysdb_.reset();
+    sysdb_cache_.clear();
+    sysdb_failed_keys_.clear();
     dataset_ = std::move(ds);
     instructions_ = std::move(instructions);
     stats_ = std::move(stats);
@@ -619,6 +636,73 @@ class MapWidget : public QWidget {
 
   const ColorPalette& palette() const { return palette_; }
 
+  bool setSystemDatabase(s100::SystemDatabase db, const s100::FeatureCatalogue* fc,
+                         const s100::PortrayalCatalogue* pc, ColorPalette palette,
+                         fs::path pc_root, std::optional<s100::Bounds> initial_bbox,
+                         QString* status_out = nullptr) {
+    dataset_.reset();
+    instructions_.clear();
+    by_id_.clear();
+    sysdb_cache_.clear();
+    sysdb_failed_keys_.clear();
+    named_line_cache_.clear();
+    area_fill_cache_.clear();
+    sysdb_ = std::move(db);
+    fc_ = fc;
+    pc_ = pc;
+    palette_ = std::move(palette);
+    pc_root_ = std::move(pc_root);
+    symbol_cache_.reset(&palette_, pc_root_ / "Symbols");
+    if (initial_bbox && initial_bbox->valid) {
+      west_ = initial_bbox->west;
+      south_ = initial_bbox->south;
+      east_ = initial_bbox->east;
+      north_ = initial_bbox->north;
+    } else {
+      s100::Bounds ub;
+      if (s100::viewer::compute_sysdb_union_bounds(*sysdb_, ub)) {
+        const double pad_lon = (ub.east - ub.west) * 0.05 + 1e-6;
+        const double pad_lat = (ub.north - ub.south) * 0.05 + 1e-6;
+        west_ = ub.west - pad_lon;
+        east_ = ub.east + pad_lon;
+        south_ = ub.south - pad_lat;
+        north_ = ub.north + pad_lat;
+      }
+    }
+    const long vs = view_scale_override_ > 0
+                        ? view_scale_override_
+                        : compute_view_scale_denom(west_, south_, east_, north_, std::max(width(), 1280));
+    s100::Bounds vp_bounds{west_, south_, east_, north_, true};
+    const auto sel = s100::select_datasets_for_viewport(
+        *sysdb_, vp_bounds, vs > 0 ? static_cast<std::uint64_t>(vs) : 0ULL);
+    for (const auto& dk : sel.dataset_keys) ensure_sysdb_dataset_loaded(dk);
+    if (status_out) {
+      *status_out = QString("loaded SysDB %1 — %2 series in DB, %3 selected at 1:%4")
+                        .arg(QString::fromStdString(sysdb_->root().string()))
+                        .arg(static_cast<qulonglong>(sysdb_->index().size()))
+                        .arg(static_cast<qulonglong>(sel.dataset_keys.size()))
+                        .arg(static_cast<qlonglong>(vs));
+    }
+    update();
+    return true;
+  }
+
+  bool hasSystemDatabase() const { return sysdb_.has_value(); }
+  std::map<std::string, s100::LayerInfo> activeLayers() const {
+    std::map<std::string, s100::LayerInfo> out;
+    if (dataset_) {
+      for (const auto& [code, li] : dataset_->layers.all()) out[code] = li;
+      return out;
+    }
+    for (const auto& [k, cd] : sysdb_cache_) {
+      for (const auto& [code, li] : cd.ds.layers.all()) {
+        auto it = out.find(code);
+        if (it == out.end()) out[code] = li;
+        else it->second.feature_count += li.feature_count;
+      }
+    }
+    return out;
+  }
   const std::optional<s100::Dataset>& dataset() const { return dataset_; }
   const s100::PortrayalStats& stats() const { return stats_; }
   s100::LayerVisibility& visibility() { return visibility_; }
@@ -690,6 +774,7 @@ class MapWidget : public QWidget {
   static constexpr qreal kPointLabelPairPx = 48.0;
 
   struct TextJob {
+    std::string dataset_key;
     const s100::DrawingInstruction* di{nullptr};
     const s100::Feature* f{nullptr};
     QPointF anchor;
@@ -699,18 +784,21 @@ class MapWidget : public QWidget {
     int align{Qt::AlignCenter};
     QRectF box;
     bool draw{true};
-    bool point_label{false};  // Kind::Text companion of Kind::Point (same feature_id)
+    bool point_label{false};  // Kind::Text companion of Kind::Point (same dataset_key + feature_id)
     int plane_order{0};
     int drawing_priority{0};
+    bool has_clip{false};
+    QPainterPath clip_path;
   };
 
   struct PointAnchor {
+    std::string dataset_key;
     std::uint64_t feature_id{0};
     QPointF screen;
   };
 
   bool prepare_text_job(const QRectF& r, const s100::Feature& f, const s100::DrawingInstruction& di,
-                        TextJob& job) const {
+                        TextJob& job, const s100::Point3* anchor_override = nullptr) const {
     if (di.text.empty()) return false;
     job.di = &di;
     job.f = &f;
@@ -728,9 +816,14 @@ class MapWidget : public QWidget {
       job.align = (job.align & ~Qt::AlignHorizontal_Mask) | Qt::AlignLeft;
     else if (di.text_style.halign == "End" || di.text_style.halign == "Right")
       job.align = (job.align & ~Qt::AlignHorizontal_Mask) | Qt::AlignRight;
-    const auto geoms = paint_geometries(di, f);
-    if (geoms.empty()) return false;
-    const QPointF s = geometry_anchor(*geoms.front(), r, west_, south_, east_, north_);
+    QPointF s;
+    if (anchor_override) {
+      s = project(r, west_, south_, east_, north_, anchor_override->lon, anchor_override->lat);
+    } else {
+      const auto geoms = paint_geometries(di, f);
+      if (geoms.empty()) return false;
+      s = geometry_anchor(*geoms.front(), r, west_, south_, east_, north_);
+    }
     const qreal ox = mm_to_px(this, di.offset_x);
     const qreal oy = -mm_to_px(this, di.offset_y);
     job.anchor = QPointF(s.x() + ox, s.y() + oy);
@@ -753,7 +846,9 @@ class MapWidget : public QWidget {
       int best = -1;
       qreal best_d2 = kPointLabelPairPx * kPointLabelPairPx;
       for (std::size_t i = 0; i < texts.size(); ++i) {
-        if (taken[i] || !texts[i].di || texts[i].di->feature_id != pt.feature_id) continue;
+        if (taken[i] || !texts[i].di || texts[i].dataset_key != pt.dataset_key ||
+            texts[i].di->feature_id != pt.feature_id)
+          continue;
         const qreal dx = texts[i].anchor.x() - pt.screen.x();
         const qreal dy = texts[i].anchor.y() - pt.screen.y();
         const qreal d2 = dx * dx + dy * dy;
@@ -854,9 +949,13 @@ class MapWidget : public QWidget {
     p.setRenderHint(QPainter::Antialiasing, true);
     const QColor bg = palette_.by_token.isEmpty() ? QColor(235, 240, 245) : palette_.get("NODTA", QColor(235, 240, 245));
     p.fillRect(rect(), bg);
+    if (sysdb_) {
+      paint_sysdb_plan(p, rect());
+      return;
+    }
     if (!dataset_) {
       p.setPen(Qt::gray);
-      p.drawText(rect(), Qt::AlignCenter, "No dataset — pass a .000 path");
+      p.drawText(rect(), Qt::AlignCenter, "No dataset — pass a .000 path or --sysdb <dir>");
       return;
     }
     if (instructions_.empty()) {
@@ -942,7 +1041,7 @@ class MapWidget : public QWidget {
               if (g.kind != s100::GeometryKind::Point) continue;
               const QPointF s = project(r, west_, south_, east_, north_, g.point.lon, g.point.lat);
               p.drawEllipse(s, 4.0, 4.0);
-              point_anchors.push_back(PointAnchor{di.feature_id, s});
+              point_anchors.push_back(PointAnchor{std::string{}, di.feature_id, s});
             }
             ++point_glyphs_drawn_;
           } else {
@@ -960,7 +1059,7 @@ class MapWidget : public QWidget {
               } else {
                 s = geometry_anchor(*gp, r, west_, south_, east_, north_);
               }
-              point_anchors.push_back(PointAnchor{di.feature_id, QPointF(s.x() + ox, s.y() + oy)});
+              point_anchors.push_back(PointAnchor{std::string{}, di.feature_id, QPointF(s.x() + ox, s.y() + oy)});
             }
           }
           break;
@@ -1287,7 +1386,8 @@ class MapWidget : public QWidget {
   }
 
   void draw_point(QPainter& p, const QRectF& r, const s100::Feature& f,
-                  const s100::DrawingInstruction& di) {
+                  const s100::DrawingInstruction& di,
+                  const std::vector<s100::Point3>* visible_points_override = nullptr) {
     // PointInstruction: PC Symbols/<symbol_ref>.svg via QSvgRenderer. CSS class tokens
     // (fCHBLK / sSNDG1 / …) are remapped through the active Day/Dusk/Night colour profile at load.
     QSvgRenderer* svg = symbol_cache_.get(di.symbol_ref);
@@ -1311,6 +1411,11 @@ class MapWidget : public QWidget {
       p.drawEllipse(QPointF(s.x() + ox, s.y() + oy), 2.0, 2.0);
     };
 
+    if (visible_points_override && !visible_points_override->empty()) {
+      for (const auto& pt : *visible_points_override)
+        paint_one(project(r, west_, south_, east_, north_, pt.lon, pt.lat));
+      return;
+    }
     for (const s100::Geometry* gp : paint_geometries(di, f)) {
       if (gp->kind == s100::GeometryKind::Point) {
         paint_one(project(r, west_, south_, east_, north_, gp->point.lon, gp->point.lat));
@@ -1338,6 +1443,194 @@ class MapWidget : public QWidget {
     return area_fill_cache_.emplace(ref, std::move(af)).first->second;
   }
 
+  CachedDataset* ensure_sysdb_dataset_loaded(const std::string& dataset_key) {
+    if (auto it = sysdb_cache_.find(dataset_key); it != sysdb_cache_.end()) return &it->second;
+    if (sysdb_failed_keys_.count(dataset_key) > 0) return nullptr;
+    if (!sysdb_ || !fc_ || !pc_) return nullptr;
+    CachedDataset cd;
+    std::string err;
+    if (!s100::viewer::load_sysdb_dataset(*sysdb_, dataset_key, cd.ds, &err)) {
+      std::fprintf(stderr, "sysdb load failed (%s): %s\n", dataset_key.c_str(), err.c_str());
+      sysdb_failed_keys_.insert(dataset_key);
+      return nullptr;
+    }
+    s100::ClassifyResult cr;
+    s100::classify_layers(cd.ds, *fc_, &cr);
+    s100::PortrayalSession session(*fc_, *pc_);
+    s100::PortrayalStats ps;
+    std::string perr;
+    const auto* di = session.portray(cd.ds, &ps, &perr);
+    if (!di) {
+      std::fprintf(stderr, "sysdb portray failed (%s): %s\n", dataset_key.c_str(), perr.c_str());
+      sysdb_failed_keys_.insert(dataset_key);
+      return nullptr;
+    }
+    cd.instructions = *di;
+    cd.by_id.reserve(cd.ds.features.size());
+    for (const auto& f : cd.ds.features) cd.by_id[f.id] = &f;
+    auto [it, ok] = sysdb_cache_.emplace(dataset_key, std::move(cd));
+    (void)ok;
+    return &it->second;
+  }
+
+  void paint_sysdb_plan(QPainter& p, const QRectF& r) {
+    const long view_scale =
+        view_scale_override_ > 0
+            ? view_scale_override_
+            : compute_view_scale_denom(west_, south_, east_, north_, width());
+    s100::Bounds vp_bounds{west_, south_, east_, north_, true};
+    const auto sel = s100::select_datasets_for_viewport(
+        *sysdb_, vp_bounds, view_scale > 0 ? static_cast<std::uint64_t>(view_scale) : 0ULL);
+    const auto masks = s100::assign_masks(sel);
+    std::vector<s100::RenderDatasetInput> inputs;
+    inputs.reserve(sel.dataset_keys.size());
+    for (const auto& dk : sel.dataset_keys) {
+      if (auto* cd = ensure_sysdb_dataset_loaded(dk)) {
+        s100::RenderDatasetInput inp;
+        inp.dataset_key = dk;
+        inp.instructions = cd->instructions;
+        inp.dataset = &cd->ds;
+        inputs.push_back(std::move(inp));
+      }
+    }
+    const std::map<std::string, int>* pc_planes = pc_ ? &pc_->display_planes : nullptr;
+    s100::RenderPlanOptions plan_opts;
+    plan_opts.hidden_viewing_groups = hidden_viewing_groups_;
+    plan_opts.view_scale_denom = view_scale;
+    plan_opts.ignore_scale_minimum = ignore_scale_minimum_;
+    plan_opts.pc_planes = pc_planes;
+    const auto plan = s100::build_chart_render_plan(inputs, masks, plan_opts);
+
+    std::vector<std::optional<QPainterPath>> mask_clips(plan.dataset_masks.size());
+    auto to_screen = [&](double lon, double lat) -> QPointF {
+      return project(r, west_, south_, east_, north_, lon, lat);
+    };
+    auto clip_for_mask = [&](std::size_t idx) -> const QPainterPath& {
+      if (!mask_clips[idx]) {
+        mask_clips[idx] =
+            s100::viewer::build_mask_clip_path(plan.dataset_masks[idx].mask, r, to_screen);
+      }
+      return *mask_clips[idx];
+    };
+
+    std::vector<TextJob> texts;
+    std::vector<PointAnchor> point_anchors;
+    point_glyphs_drawn_ = 0;
+
+    for (const auto& item : plan.instructions) {
+      const auto& di = item.instruction;
+      auto cit = sysdb_cache_.find(item.dataset_key);
+      if (cit == sysdb_cache_.end()) continue;
+      const CachedDataset& cd = cit->second;
+      const auto fit = cd.by_id.find(di.feature_id);
+      static const s100::Feature kEmptyFeature{};
+      const s100::Feature* fp = nullptr;
+      if (fit != cd.by_id.end()) {
+        const s100::Feature& f = *fit->second;
+        const s100::LayerInfo* layer = cd.ds.layers.find(f.feature_type);
+        if (!layer) continue;
+        if (!visibility_.is_visible(*layer)) continue;
+        fp = &f;
+      } else if (!di.geometries.empty()) {
+        fp = &kEmptyFeature;
+      } else {
+        continue;
+      }
+      const s100::Feature& f = *fp;
+      const bool need_clip = item.apply_mask && item.mask_index.has_value() &&
+                             plan.mask_for(item) != nullptr;
+      switch (di.kind) {
+        case s100::DrawingInstruction::Kind::Area:
+          if (need_clip) {
+            p.save();
+            p.setClipPath(clip_for_mask(*item.mask_index), Qt::IntersectClip);
+            draw_area(p, r, f, di);
+            p.restore();
+          } else {
+            draw_area(p, r, f, di);
+          }
+          break;
+        case s100::DrawingInstruction::Kind::Line:
+          if (need_clip) {
+            p.save();
+            p.setClipPath(clip_for_mask(*item.mask_index), Qt::IntersectClip);
+            draw_line(p, r, f, di);
+            p.restore();
+          } else {
+            draw_line(p, r, f, di);
+          }
+          break;
+        case s100::DrawingInstruction::Kind::Point: {
+          const std::vector<s100::Point3>* vp_ptr =
+              !item.visible_points.empty() ? &item.visible_points : nullptr;
+          draw_point(p, r, f, di, vp_ptr);
+          ++point_glyphs_drawn_;
+          const qreal ox = mm_to_px(this, di.offset_x);
+          const qreal oy = -mm_to_px(this, di.offset_y);
+          if (vp_ptr) {
+            for (const auto& pt : *vp_ptr) {
+              const QPointF s = project(r, west_, south_, east_, north_, pt.lon, pt.lat);
+              point_anchors.push_back(
+                  PointAnchor{item.dataset_key, di.feature_id, QPointF(s.x() + ox, s.y() + oy)});
+            }
+          } else {
+            for (const s100::Geometry* gp : paint_geometries(di, f)) {
+              QPointF s;
+              if (gp->kind == s100::GeometryKind::Point) {
+                s = project(r, west_, south_, east_, north_, gp->point.lon, gp->point.lat);
+              } else if (gp->kind == s100::GeometryKind::MultiPoint && !gp->multipoint.empty()) {
+                const auto& pt = gp->multipoint.front();
+                s = project(r, west_, south_, east_, north_, pt.lon, pt.lat);
+              } else {
+                s = geometry_anchor(*gp, r, west_, south_, east_, north_);
+              }
+              point_anchors.push_back(
+                  PointAnchor{item.dataset_key, di.feature_id, QPointF(s.x() + ox, s.y() + oy)});
+            }
+          }
+          break;
+        }
+        case s100::DrawingInstruction::Kind::Text: {
+          TextJob job;
+          const s100::Point3* anchor_ov =
+              !item.visible_points.empty() ? &item.visible_points.front() : nullptr;
+          if (!prepare_text_job(r, f, di, job, anchor_ov)) break;
+          job.dataset_key = item.dataset_key;
+          job.plane_order = s100::display_plane_rank(di.display_plane, pc_planes);
+          job.drawing_priority = di.drawing_priority;
+          if (need_clip) {
+            job.has_clip = true;
+            job.clip_path = clip_for_mask(*item.mask_index);
+          }
+          texts.push_back(std::move(job));
+          break;
+        }
+        default:
+          break;
+      }
+    }
+
+    classify_point_labels(texts, point_anchors);
+    order_text_jobs_for_layout(texts);
+    layout_text_jobs(texts);
+    for (const auto& job : texts) {
+      if (!job.draw) continue;
+      if (job.has_clip) {
+        p.save();
+        p.setClipPath(job.clip_path, Qt::IntersectClip);
+      }
+      p.setFont(job.font);
+      p.setPen(job.color);
+      p.drawText(job.box, job.align, job.text);
+      if (job.has_clip) p.restore();
+    }
+    if (!dump_text_boxes_path_.empty()) dump_text_boxes(texts);
+  }
+
+  std::optional<s100::SystemDatabase> sysdb_;
+  const s100::FeatureCatalogue* fc_{nullptr};
+  std::unordered_map<std::string, CachedDataset> sysdb_cache_;
+  std::unordered_set<std::string> sysdb_failed_keys_;
   std::optional<s100::Dataset> dataset_;
   s100::DrawingInstructions instructions_;
   s100::PortrayalStats stats_;
@@ -1372,8 +1665,8 @@ int main(int argc, char** argv) {
   s100::print_powerup_report(powerup);
   const bool powerup_blocks_ops = powerup.overall == s100::PowerUpSeverity::Block;
 
-  QString cell, snapshot, s102_path, s104_path, s104_time, s111_path, s111_time, s124_path,
-      dump_text_boxes, dump_layers;
+  QString cell, sysdb_dir, bbox_arg, snapshot, s102_path, s104_path, s104_time, s111_path,
+      s111_time, s124_path, dump_text_boxes, dump_layers;
   QString layers_on, layers_off;
   QString fc_path = catalogue_qstring(S100_DEFAULT_FC);
   QString pc_path = catalogue_qstring(S100_DEFAULT_PC);
@@ -1388,6 +1681,12 @@ int main(int argc, char** argv) {
   for (int i = 1; i < argc; ++i) {
     const QString a = argv[i];
     if (a == "--snapshot" && i + 1 < argc) snapshot = argv[++i];
+    else if (a == "--sysdb" && i + 1 < argc) sysdb_dir = argv[++i];
+    else if (a == "--bbox" && i + 1 < argc) bbox_arg = argv[++i];
+    else if (a == "--sysdb" || a == "--bbox") {
+      std::fprintf(stderr, "error: %s requires an argument\n", a.toUtf8().constData());
+      return 2;
+    }
     else if (a == "--fc" && i + 1 < argc) { fc_path = argv[++i]; fc_set = true; }
     else if (a == "--pc" && i + 1 < argc) { pc_path = argv[++i]; pc_set = true; }
     else if (a == "--palette" && i + 1 < argc) palette_name = argv[++i];
@@ -1414,6 +1713,38 @@ int main(int argc, char** argv) {
   if (have_view_scale && view_scale_denom <= 0) {
     std::fprintf(stderr, "error: --view-scale must be > 0 (got %ld)\n", view_scale_denom);
     return 2;
+  }
+  if (!sysdb_dir.isEmpty() && !cell.isEmpty()) {
+    std::fprintf(stderr, "error: --sysdb and positional cell path are mutually exclusive\n");
+    return 2;
+  }
+  std::optional<s100::Bounds> initial_bbox;
+  if (!bbox_arg.isEmpty()) {
+    s100::Bounds b;
+    QString berr;
+    if (!s100::viewer::parse_bbox_arg(bbox_arg, b, &berr)) {
+      std::fprintf(stderr, "error: invalid --bbox '%s': %s\n",
+                   bbox_arg.toUtf8().constData(), berr.toUtf8().constData());
+      return 2;
+    }
+    initial_bbox = b;
+  }
+  std::optional<s100::SystemDatabase> cli_sysdb;
+  if (!sysdb_dir.isEmpty()) {
+    const fs::path db_path = sysdb_dir.toStdString();
+    if (!fs::is_directory(db_path) || !fs::is_regular_file(db_path / "index")) {
+      std::fprintf(stderr, "error: invalid --sysdb directory '%s' (missing index)\n",
+                   sysdb_dir.toUtf8().constData());
+      return 2;
+    }
+    s100::SystemDatabase opened;
+    s100::LoadError db_err;
+    if (!opened.open(db_path, &db_err)) {
+      std::fprintf(stderr, "error: failed to open --sysdb '%s': %s\n",
+                   sysdb_dir.toUtf8().constData(), db_err.message.c_str());
+      return 2;
+    }
+    cli_sysdb = std::move(opened);
   }
   const bool cell_is_hdf5 =
       cell.endsWith(QLatin1String(".h5"), Qt::CaseInsensitive) ||
@@ -1449,6 +1780,8 @@ int main(int argc, char** argv) {
   palette_combo->addItems({QStringLiteral("Day"), QStringLiteral("Dusk"), QStringLiteral("Night")});
   palette_combo->setCurrentText(palette_name);
   bar->addWidget(palette_combo);
+  auto* open_sysdb_btn = new QPushButton("Open SysDB...");
+  bar->addWidget(open_sysdb_btn);
   bar->addStretch();
 
   auto* split = new QSplitter;
@@ -1514,8 +1847,9 @@ int main(int argc, char** argv) {
   auto refresh_list = [&]() {
     layer_list->blockSignals(true);
     layer_list->clear();
-    if (map->dataset()) {
-      for (const auto& [code, li] : map->dataset()->layers.all()) {
+    const auto layers = map->activeLayers();
+    if (!layers.empty()) {
+      for (const auto& [code, li] : layers) {
         auto* item = new QListWidgetItem(QString("%1 (%2) — %3")
                                              .arg(QString::fromStdString(li.code))
                                              .arg(static_cast<qulonglong>(li.feature_count))
@@ -1532,9 +1866,8 @@ int main(int argc, char** argv) {
   auto use_toggle = [&](QCheckBox* box, const char* use) {
     QObject::connect(box, &QCheckBox::toggled, map, [&, use](bool on) {
       map->visibility().set_use_type(use, on);
-      if (map->dataset())
-        for (const auto& [code, li] : map->dataset()->layers.all())
-          if (li.use_type == use) map->visibility().clear_layer_rule(code);
+      for (const auto& [code, li] : map->activeLayers())
+        if (li.use_type == use) map->visibility().clear_layer_rule(code);
       refresh_list();
       map->update();
     });
@@ -1548,6 +1881,37 @@ int main(int argc, char** argv) {
     map->update();
   });
 
+  auto apply_layer_csv_global = [&](const QString& csv, bool on) {
+    for (const QString& part : csv.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+      const QString code = part.trimmed();
+      if (!code.isEmpty()) map->visibility().set_layer(code.toStdString(), on);
+    }
+  };
+  QObject::connect(open_sysdb_btn, &QPushButton::clicked, &win, [&]() {
+    if (!have_fc || !have_pc) {
+      win.statusBar()->showMessage(QStringLiteral("FC/PC not loaded — cannot open SysDB"));
+      return;
+    }
+    const QString dir = QFileDialog::getExistingDirectory(&win, QStringLiteral("Open SystemDatabase"));
+    if (dir.isEmpty()) return;
+    const fs::path db_path = dir.toStdString();
+    if (!fs::is_directory(db_path) || !fs::is_regular_file(db_path / "index")) {
+      win.statusBar()->showMessage(QString("Invalid SysDB directory: %1").arg(dir));
+      return;
+    }
+    s100::SystemDatabase opened;
+    s100::LoadError db_err;
+    if (!opened.open(db_path, &db_err)) {
+      win.statusBar()->showMessage(QString("Failed to open SysDB: %1").arg(QString::fromStdString(db_err.message)));
+      return;
+    }
+    QString msg;
+    map->setIgnoreScaleMinimum(ignore_scamin);
+    map->setSystemDatabase(std::move(opened), &fc, &pc, palette, pc.root, std::nullopt, &msg);
+    refresh_list();
+    win.statusBar()->showMessage(msg);
+  });
+
   if (!have_fc) {
     win.statusBar()->showMessage(
         QString("Feature Catalogue not loaded (%1) — pass --fc <S-101 FC xml>")
@@ -1556,9 +1920,17 @@ int main(int argc, char** argv) {
     win.statusBar()->showMessage(
         QString("Portrayal Catalogue not loaded (%1) — pass --pc <PC dir>")
             .arg(QString::fromStdString(pc_err.empty() ? "no path" : pc_err)));
-  } else if (!cell.isEmpty() && powerup_blocks_ops) {
+  } else if ((!cell.isEmpty() || cli_sysdb.has_value()) && powerup_blocks_ops) {
     win.statusBar()->showMessage(QStringLiteral("POWERUP BLOCK: operational chart open refused"));
     std::fprintf(stderr, "POWERUP BLOCK: operational chart open refused\n");
+  } else if (cli_sysdb.has_value()) {
+    QString msg;
+    map->setIgnoreScaleMinimum(ignore_scamin);
+    map->setSystemDatabase(std::move(*cli_sysdb), &fc, &pc, palette, pc.root, initial_bbox, &msg);
+    apply_layer_csv_global(layers_on, true);
+    apply_layer_csv_global(layers_off, false);
+    refresh_list();
+    win.statusBar()->showMessage(msg);
   } else if (!cell.isEmpty()) {
     s100::Dataset ds;
     s100::LoadError err;
@@ -2083,8 +2455,8 @@ int main(int argc, char** argv) {
           ok = false;
         } else {
           QTextStream out(&f);
-          if (map->dataset()) {
-            for (const auto& [code, li] : map->dataset()->layers.all()) {
+          {
+            for (const auto& [code, li] : map->activeLayers()) {
               out << QString::fromStdString(li.code) << '\t'
                   << (map->visibility().is_visible(li) ? "on" : "off") << '\n';
             }

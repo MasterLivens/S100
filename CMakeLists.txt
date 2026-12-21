@@ -252,6 +252,16 @@ if(S100_BUILD_VIEWER)
       -DSRC=${CMAKE_SOURCE_DIR} -DBIN=${CMAKE_BINARY_DIR}
       -P ${CMAKE_SOURCE_DIR}/tests/check_point_label_collision.cmake)
   set_tests_properties(viewer_point_label_collision PROPERTIES TIMEOUT 90)
+  add_executable(s100_viewer_annex_e_tests tests/test_viewer_annex_e.cpp)
+  target_link_libraries(s100_viewer_annex_e_tests PRIVATE
+    s100_core s100_security OpenSSL::Crypto Qt6::Widgets Qt6::Svg)
+  target_compile_definitions(s100_viewer_annex_e_tests PRIVATE
+    S100_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  add_test(NAME viewer_annex_e
+    COMMAND $<TARGET_FILE:s100_viewer_annex_e_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_annex_e PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata/s101"
+    TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare
     COMMAND ${CMAKE_COMMAND}
       -DSRC=${CMAKE_SOURCE_DIR} -DBIN=${CMAKE_BINARY_DIR}
