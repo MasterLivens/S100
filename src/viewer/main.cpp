@@ -6,6 +6,7 @@
 #include "s100/enhanced_safety_contour.hpp"
 #include "s100/water_level_adjustment.hpp"
 #include "s100/date_dependent.hpp"
+#include "s100/gridded_temporal_thinning.hpp"
 #include "s100/sysdb_pick_report.hpp"
 #include "s100/dataset_selection.hpp"
 #include "s100/s100.hpp"
@@ -870,6 +871,14 @@ class MapWidget : public QWidget {
     else hidden_viewing_groups_.insert("90022");
     update();
   }
+  void setDisplayTimeIso(std::string iso_utc) {
+    display_time_iso_ = std::move(iso_utc);
+    update();
+  }
+  void setS111Rmax(double rmax) {
+    s111_rmax_ = rmax;
+    update();
+  }
   const s100::ViewingDateSpec& viewingDate() const { return viewing_date_; }
   const s100::CalendarDate& referenceDate() const { return ref_date_; }
   bool highlightDateDependent() const { return hidden_viewing_groups_.count("90022") == 0; }
@@ -1358,7 +1367,15 @@ public:
       auto* entry = ensure_sysdb_overlay_loaded(item);
       if (!entry) continue;
       if (item.product == s100::ProductId::S104 && entry->ds.water_level) {
-        if (sysdb_s104_frame_ >= 0) {
+        bool s104_time_visible = true;
+        if (!display_time_iso_.empty()) {
+          const auto tsel =
+              s100::select_water_level_frame_s98(*entry->ds.water_level, display_time_iso_);
+          s104_time_visible = tsel.visible;
+          if (tsel.visible) {
+            entry->ds.water_level->set_active_frame(tsel.frame_index);
+          }
+        } else if (sysdb_s104_frame_ >= 0) {
           entry->ds.water_level->set_active_frame(static_cast<std::size_t>(sysdb_s104_frame_));
         } else if (!sysdb_s104_time_.empty()) {
           entry->ds.water_level->set_active_time(sysdb_s104_time_);
@@ -1368,7 +1385,7 @@ public:
         s104_in.water_level = &(*entry->ds.water_level);
         s104_in.minimum_display_scale = item.minimum_display_scale.value_or(0);
         s104_in.maximum_display_scale = item.maximum_display_scale.value_or(0);
-        s104_in.visible = overlay_visibility_.s104;
+        s104_in.visible = overlay_visibility_.s104 && s104_time_visible;
         req.s104s.push_back(s104_in);
 
         s100::WlaS104Input wi;
@@ -1414,7 +1431,15 @@ public:
         s102_in.visible = overlay_visibility_.s102;
         req.s102s.push_back(s102_in);
       } else if (item.product == s100::ProductId::S111 && entry->ds.current) {
-        if (sysdb_s111_frame_ >= 0) {
+        bool s111_time_visible = true;
+        if (!display_time_iso_.empty()) {
+          const auto tsel =
+              s100::select_current_frame_s98(*entry->ds.current, display_time_iso_);
+          s111_time_visible = tsel.visible;
+          if (tsel.visible) {
+            entry->ds.current->set_active_frame(tsel.frame_index);
+          }
+        } else if (sysdb_s111_frame_ >= 0) {
           entry->ds.current->set_active_frame(static_cast<std::size_t>(sysdb_s111_frame_));
         } else if (!sysdb_s111_time_.empty()) {
           entry->ds.current->set_active_time(sysdb_s111_time_);
@@ -1422,7 +1447,7 @@ public:
         s100::SysdbPickS111Input s111_in;
         s111_in.dataset_key = item.dataset_key;
         s111_in.current = &(*entry->ds.current);
-        s111_in.visible = overlay_visibility_.s111;
+        s111_in.visible = overlay_visibility_.s111 && s111_time_visible;
         req.s111s.push_back(s111_in);
       } else if (item.product == s100::ProductId::S124 && entry->ds.nav_warnings) {
         s100::SysdbPickS124Input s124_in;
@@ -2398,13 +2423,44 @@ public:
       const std::map<std::string, int>* pc_planes = pc_ ? &pc_->display_planes : nullptr;
       for (const auto& ov : ov_sel.overlays) {
         CachedDataset* cd = ensure_sysdb_overlay_loaded(ov);
-        if (!cd || cd->instructions.empty()) continue;
+        if (!cd) continue;
+
+        const s100::DrawingInstructions* active_ov_di = &cd->instructions;
+        s100::DrawingInstructions dynamic_ov_di;
+        if (ov.product == s100::ProductId::S104 && cd->ds.water_level) {
+          if (!display_time_iso_.empty()) {
+            const auto tsel =
+                s100::select_water_level_frame_s98(*cd->ds.water_level, display_time_iso_);
+            if (!tsel.visible) continue;
+            if (cd->ds.water_level->active_frame != tsel.frame_index) {
+              cd->ds.water_level->set_active_frame(tsel.frame_index);
+              std::string perr;
+              if (s100::portray_water_level(*cd->ds.water_level, cd->instructions, &perr)) {
+                active_ov_di = &cd->instructions;
+              }
+            }
+          }
+        } else if (ov.product == s100::ProductId::S111 && cd->ds.current) {
+          if (!display_time_iso_.empty()) {
+            const auto tsel =
+                s100::select_current_frame_s98(*cd->ds.current, display_time_iso_);
+            if (!tsel.visible) continue;
+            cd->ds.current->set_active_frame(tsel.frame_index);
+          }
+          const double scale_d = view_scale > 0 ? static_cast<double>(view_scale) : 50000.0;
+          std::string perr;
+          if (s100::portray_current_thinned(*cd->ds.current, scale_d, dynamic_ov_di,
+                                            s111_rmax_, nullptr, &perr)) {
+            active_ov_di = &dynamic_ov_di;
+          }
+        }
+        if (!active_ov_di || active_ov_di->empty()) continue;
 
         const auto ov_culled_dd =
-            s100::collect_culled_date_features(cd->instructions, viewing_date_);
+            s100::collect_culled_date_features(*active_ov_di, viewing_date_);
         std::vector<const s100::DrawingInstruction*> ov_order;
-        ov_order.reserve(cd->instructions.size());
-        for (const auto& di : cd->instructions) {
+        ov_order.reserve(active_ov_di->size());
+        for (const auto& di : *active_ov_di) {
           if (di.kind == s100::DrawingInstruction::Kind::Null) continue;
           if (!s100::visible_by_viewing_group(di, hidden_viewing_groups_)) continue;
           if (view_scale > 0 && !s100::visible_at_scale(di, view_scale, ignore_scale_minimum_))
@@ -2682,6 +2738,8 @@ public:
   // S-102 uncertainty VG 13031 & S-98 §12.9 Highlight date dependent VG 90022 OFF by default.
   std::set<std::string> hidden_viewing_groups_{"13031", "90022"};
   s100::ViewingDateSpec viewing_date_{};
+  std::string display_time_iso_;
+  double s111_rmax_{s100::kDefaultS111Rmax};
   s100::CalendarDate ref_date_{s100::today_utc()};
   double west_{-0.05}, south_{-0.05}, east_{0.05}, north_{0.05};
   std::function<void(const QString&)> status_cb_;
@@ -2721,6 +2779,11 @@ int main(int argc, char** argv) {
   QString cli_ref_date_arg;
   bool cli_highlight_dd_on = false;
   bool cli_highlight_dd_off = false;
+  QString cli_display_time_arg;
+  bool seen_display_time = false;
+  QString cli_s111_rmax_arg;
+  bool seen_s111_rmax = false;
+  double cli_s111_rmax = s100::kDefaultS111Rmax;
   QString cli_wla_time;
   QString cli_wla_from;
   QString cli_wla_to;
@@ -2875,6 +2938,20 @@ int main(int argc, char** argv) {
       cli_highlight_dd_on = true;
     } else if (a == "--no-highlight-date-dependent") {
       cli_highlight_dd_off = true;
+    } else if (a == "--display-time") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --display-time requires an ISO-8601 UTC argument\n");
+        return 2;
+      }
+      seen_display_time = true;
+      cli_display_time_arg = argv[++i];
+    } else if (a == "--s111-rmax") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --s111-rmax requires a numeric argument in (0.0, 1.0]\n");
+        return 2;
+      }
+      seen_s111_rmax = true;
+      cli_s111_rmax_arg = argv[++i];
     } else if (a == "--ignore-scamin") {
       ignore_scamin = true;
     } else if (cell.isEmpty()) cell = a;
@@ -2928,6 +3005,26 @@ int main(int argc, char** argv) {
   if (cli_highlight_dd_on && cli_highlight_dd_off) {
     std::fprintf(stderr, "error: --highlight-date-dependent and --no-highlight-date-dependent conflict\n");
     return 2;
+  }
+  if (seen_display_time) {
+    std::int64_t parsed_epoch = 0;
+    if (!s100::parse_gridded_iso_utc(cli_display_time_arg.toStdString(), parsed_epoch)) {
+      std::fprintf(stderr, "error: invalid --display-time '%s' (expected valid ISO-8601 UTC)\n",
+                   cli_display_time_arg.toUtf8().constData());
+      return 2;
+    }
+  }
+  if (seen_s111_rmax) {
+    const std::string raw = cli_s111_rmax_arg.toStdString();
+    char* endp = nullptr;
+    const double val = std::strtod(raw.c_str(), &endp);
+    if (raw.empty() || endp == raw.c_str() || *endp != '\0' || !std::isfinite(val) ||
+        val <= 0.0 || val > 1.0) {
+      std::fprintf(stderr, "error: invalid --s111-rmax '%s' (expected float in (0.0, 1.0])\n",
+                   raw.c_str());
+      return 2;
+    }
+    cli_s111_rmax = val;
   }
   s100::ViewingDateSpec cli_viewing_date = s100::ViewingDateSpec::disabled();
   if (!cli_view_date_end_arg.isEmpty() && cli_view_date_arg.isEmpty()) {
@@ -3177,6 +3274,8 @@ int main(int argc, char** argv) {
   }
   map->setViewingDate(cli_viewing_date);
   map->setReferenceDate(cli_ref_date);
+  if (seen_display_time) map->setDisplayTimeIso(cli_display_time_arg.toStdString());
+  map->setS111Rmax(cli_s111_rmax);
   if (cli_highlight_dd_on) map->setHighlightDateDependent(true);
   else if (cli_highlight_dd_off) map->setHighlightDateDependent(false);
 

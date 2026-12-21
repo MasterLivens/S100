@@ -67,6 +67,7 @@ add_library(s100_core
   src/core/water_level_adjustment.cpp
   src/core/sysdb_pick_report.cpp
   src/core/date_dependent.cpp
+  src/core/gridded_temporal_thinning.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -176,6 +177,18 @@ add_test(NAME s100_enhanced_safety_contour COMMAND s100_tests s100_enhanced_safe
 add_test(NAME s100_water_level_adjustment COMMAND s100_tests s100_water_level_adjustment)
 add_test(NAME s100_sysdb_pick_report COMMAND s100_tests s100_sysdb_pick_report)
 add_test(NAME s100_date_dependent COMMAND s100_tests s100_date_dependent)
+add_executable(s100_gridded_temporal_thinning_tests tests/test_gridded_temporal_thinning.cpp)
+target_link_libraries(s100_gridded_temporal_thinning_tests PRIVATE s100_core ${S100_HDF5_LIBS})
+target_compile_definitions(s100_gridded_temporal_thinning_tests PRIVATE S100_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+if(DEFINED HDF5_DEFINITIONS)
+  target_compile_definitions(s100_gridded_temporal_thinning_tests PRIVATE ${HDF5_DEFINITIONS})
+endif()
+if(HDF5_FOUND AND TARGET hdf5::hdf5-shared)
+  # CONFIG package already carries includes
+elseif(HDF5_INCLUDE_DIRS)
+  target_include_directories(s100_gridded_temporal_thinning_tests PRIVATE ${HDF5_INCLUDE_DIRS})
+endif()
+add_test(NAME s100_gridded_temporal_thinning COMMAND $<TARGET_FILE:s100_gridded_temporal_thinning_tests>)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -358,6 +371,23 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_date_dependent
     COMMAND $<TARGET_FILE:s100_viewer_date_dependent_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_date_dependent PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata/s101"
+    TIMEOUT 120)
+
+  add_executable(s100_viewer_gridded_temporal_thinning_tests tests/test_viewer_gridded_temporal_thinning.cpp)
+  target_link_libraries(s100_viewer_gridded_temporal_thinning_tests PRIVATE s100_core s100_security OpenSSL::Crypto Qt6::Widgets ${S100_HDF5_LIBS})
+  target_compile_definitions(s100_viewer_gridded_temporal_thinning_tests PRIVATE S100_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  if(DEFINED HDF5_DEFINITIONS)
+    target_compile_definitions(s100_viewer_gridded_temporal_thinning_tests PRIVATE ${HDF5_DEFINITIONS})
+  endif()
+  if(HDF5_FOUND AND TARGET hdf5::hdf5-shared)
+    # CONFIG package already carries includes
+  elseif(HDF5_INCLUDE_DIRS)
+    target_include_directories(s100_viewer_gridded_temporal_thinning_tests PRIVATE ${HDF5_INCLUDE_DIRS})
+  endif()
+  add_test(NAME viewer_gridded_temporal_thinning
+    COMMAND $<TARGET_FILE:s100_viewer_gridded_temporal_thinning_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_gridded_temporal_thinning PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata/s101"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare

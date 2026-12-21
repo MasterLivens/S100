@@ -5,6 +5,7 @@
 #include "s100/product.hpp"
 #include "s100/types.hpp"
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -24,6 +25,7 @@ struct WaterLevelDataset {
   std::string dataset_name;
   std::string product_specification;
   std::optional<int> vertical_datum;
+  std::optional<std::uint64_t> time_record_interval_sec;  // optional HDF5 timeRecordInterval (s)
   std::vector<WaterLevelFrame> frames;  // size >= 1 after successful open
   std::size_t active_frame{0};
   std::vector<CoverageFeature> features;

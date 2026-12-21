@@ -5,6 +5,8 @@
 #include "s100/product.hpp"
 #include "s100/types.hpp"
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -36,6 +38,7 @@ struct CurrentDataset {
   std::filesystem::path path;
   std::string dataset_name;
   std::string product_specification;
+  std::optional<std::uint64_t> time_record_interval_sec;  // optional HDF5 timeRecordInterval (s)
   std::vector<CurrentFrame> frames;
   std::size_t active_frame{0};
   std::vector<CoverageFeature> features;

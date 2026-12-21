@@ -466,6 +466,12 @@ bool load_s111(const std::filesystem::path& path, CurrentDataset& out, LoadError
     return false;
   }
 
+  double tri_sec = 0.0;
+  if (read_scalar_double(inst, "timeRecordInterval", &tri_sec) &&
+      std::isfinite(tri_sec) && tri_sec > 0.0) {
+    out.time_record_interval_sec = static_cast<std::uint64_t>(std::llround(tri_sec));
+  }
+
   CoverageGrid proto;
   proto.horizontal_crs = crs;
   if (!read_scalar_double(inst, "gridOriginLongitude", &proto.origin_x) ||
