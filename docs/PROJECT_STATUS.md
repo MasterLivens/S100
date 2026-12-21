@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-VIEWER-ANNEX-E` 已正式 Closed（`9f8e066` + CI [50713464222](https://github.com/MasterLivens/S100/actions/runs/50713464222) 双绿）。沿用**一刀一推精简流程**（事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-OVERSCALE-NODATA`**（S-98 §12.4–§12.5 过比例尺提示 `X1.x`、`OVERSC01`、比例尺边界线与无数据区 `NODATA03`/`No ENC Available`，含绘制对比截图门禁）。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-OVERSCALE-NODATA` 已正式 Closed（`088f090` + CI [50717746454](https://github.com/MasterLivens/S100/actions/runs/50717746454) 双绿）。沿用**一刀一推精简流程**（事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-SYSDB-OVERLAYS`**（`SystemDatabase` 多产品非 ENC 叠加层 S-102/S-104/S-111/S-124，含绘制对比截图门禁）。
 
 ## 1. 负责人与角色
 
@@ -10,7 +10,7 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **`IHO-S100-OVERSCALE-NODATA`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`overscale-nodata-contract.md`](overscale-nodata-contract.md)。CTest **`s100_overscale_nodata`** + **`viewer_overscale_nodata`**。 |
+| 当前 Active | **`IHO-S100-SYSDB-OVERLAYS`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`sysdb-overlays-contract.md`](sysdb-overlays-contract.md)。CTest **`s100_sysdb_overlays`** + **`viewer_sysdb_overlays`**。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
@@ -18,21 +18,21 @@
 | 项 | 值 |
 |----|----|
 | 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2026-12-21 10:30（Asia/Shanghai） |
-| 分支 | 本地 `arch-docs`（`IHO-S100-OVERSCALE-NODATA` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
-| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-overscale-nodata/BRIEF.md` 冻结 `IHO-S100-OVERSCALE-NODATA` 合同并同步 3 份核心文档（同时补录 `IHO-S100-VIEWER-ANNEX-E` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
+| 记录时间 | 2026-12-21 11:06（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（`IHO-S100-SYSDB-OVERLAYS` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
+| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-sysdb-overlays/BRIEF.md` 冻结 `IHO-S100-SYSDB-OVERLAYS` 合同并同步 3 份核心文档（同时补录 `IHO-S100-OVERSCALE-NODATA` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-21 10:30（Asia/Shanghai）对账：远端 `main` 现为 `9f8e066`（`IHO-S100-VIEWER-ANNEX-E` 正式 Closed，CI 双绿）。本 Open 合同基于 `9f8e066` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
+以下为 2026-12-21 11:06（Asia/Shanghai）对账：远端 `main` 现为 `088f090`（`IHO-S100-OVERSCALE-NODATA` 正式 Closed，CI 双绿）。本 Open 合同基于 `088f090` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `9f8e0660e5623d604d054545d032a872fa19f83e`（`IHO-S100-VIEWER-ANNEX-E` 合同+代码+测试+CI 合并交付）。CI [50713464222](https://github.com/MasterLivens/S100/actions/runs/50713464222) Ubuntu+Win 双绿（2026-12-21 10:23:41 / 10:25:09 Asia/Shanghai；Ubuntu 53/53，Windows 45/45 + 3 viewer tests，均含 `viewer_annex_e` Passed）。 |
+| 远端 `origin/main` | `088f0904823b3444e7cb6735f0efb459009aa817`（`IHO-S100-OVERSCALE-NODATA` 合同+代码+测试+CI 合并交付）。CI [50717746454](https://github.com/MasterLivens/S100/actions/runs/50717746454) Ubuntu+Win 双绿（2026-12-21 11:01:13 / 11:01:46 Asia/Shanghai；Ubuntu 55/55，Windows 46/46 + 4 viewer tests，均含 `s100_overscale_nodata` 与 `viewer_overscale_nodata` Passed）。 |
 | FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
-| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `9f8e066`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
-| 前序 Closed | **`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
+| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `088f090`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
+| 前序 Closed | **`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
 
 ## 4. 当前文档工作与实现进度
 
@@ -42,23 +42,23 @@
 - **已完成（正式 Closed）：** `IHO-S100-COVERAGE-SCALE`（Eng `1769996` + Closed 文档 `6d1764d` + Close CI 50616638135 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-ANNEX-E-SELECT`（Eng `18dd3f9` + Closed 文档 `93a261f` + Close CI 50627898000 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-ANNEX-E-MASKS`（Eng `83ac90e` + Closed 文档 `1353194` + Close CI 50640732822 双绿）。
-- **已完成（正式 Closed）：** `IHO-S100-VIEWER-ANNEX-E`（合并交付 `9f8e066` + CI 50713464222 双绿）。
-- **进行中：** `IHO-S100-OVERSCALE-NODATA`（S-98 §12.4–§12.5 纯 C++17 判定 + `--sysdb` 渲染：`NODATA03`/`No ENC Available`、`X1.x`、`OVERSC01`、`CHGRD` 比例尺边界线；合同 `docs/overscale-nodata-contract.md`，CTest `s100_overscale_nodata` + `viewer_overscale_nodata`；已交 Eng 合并实现）。
-- **不在进行：** 多产品叠加层（S-102/104/111/124/412/411）；§12.4.4/§12.4.5 导航告警与图形索引；`NONHODAT`；联网下载/SECOM；重开已 Closed 项；发明再下一项 case-id；改单图幅路径或 `mm_to_px`。
+- **已完成（正式 Closed）：** `IHO-S100-OVERSCALE-NODATA`（合并交付 `088f090` + CI 50717746454 双绿）。
+- **进行中：** `IHO-S100-SYSDB-OVERLAYS`（`SystemDatabase` 多产品非 ENC 叠加层 S-102/S-104/S-111/S-124：纯 C++17 视口/比例尺/开关选择 + `--sysdb` 叠加渲染、时间轴与色板适配；合同 `docs/sysdb-overlays-contract.md`，CTest `s100_sysdb_overlays` + `viewer_sysdb_overlays`；已交 Eng 合并实现）。
+- **不在进行：** S-98 Appendix D 水位自动调整（WLA）/增强安全等深线；WMO S-411/S-412 目录与解码器；SECOM 在线下载；Part 16 IC XML；重开已 Closed 项；发明再下一项 case-id；改单图幅路径或 `mm_to_px`。
 
 ## 5. 安排与未指派项
 
 | 项 | 状态 |
 |----|------|
-| Active | **`IHO-S100-OVERSCALE-NODATA`**（合同已冻结，待 Eng 合并实现代码+测试） |
-| 登记的再下一项 | **TBD**（多产品叠加层 S-102/104/111/124 及天气/冰层扩展、联网下载未起 case-id） |
+| Active | **`IHO-S100-SYSDB-OVERLAYS`**（合同已冻结，待 Eng 合并实现代码+测试） |
+| 登记的再下一项 | **TBD**（候选：WMO S-411/S-412 气象/冰情、WLA 水位自动调整、SECOM 在线同步，均未起 case-id） |
 | 交付流程 | 一刀一推 + 截图门禁：Eng 合并实现后交 Tester 一次性审核 + Release CTest + 对比截图 + `APPROVE_PUSH` |
 
 ## 6. 阻碍（已核实 vs 仅报告）
 
 | 项 | 类别 | 说明 |
 |----|------|------|
-| 无阻碍 | **已核实（本快照）** | `IHO-S100-OVERSCALE-NODATA` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具对比截图）。 |
+| 无阻碍 | **已核实（本快照）** | `IHO-S100-SYSDB-OVERLAYS` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具对比截图）。 |
 
 ## 7. 移交、暂停、回到本团队的规程
 
@@ -314,3 +314,14 @@
 - **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
 - **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即宣告 Closed。
 - **未决选择：** 再下一项 TBD（多产品叠加层 S-102/104/111/124 及天气/冰层扩展、联网下载不在本项，不提前起 case-id）。
+
+### 2026-12-21 11:06（Asia/Shanghai）— Open `IHO-S100-SYSDB-OVERLAYS`（一刀一推 + 截图门禁）
+
+- **所有者：** MIN YE（`SystemDatabase` 多产品非 ENC 叠加层 S-102 / S-104 / S-111 / S-124）。
+- **记录人：** SoftwareArchitecture
+- **依据：** `IHO-S100-OVERSCALE-NODATA` 已正式 Closed（`088f090` + CI `50717746454` 双绿）；Planner BRIEF `/workspace/research/iho-s100-sysdb-overlays/BRIEF.md`。
+- **分支 / 提交：** 远端 `main` = `088f090`。本 Open 合同在本地 `arch-docs` 提交（仅改 3 份核心文档），不单独推送。
+- **架构冻结：** case-id = `IHO-S100-SYSDB-OVERLAYS`；纯 C++17 核心模块 `include/s100/sysdb_overlays.hpp` + `src/core/sysdb_overlays.cpp`（CTest `s100_sysdb_overlays`）+ `--sysdb` 专用 viewer 叠加（CTest `viewer_sysdb_overlays`，Windows CI 精确放开 `^viewer_sysdb_overlays$`，双平台 MUST NOT SKIP）；叠加次序固定 `S-102 -> S-104 -> S-111 -> S-124`（位于 S-101 基础层与过比例尺/边界层之上、帧末 HUD 之下，不进 Appendix E 遮罩）；四产品默认开启，UI 复选框 + CLI `--overlays-off`/`--overlays-on`（拒绝 `s101` 与未知令牌退码 `2`）；按 S-98 §12.2 校验 `min/maxDisplayScale`（缺省默认显示），同 `dataset_key` 去重、同产品多数据集全部保留并按 `(product_rank, dataset_key)` 确定性排序；按 `dataset_key` 缓存并复用 S-104/S-111 时间帧与 timeline 控件，`Pick` 保持现样；截图导出变量 `S100_VIEWER_SYSDB_OVERLAYS_OUT_DIR`（4 场景对比图）；既有单图幅与 9 项 `viewer_*` 零回归。
+- **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
+- **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即宣告 Closed。
+- **未决选择：** 再下一项 TBD（WLA / S-411 / S-412 / SECOM 不在本项，不提前起 case-id）。
