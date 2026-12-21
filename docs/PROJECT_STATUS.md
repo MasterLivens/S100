@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-ANNEX-E-MASKS` 已正式 Closed（`1353194` + Close CI [50640732822](https://github.com/MasterLivens/S100/actions/runs/50640732822) 双绿）。自 2026-12-20 23:05 起采用**一刀一推精简流程**（合同本地冻结直接交 Eng 合并代码+测试一次交付，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-ANNEX-E-RENDER`**（S-98 附录 E `RenderChartImage`/`RenderInstruction` 纯 C++17 核心管线，不改 Qt viewer 绘制）。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-ANNEX-E-RENDER` 已正式 Closed（`a314729` + CI [50706966938](https://github.com/MasterLivens/S100/actions/runs/50706966938) 双绿）。沿用**一刀一推精简流程**（事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-VIEWER-ANNEX-E`**（Qt viewer 接入 `SystemDatabase` 与附录 E 选图/遮罩裁剪渲染，含绘制对比截图门禁）。
 
 ## 1. 负责人与角色
 
@@ -10,7 +10,7 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **`IHO-S100-ANNEX-E-RENDER`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付）。合同 [`annex-e-render-contract.md`](annex-e-render-contract.md)。CTest **`s100_annex_e_render`**。 |
+| 当前 Active | **`IHO-S100-VIEWER-ANNEX-E`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`viewer-annex-e-contract.md`](viewer-annex-e-contract.md)。CTest **`viewer_annex_e`**。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
@@ -18,21 +18,21 @@
 | 项 | 值 |
 |----|----|
 | 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2026-12-20 23:25（Asia/Shanghai） |
-| 分支 | 本地 `arch-docs`（`IHO-S100-ANNEX-E-RENDER` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
-| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-annex-e-render/BRIEF.md` 冻结 `IHO-S100-ANNEX-E-RENDER` 合同并同步 3 份核心文档。不重开已 Closed 项，不提前起再下一项 case-id。 |
+| 记录时间 | 2026-12-21 09:50（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（`IHO-S100-VIEWER-ANNEX-E` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
+| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-viewer-annex-e/BRIEF.md` 冻结 `IHO-S100-VIEWER-ANNEX-E` 合同并同步 3 份核心文档（同时补录 `IHO-S100-ANNEX-E-RENDER` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-20 23:25（Asia/Shanghai）对账：远端 `main` 现为 `1353194`（`IHO-S100-ANNEX-E-MASKS` 正式 Closed，Close CI 双绿）。本 Open 合同基于 `1353194` 本地提交，按新流程直接交 Eng 合并代码+测试，不单独推送。
+以下为 2026-12-21 09:50（Asia/Shanghai）对账：远端 `main` 现为 `a314729`（`IHO-S100-ANNEX-E-RENDER` 正式 Closed，CI 双绿）。本 Open 合同基于 `a314729` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `135319429684f1379d2fbec7bdd8bdbb16e995a8`（`IHO-S100-ANNEX-E-MASKS` Closed 文档）。Close CI [50640732822](https://github.com/MasterLivens/S100/actions/runs/50640732822) Ubuntu+Win 双绿（2026-12-20 23:02:36 / 23:04:21 Asia/Shanghai；Ubuntu 51/51，Windows 44/44 + 2 viewer tests，均含 `s100_annex_e_masks` Passed）。 |
+| 远端 `origin/main` | `a314729ea9d7fb2feb6809bb63f0a5a11e91bba0`（`IHO-S100-ANNEX-E-RENDER` 合同+代码+测试合并交付）。CI [50706966938](https://github.com/MasterLivens/S100/actions/runs/50706966938) Ubuntu+Win 双绿（2026-12-21 09:24:48 / 09:27:11 Asia/Shanghai；Ubuntu 52/52，Windows 45/45 + 2 viewer tests，均含 `s100_annex_e_render` Passed）。 |
 | FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
-| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `1353194`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核与 CTest。 |
-| 前序 Closed | **`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
+| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `a314729`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
+| 前序 Closed | **`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
 
 ## 4. 当前文档工作与实现进度
 
@@ -42,22 +42,23 @@
 - **已完成（正式 Closed）：** `IHO-S100-COVERAGE-SCALE`（Eng `1769996` + Closed 文档 `6d1764d` + Close CI 50616638135 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-ANNEX-E-SELECT`（Eng `18dd3f9` + Closed 文档 `93a261f` + Close CI 50627898000 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-ANNEX-E-MASKS`（Eng `83ac90e` + Closed 文档 `1353194` + Close CI 50640732822 双绿）。
-- **进行中：** `IHO-S100-ANNEX-E-RENDER`（S-98 附录 E `RenderChartImage`/`RenderInstruction` 纯 C++17 核心管线；合同 `docs/annex-e-render-contract.md`，CTest `s100_annex_e_render`；已交 Eng 合并实现）。
-- **不在进行：** Qt viewer 绘制接入与 ENC §12.5.1 无数据底纹；过比例尺提示（`OVERSC01`）；叠加层/联网下载；重开已 Closed 项；发明再下一项 case-id；改 LocalOffset/符号/线划 `mm_to_px`。
+- **已完成（正式 Closed）：** `IHO-S100-ANNEX-E-RENDER`（合并交付 `a314729` + CI 50706966938 双绿）。
+- **进行中：** `IHO-S100-VIEWER-ANNEX-E`（Qt viewer 接入 `SystemDatabase`、自动选图缓存与 `QPainter` 遮罩裁剪；合同 `docs/viewer-annex-e-contract.md`，CTest `viewer_annex_e`；已交 Eng 合并实现）。
+- **不在进行：** 过比例尺（`OVERSC01`/`X1.x`）、比例尺边界线（`SCLBDY51`）、`NODATA03` 底纹；叠加层/联网下载；重开已 Closed 项；发明再下一项 case-id；改 LocalOffset/符号/线划 `mm_to_px`。
 
 ## 5. 安排与未指派项
 
 | 项 | 状态 |
 |----|------|
-| Active | **`IHO-S100-ANNEX-E-RENDER`**（合同已冻结，待 Eng 合并实现代码+测试） |
-| 登记的再下一项 | **TBD**（Qt viewer 接入与无数据底纹、过比例尺提示、叠加、联网下载未起 case-id） |
-| 交付流程 | 一刀一推：Eng 基于本 SHA 合并实现后交 Tester 一次性审核 + Release CTest + `APPROVE_PUSH` |
+| Active | **`IHO-S100-VIEWER-ANNEX-E`**（合同已冻结，待 Eng 合并实现代码+测试） |
+| 登记的再下一项 | **TBD**（过比例尺 `OVERSC01`/`NODATA03`/`SCLBDY51`、叠加、联网下载未起 case-id） |
+| 交付流程 | 一刀一推 + 截图门禁：Eng 合并实现后交 Tester 一次性审核 + Release CTest + 对比截图 + `APPROVE_PUSH` |
 
 ## 6. 阻碍（已核实 vs 仅报告）
 
 | 项 | 类别 | 说明 |
 |----|------|------|
-| 无阻碍 | **已核实（本快照）** | `IHO-S100-ANNEX-E-RENDER` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付。 |
+| 无阻碍 | **已核实（本快照）** | `IHO-S100-VIEWER-ANNEX-E` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具对比截图）。 |
 
 ## 7. 移交、暂停、回到本团队的规程
 
@@ -291,3 +292,14 @@
 - **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
 - **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester GitHub CI 监听核验双绿即宣告 Closed。
 - **未决选择：** 再下一项 TBD（Qt viewer 接入与无数据底纹、过比例尺提示 `OVERSC01`、叠加层、联网下载不在本项，不提前起 case-id）。
+
+### 2026-12-21 09:50（Asia/Shanghai）— Open `IHO-S100-VIEWER-ANNEX-E`（一刀一推 + 截图门禁）
+
+- **所有者：** MIN YE（Qt viewer 接入 `SystemDatabase` 与 S-98 附录 E 多图幅自动选图、缓存与 `QPainter` 遮罩裁剪）。
+- **记录人：** SoftwareArchitecture
+- **依据：** `IHO-S100-ANNEX-E-RENDER` 已正式 Closed（`a314729` + CI `50706966938` 双绿）；Planner BRIEF `/workspace/research/iho-s100-viewer-annex-e/BRIEF.md`。
+- **分支 / 提交：** 远端 `main` = `a314729`。本 Open 合同在本地 `arch-docs` 提交（仅改 3 份核心文档），不单独推送。
+- **架构冻结：** case-id = `IHO-S100-VIEWER-ANNEX-E`，CTest = `viewer_annex_e`（Ubuntu + Windows 双平台 MUST NOT SKIP，`.github/workflows/ci.yml` 精确放开 `^viewer_annex_e$`）；新增 `--sysdb <dir>`、`--bbox <w,s,e,n>` 与工具栏/菜单 `Open SysDB...` 入口并按 `dataset_key` 缓存解析/描绘；遮罩裁剪采用逐多边形 `poly_path.subtracted(hole_path)` 再对视口矩形顺序 `clip.subtracted(poly_path)`（防 `OddEvenFill` 重叠翻白，单帧按 `mask_index` 缓存）；`TextJob`/`PointAnchor` 增加 `dataset_key` 并按 `(dataset_key, feature_id)` 配对，非点文字带裁剪，`MultiPoint` 仅绘 `visible_points`；继续沿用 `NODTA` 纯色背景（`NODATA03`/`OVERSC01`/`SCLBDY51` 留后）；既有单图幅与 7 项 `viewer_*` 零回归。
+- **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
+- **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即宣告 Closed。
+- **未决选择：** 再下一项 TBD（过比例尺 `OVERSC01`/`NODATA03`/`SCLBDY51`、叠加层、联网下载不在本项，不提前起 case-id）。
