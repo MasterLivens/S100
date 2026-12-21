@@ -47,6 +47,7 @@ void test_coverage_scale();
 void test_annex_e_select();
 void test_annex_e_masks();
 void test_annex_e_render();
+void test_overscale_nodata();
 void test_s102_deepen_multigrid();
 void test_s102_uncertainty();
 void test_s102_qbc_meta();
@@ -88,6 +89,10 @@ int main(int argc, char** argv) {
   }
   if (argc >= 2 && std::string(argv[1]) == "s100_annex_e_render") {
     test_annex_e_render();  // exits non-zero on the first failed check
+    return 0;
+  }
+  if (argc >= 2 && std::string(argv[1]) == "s100_overscale_nodata") {
+    test_overscale_nodata();
     return 0;
   }
   if (argc >= 2 && std::string(argv[1]) == "s101_font_unit") {

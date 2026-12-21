@@ -1,6 +1,7 @@
 #include "annex_e_viewer.hpp"
 #include "s100/dataset_masks.hpp"
 #include "s100/dataset_render_plan.hpp"
+#include "s100/overscale_nodata.hpp"
 #include "s100/dataset_selection.hpp"
 #include "s100/s100.hpp"
 #include "s100/sysdb.hpp"
@@ -1473,15 +1474,105 @@ class MapWidget : public QWidget {
     return &it->second;
   }
 
+  QPainterPath rings_to_screen_path(const std::vector<s100::Ring>& rings, const QRectF& r) const {
+    auto ring_to_path = [&](const s100::Ring& ring) {
+      QPainterPath rp;
+      rp.setFillRule(Qt::WindingFill);
+      if (ring.points.size() < 3) return rp;
+      QPolygonF poly;
+      poly.reserve(static_cast<int>(ring.points.size()));
+      for (const auto& pt : ring.points) {
+        poly.append(project(r, west_, south_, east_, north_, pt.lon, pt.lat));
+      }
+      rp.addPolygon(poly);
+      rp.closeSubpath();
+      return rp;
+    };
+    if (rings.empty()) return {};
+    QPainterPath out = ring_to_path(rings.front());
+    for (std::size_t i = 1; i < rings.size(); ++i) {
+      QPainterPath hole = ring_to_path(rings[i]);
+      if (!hole.isEmpty()) out = out.subtracted(hole);
+    }
+    return out;
+  }
+
+  void paint_symbol_fill_lattice(QPainter& p, const QRectF& r, const QPainterPath& clip_path,
+                                 const std::string& fill_ref) {
+    if (clip_path.isEmpty()) return;
+    const AreaFillDef& af = area_fill(fill_ref);
+    if (af.kind != AreaFillDef::Kind::SymbolFill) return;
+    const qreal mm = mm_to_px(this, 1.0);
+    QRectF vb;
+    const QImage* tile = symbol_cache_.pattern_tile(af.symbol_ref, mm, &vb);
+    if (!tile || tile->isNull()) return;
+
+    const QPointF v1(af.v1x * mm, -af.v1y * mm);
+    const QPointF v2(af.v2x * mm, -af.v2y * mm);
+    const qreal det = v1.x() * v2.y() - v1.y() * v2.x();
+    if (std::abs(det) < 1e-9) return;
+
+    const QPointF origin = project(r, west_, south_, east_, north_, 0.0, 0.0);
+    const QPointF tile_origin(vb.x() * mm, vb.y() * mm);
+    const qreal pad =
+        std::max(static_cast<qreal>(tile->width()), static_cast<qreal>(tile->height())) +
+        std::max(v1.manhattanLength(), v2.manhattanLength());
+    const QRectF visible_bbox = clip_path.boundingRect().intersected(r);
+    if (visible_bbox.isEmpty()) return;
+    const QRectF cover = visible_bbox.adjusted(-pad, -pad, pad, pad);
+
+    auto to_ij = [&](const QPointF& pt) {
+      const qreal dx = pt.x() - origin.x();
+      const qreal dy = pt.y() - origin.y();
+      return QPointF((dx * v2.y() - dy * v2.x()) / det,
+                     (v1.x() * dy - v1.y() * dx) / det);
+    };
+    qreal imin = 1e300, imax = -1e300, jmin = 1e300, jmax = -1e300;
+    const QPointF corners[4] = {cover.topLeft(), cover.topRight(), cover.bottomLeft(),
+                                cover.bottomRight()};
+    for (const QPointF& c : corners) {
+      const QPointF ij = to_ij(c);
+      imin = std::min(imin, ij.x());
+      imax = std::max(imax, ij.x());
+      jmin = std::min(jmin, ij.y());
+      jmax = std::max(jmax, ij.y());
+    }
+    const int i0 = static_cast<int>(std::floor(imin)) - 1;
+    const int i1 = static_cast<int>(std::ceil(imax)) + 1;
+    const int j0 = static_cast<int>(std::floor(jmin)) - 1;
+    const int j1 = static_cast<int>(std::ceil(jmax)) + 1;
+
+    p.save();
+    p.setClipPath(clip_path, Qt::IntersectClip);
+    for (int j = j0; j <= j1; ++j) {
+      for (int i = i0; i <= i1; ++i) {
+        const QPointF pt(origin.x() + i * v1.x() + j * v2.x(),
+                         origin.y() + i * v1.y() + j * v2.y());
+        if (!cover.contains(pt)) continue;
+        p.drawImage(pt + tile_origin, *tile);
+      }
+    }
+    p.restore();
+  }
+
   void paint_sysdb_plan(QPainter& p, const QRectF& r) {
     const long view_scale =
         view_scale_override_ > 0
             ? view_scale_override_
             : compute_view_scale_denom(west_, south_, east_, north_, width());
     s100::Bounds vp_bounds{west_, south_, east_, north_, true};
-    const auto sel = s100::select_datasets_for_viewport(
-        *sysdb_, vp_bounds, view_scale > 0 ? static_cast<std::uint64_t>(view_scale) : 0ULL);
+    const std::uint64_t msvs_u64 =
+        view_scale > 0 ? static_cast<std::uint64_t>(view_scale) : 0ULL;
+    const auto sel = s100::select_datasets_for_viewport(*sysdb_, vp_bounds, msvs_u64);
     const auto masks = s100::assign_masks(sel);
+    const auto os_nd = s100::evaluate_overscale_nodata(sel, vp_bounds, msvs_u64);
+
+    // S-98 §12.5.1: ENC no-data background pattern (NODTA solid fill already painted in paintEvent).
+    {
+      QPainterPath vp_path;
+      vp_path.addRect(r);
+      paint_symbol_fill_lattice(p, r, vp_path, "NODATA03");
+    }
     std::vector<s100::RenderDatasetInput> inputs;
     inputs.reserve(sel.dataset_keys.size());
     for (const auto& dk : sel.dataset_keys) {
@@ -1610,6 +1701,58 @@ class MapWidget : public QWidget {
       }
     }
 
+    // Lookup per-dataset mask index in plan.dataset_masks for OVERSC01 & scale boundary clipping.
+    std::unordered_map<std::string, std::size_t> mask_idx_by_key;
+    mask_idx_by_key.reserve(plan.dataset_masks.size());
+    for (std::size_t mi = 0; mi < plan.dataset_masks.size(); ++mi) {
+      if (!plan.dataset_masks[mi].mask.empty()) {
+        mask_idx_by_key.emplace(plan.dataset_masks[mi].dataset_key, mi);
+      }
+    }
+
+    // S-98 §12.4: OVERSC01 pattern over qualifying stage 3.b fallback coverages,
+    // clipped by their dataset's CoverageMask, above base/surface geometry and below over-radar text.
+    for (const auto& ov : os_nd.overscale_patterns) {
+      const QPainterPath poly_path = rings_to_screen_path(ov.rings, r);
+      if (poly_path.isEmpty()) continue;
+      const auto mit = mask_idx_by_key.find(ov.dataset_key);
+      if (mit != mask_idx_by_key.end()) {
+        p.save();
+        p.setClipPath(clip_for_mask(mit->second), Qt::IntersectClip);
+        paint_symbol_fill_lattice(p, r, poly_path, "OVERSC01");
+        p.restore();
+      } else {
+        paint_symbol_fill_lattice(p, r, poly_path, "OVERSC01");
+      }
+    }
+
+    // S-98 §12.4: Chart scale boundary (|opt_band_a - opt_band_b| > 3), CHGRD 0.32 mm solid,
+    // display priority 9, over-radar, VG 21030, clipped by each dataset's CoverageMask.
+    if (hidden_viewing_groups_.count("21030") == 0 && !os_nd.scale_boundaries.empty()) {
+      const QColor chgrd = palette_.get("CHGRD", QColor(120, 130, 140));
+      const qreal w_px = std::max<qreal>(1.0, mm_to_px(this, 0.32));
+      QPen bpen(chgrd, w_px, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin);
+      for (const auto& sb : os_nd.scale_boundaries) {
+        p.save();
+        const auto mit = mask_idx_by_key.find(sb.dataset_key);
+        if (mit != mask_idx_by_key.end()) {
+          p.setClipPath(clip_for_mask(mit->second), Qt::IntersectClip);
+        }
+        p.setPen(bpen);
+        p.setBrush(Qt::NoBrush);
+        for (const auto& ring : sb.rings) {
+          if (ring.points.size() < 2) continue;
+          QPolygonF poly;
+          poly.reserve(static_cast<int>(ring.points.size()));
+          for (const auto& pt : ring.points) {
+            poly.append(project(r, west_, south_, east_, north_, pt.lon, pt.lat));
+          }
+          p.drawPolyline(poly);
+        }
+        p.restore();
+      }
+    }
+
     classify_point_labels(texts, point_anchors);
     order_text_jobs_for_layout(texts);
     layout_text_jobs(texts);
@@ -1623,6 +1766,46 @@ class MapWidget : public QWidget {
       p.setPen(job.color);
       p.drawText(job.box, job.align, job.text);
       if (job.has_clip) p.restore();
+    }
+
+    // S-98 §12.4–§12.5: On-canvas HUD (unclipped, last, visible in --snapshot, Day/Dusk/Night).
+    if (os_nd.has_no_data || os_nd.overscale.is_overscale) {
+      p.save();
+      p.setClipping(false);
+      QFont hud_font = p.font();
+      hud_font.setBold(true);
+      hud_font.setPixelSize(14);
+      p.setFont(hud_font);
+      const QFontMetrics fm(hud_font);
+      QColor pill_bg = palette_.get("NODTA", QColor(235, 240, 245));
+      pill_bg.setAlpha(215);
+      const QColor border_col = palette_.get("CHGRD", QColor(120, 130, 140));
+
+      if (os_nd.has_no_data) {
+        const QString msg = QStringLiteral("No ENC Available");
+        const QRect tb = fm.boundingRect(msg);
+        const QRectF box(r.left() + 10.0, r.top() + 10.0, tb.width() + 16.0, tb.height() + 10.0);
+        p.setPen(QPen(border_col, 1.0));
+        p.setBrush(pill_bg);
+        p.drawRoundedRect(box, 4.0, 4.0);
+        p.setPen(palette_.get("CHBLK", QColor(20, 20, 20)));
+        p.drawText(box, Qt::AlignCenter, msg);
+      }
+
+      if (os_nd.overscale.is_overscale && !os_nd.overscale.label.empty()) {
+        const QString msg = QString::fromStdString(os_nd.overscale.label);
+        const QRect tb = fm.boundingRect(msg);
+        const qreal bw = tb.width() + 18.0;
+        const qreal bh = tb.height() + 10.0;
+        const QRectF box(r.right() - bw - 10.0, r.top() + 10.0, bw, bh);
+        const QColor sclbr = palette_.get("SCLBR", QColor(210, 90, 20));
+        p.setPen(QPen(sclbr, 1.5));
+        p.setBrush(pill_bg);
+        p.drawRoundedRect(box, 4.0, 4.0);
+        p.setPen(sclbr);
+        p.drawText(box, Qt::AlignCenter, msg);
+      }
+      p.restore();
     }
     if (!dump_text_boxes_path_.empty()) dump_text_boxes(texts);
   }
@@ -1667,7 +1850,7 @@ int main(int argc, char** argv) {
 
   QString cell, sysdb_dir, bbox_arg, snapshot, s102_path, s104_path, s104_time, s111_path,
       s111_time, s124_path, dump_text_boxes, dump_layers;
-  QString layers_on, layers_off;
+  QString layers_on, layers_off, hide_vg;
   QString fc_path = catalogue_qstring(S100_DEFAULT_FC);
   QString pc_path = catalogue_qstring(S100_DEFAULT_PC);
   QString palette_name = QStringLiteral("Day");  // Day | Dusk | Night
@@ -1703,6 +1886,7 @@ int main(int argc, char** argv) {
     else if (a == "--dump-layers" && i + 1 < argc) dump_layers = argv[++i];
     else if (a == "--layers-on" && i + 1 < argc) layers_on = argv[++i];
     else if (a == "--layers-off" && i + 1 < argc) layers_off = argv[++i];
+    else if (a == "--hide-vg" && i + 1 < argc) hide_vg = argv[++i];
     else if (a == "--view-scale" && i + 1 < argc) {
       have_view_scale = true;
       view_scale_denom = QString(argv[++i]).toLong();
@@ -1799,6 +1983,14 @@ int main(int argc, char** argv) {
   if (!dump_text_boxes.isEmpty()) map->setDumpTextBoxesPath(dump_text_boxes.toStdString());
   if (have_view_scale) map->setViewScaleOverride(view_scale_denom);
   map->setIgnoreScaleMinimum(ignore_scamin);
+  if (!hide_vg.isEmpty()) {
+    std::set<std::string> hvg{{"13031"}};
+    for (const QString& part : hide_vg.split(',', Qt::SkipEmptyParts)) {
+      const QString trimmed = part.trimmed();
+      if (!trimmed.isEmpty()) hvg.insert(trimmed.toStdString());
+    }
+    map->set_hidden_viewing_groups(std::move(hvg));
+  }
 
   if (powerup.overall == s100::PowerUpSeverity::Block) {
     win.statusBar()->showMessage(QStringLiteral("POWERUP BLOCK"));
