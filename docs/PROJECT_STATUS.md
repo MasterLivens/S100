@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-WATER-LEVEL-ADJUSTMENT` 已正式 Closed（`1f348b2` + CI [50746904764](https://github.com/MasterLivens/S100/actions/runs/50746904764) 双绿）。沿用**一刀一推精简流程 + 30 分钟超时降级机制**（事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-PICK-REPORT`**（S-98 §15 Cursor Pick Reports 与 Appendix D-3 水深/净空替换 `--sysdb`，含夜视友好面板与 4 场景对比截图门禁）。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-PICK-REPORT` 已正式 Closed（`cb9481d` + CI [50806748612](https://github.com/MasterLivens/S100/actions/runs/50806748612) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-DATE-DEPENDENT`**（S-98 §12.9 & S-100 Part 9a 日期相关物标：`TimeValid` / `S100_TruncatedDate` / 8 种区间闭合、渲染与拾取过滤、VG `90022` `CHDATD01` 高亮及 `Display Not Real Time` 永久 HUD，含 4 场景截图门禁）。
 
 ## 1. 负责人与角色
 
@@ -10,26 +10,26 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **`IHO-S100-PICK-REPORT`**（按 30 分钟 Arch 超时降级规程由 Eng 基于 BRIEF 起草合同并合并实现代码+测试一次交付，交 Tester 全量审核；含 4 场景对比截图门禁）。合同 [`sysdb-pick-report-contract.md`](sysdb-pick-report-contract.md)。CTest **`s100_sysdb_pick_report`** + **`viewer_sysdb_pick_report`**。 |
+| 当前 Active | **`IHO-S100-DATE-DEPENDENT`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`date-dependent-contract.md`](date-dependent-contract.md)。CTest **`s100_date_dependent`** + **`viewer_date_dependent`**。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
 
 | 项 | 值 |
 |----|----|
-| 记录人（写出方） | SoftwareEngineer（Arch 30 分钟超时降级接管） |
-| 记录时间 | 2026-12-21 20:30（Asia/Shanghai） |
-| 分支 | 本地 `eng-pick-report`（基于 `1f348b2`，`IHO-S100-PICK-REPORT` 合同 + 代码 + 测试合并交付） |
-| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-pick-report/BRIEF.md` 按新规兜底冻结 `IHO-S100-PICK-REPORT` 合同、补录 `IHO-S100-WATER-LEVEL-ADJUSTMENT` Closed，并完成实现与测试一次交 Tester 审核。不重开已 Closed 项，不提前起再下一项 case-id。 |
+| 记录人（写出方） | SoftwareArchitecture |
+| 记录时间 | 2026-12-21 21:18（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（`IHO-S100-DATE-DEPENDENT` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
+| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-date-dependent/BRIEF.md` 冻结 `IHO-S100-DATE-DEPENDENT` 合同并同步 3 份核心文档（同时补录 `IHO-S100-PICK-REPORT` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-21 20:30（Asia/Shanghai）对账：远端 `main` 现为 `1f348b2`（`IHO-S100-WATER-LEVEL-ADJUSTMENT` 正式 Closed，CI Run #174 双绿）。本 Open 合同与实现基于 `1f348b2` 本地提交，按一刀一推流程合并交 Tester 审核，不单独推送。
+以下为 2026-12-21 21:18（Asia/Shanghai）对账：远端 `main` 现为 `cb9481d`（`IHO-S100-PICK-REPORT` 正式 Closed，CI 双绿）。本 Open 合同基于 `cb9481d` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `1f348b2fe0ea31528ea58473c0c3fed27e5d2419`（`IHO-S100-WATER-LEVEL-ADJUSTMENT` 合同+代码+测试+CI 合并交付）。CI [50746904764](https://github.com/MasterLivens/S100/actions/runs/50746904764) Ubuntu+Win 双绿（2026-12-21 14:59:31 / 15:00:23 Asia/Shanghai；Ubuntu 61/61，Windows 49/49 + 7 viewer tests，均含 `s100_water_level_adjustment` 与 `viewer_water_level_adjustment` Passed）。 |
+| 远端 `origin/main` | `cb9481d7d651d9a631f04cf575a192bdcea6905e`（`IHO-S100-PICK-REPORT` 合同+代码+测试+CI 合并交付）。CI [50806748612](https://github.com/MasterLivens/S100/actions/runs/50806748612) Ubuntu+Win 双绿（2026-12-21 21:07:44 / 21:10:42 Asia/Shanghai；Ubuntu 63/63，Windows 50/50 + 8 viewer tests = 58/58，均含 `s100_sysdb_pick_report` 与 `viewer_sysdb_pick_report` Passed）。 |
 | FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
 | 本 Open 合同 | 本地 `arch-docs` 提交（基于 `4692d83`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
 | 前序 Closed | **`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
@@ -360,3 +360,14 @@
 - **下一步：** 完成 `sysdb_pick_report` 核心实现、Qt Viewer `--sysdb` Pick Report 面板与双平台 CTest 后交 Tester 审核。
 - **未决选择：** 再下一项仍为 TBD；Arch 恢复后可异步复核本刀合同。
 - **所有权确认：** 原团队继续（MIN YE 授权，2026-12-21）。
+
+### 2026-12-21 21:18（Asia/Shanghai）— Open `IHO-S100-DATE-DEPENDENT`（一刀一推 + 截图门禁）
+
+- **所有者：** MIN YE（S-98 §12.9 & S-100 Part 9a 日期相关物标：`TimeValid` 渲染与拾取过滤、`CHDATD01` 高亮及 `Display Not Real Time` 永久 HUD）。
+- **记录人：** SoftwareArchitecture
+- **依据：** `IHO-S100-PICK-REPORT` 已正式 Closed（`cb9481d` + CI `50806748612` 双绿，Arch 异步复核通过）；Planner BRIEF `/workspace/research/iho-s100-date-dependent/BRIEF.md`。
+- **分支 / 提交：** 远端 `main` = `cb9481d`。本 Open 合同在本地 `arch-docs` 提交（仅改 3 份核心文档），不单独推送。
+- **架构冻结：** case-id = `IHO-S100-DATE-DEPENDENT`；纯 C++17 核心模块 `include/s100/date_dependent.hpp` + `src/core/date_dependent.cpp`（CTest `s100_date_dependent`）接入 `RenderPlanOptions::viewing_date`（默认 `Disabled`）与 `build_chart_render_plan` / `compute_sysdb_pick_report`，支持 8 种 `S100_IntervalType`、`S100_TruncatedDate` 与跨年周期区间及隐藏要素 `CHDATD01` 联动抑制；Viewer 侧（CTest `viewer_date_dependent`，Windows CI 精确放开 `^viewer_date_dependent$`，双平台 MUST NOT SKIP）支持 `--view-date` / `--view-date-end` / `--ref-date` / `--highlight-date-dependent` / `--no-highlight-date-dependent`（非法或冲突退码 `2`，默认 `Disabled` 且 VG `90022` 关闭确保零回归）、顶部居中 Day/Dusk/Night 永久 `Display Not Real Time – ...` HUD（Night 亮度 `< 60`）、菜单/弹窗交互（不向顶部单行工具栏加宽控件，锁定 `1280×800`）；截图导出变量 `S100_VIEWER_DATE_OUT_DIR`（4 场景对比图）；既有 63 项 CTest 零回归。
+- **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
+- **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
+- **未决选择：** 再下一项 TBD（WLA Option 3 / 航线告警 / S-98 §13.2 格网自动时序 / S-411/S-412 / SECOM 不在本项，不提前起 case-id）。
