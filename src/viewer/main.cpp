@@ -4,6 +4,7 @@
 #include "s100/overscale_nodata.hpp"
 #include "s100/sysdb_overlays.hpp"
 #include "s100/enhanced_safety_contour.hpp"
+#include "s100/water_level_adjustment.hpp"
 #include "s100/dataset_selection.hpp"
 #include "s100/s100.hpp"
 #include "s100/sysdb.hpp"
@@ -14,6 +15,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QLineEdit>
 #include <QFile>
 #include <QFileDialog>
 #include <QPushButton>
@@ -601,7 +603,12 @@ class MapWidget : public QWidget {
   struct EscCacheEntry {
     double safety_contour_m{s100::kDefaultEnhancedSafetyContourMeters};
     std::uint64_t msvs_denom{0};
+    std::string wla_sig;
     s100::EnhancedSafetyContourResult result;
+  };
+  struct WlaCacheEntry {
+    std::string sig;
+    s100::WaterLevelAdjustmentResult result;
   };
 
   void setPortrayal(std::optional<s100::Dataset> ds, s100::DrawingInstructions instructions,
@@ -611,6 +618,7 @@ class MapWidget : public QWidget {
     sysdb_cache_.clear();
     sysdb_failed_keys_.clear();
     esc_cache_.clear();
+    wla_cache_.clear();
     sysdb_overlay_cache_.clear();
     sysdb_overlay_failed_keys_.clear();
     dataset_ = std::move(ds);
@@ -658,6 +666,10 @@ class MapWidget : public QWidget {
     by_id_.clear();
     sysdb_cache_.clear();
     sysdb_failed_keys_.clear();
+    sysdb_overlay_cache_.clear();
+    sysdb_overlay_failed_keys_.clear();
+    esc_cache_.clear();
+    wla_cache_.clear();
     named_line_cache_.clear();
     area_fill_cache_.clear();
     sysdb_ = std::move(db);
@@ -733,6 +745,37 @@ class MapWidget : public QWidget {
     update();
   }
   double escSafetyContourMeters() const { return esc_safety_contour_m_; }
+
+  void setWlaOff() {
+    if (wla_mode_ == s100::WlaMode::Off) return;
+    wla_mode_ = s100::WlaMode::Off;
+    wla_time_iso_.clear();
+    wla_from_iso_.clear();
+    wla_to_iso_.clear();
+    wla_cache_.clear();
+    esc_cache_.clear();
+    update();
+  }
+
+  void setWlaSingleTime(std::string iso_utc) {
+    wla_mode_ = s100::WlaMode::Option1SingleTime;
+    wla_time_iso_ = std::move(iso_utc);
+    wla_from_iso_.clear();
+    wla_to_iso_.clear();
+    wla_cache_.clear();
+    esc_cache_.clear();
+    update();
+  }
+
+  void setWlaPeriod(std::string from_iso, std::string to_iso) {
+    wla_mode_ = s100::WlaMode::Option2Period;
+    wla_time_iso_.clear();
+    wla_from_iso_ = std::move(from_iso);
+    wla_to_iso_ = std::move(to_iso);
+    wla_cache_.clear();
+    esc_cache_.clear();
+    update();
+  }
 
   void setSysdbS104TimeOptions(int frame, std::string time_iso) {
     sysdb_s104_frame_ = frame;
@@ -1809,6 +1852,62 @@ class MapWidget : public QWidget {
     // coverage rectangles can suppress S-101 depth features inside S-102 bounds at paint time.
     const auto ov_sel =
         s100::select_sysdb_overlays(*sysdb_, vp_bounds, msvs_u64, overlay_visibility_);
+    // S-98 Appendix D-2: Evaluate Water Level Adjustment (S-102 ∩ S-104) when WLA is ON.
+    std::vector<s100::WlaS104Input> wla_s104_inputs;
+    std::string wla_sig;
+    if (wla_mode_ != s100::WlaMode::Off) {
+      wla_sig = std::to_string(static_cast<int>(wla_mode_)) + "|" + wla_time_iso_ + "|" +
+                wla_from_iso_ + "|" + wla_to_iso_ + "|" + std::to_string(msvs_u64);
+      s100::OverlayVisibility wla_s104_vis{};
+      wla_s104_vis.s102 = false;
+      wla_s104_vis.s104 = true;
+      wla_s104_vis.s111 = false;
+      wla_s104_vis.s124 = false;
+      const auto wla_ov_sel =
+          s100::select_sysdb_overlays(*sysdb_, vp_bounds, msvs_u64, wla_s104_vis);
+      for (const auto& ov : wla_ov_sel.overlays) {
+        if (ov.product != s100::ProductId::S104) continue;
+        CachedDataset* wcd = ensure_sysdb_overlay_loaded(ov);
+        if (!wcd || !wcd->ds.water_level) continue;
+        wla_s104_inputs.push_back(s100::WlaS104Input{
+            &(*wcd->ds.water_level), ov.minimum_display_scale.value_or(0), ov.maximum_display_scale.value_or(0)});
+        wla_sig += "|" + ov.dataset_key;
+      }
+    }
+    std::unordered_map<std::string, const s100::WaterLevelAdjustmentResult*> wla_by_key;
+    std::string wla_hud_text;
+    bool wla_hud_is_warning = false;
+    if (wla_mode_ != s100::WlaMode::Off && overlay_visibility_.s102) {
+      for (const auto& ov : ov_sel.overlays) {
+        if (ov.product != s100::ProductId::S102) continue;
+        CachedDataset* ocd = ensure_sysdb_overlay_loaded(ov);
+        if (!ocd || !ocd->ds.coverage) continue;
+        auto& wentry = wla_cache_[ov.dataset_key];
+        if (wentry.sig != wla_sig) {
+          s100::WaterLevelAdjustmentOptions wopts;
+          wopts.mode = wla_mode_;
+          wopts.time_iso = wla_time_iso_;
+          wopts.from_iso = wla_from_iso_;
+          wopts.to_iso = wla_to_iso_;
+          wopts.msvs_denom = msvs_u64;
+          wopts.s102_vertical_datum = ocd->ds.coverage->vertical_datum;
+          wentry.sig = wla_sig;
+          wentry.result = s100::compute_water_level_adjustment(*ocd->ds.coverage, wla_s104_inputs, wopts);
+        }
+        wla_by_key.emplace(ov.dataset_key, &wentry.result);
+        const auto st = wentry.result.status;
+        if (st == s100::WlaStatus::IncompatibleVerticalDatum ||
+            st == s100::WlaStatus::TimeOutOfRange) {
+          if (!wentry.result.hud_text.empty()) {
+            wla_hud_text = wentry.result.hud_text;
+            wla_hud_is_warning = true;
+          }
+        } else if (wentry.result.active && !wla_hud_is_warning && !wentry.result.hud_text.empty()) {
+          wla_hud_text = wentry.result.hud_text;
+        }
+      }
+    }
+
     struct ActiveEscEntry {
       std::string dataset_key;
       std::optional<int> s102_vertical_datum;
@@ -1821,10 +1920,16 @@ class MapWidget : public QWidget {
         if (ov.product != s100::ProductId::S102) continue;
         CachedDataset* ocd = ensure_sysdb_overlay_loaded(ov);
         if (!ocd || !ocd->ds.coverage) continue;
+        const s100::CoverageDataset* cov_for_esc = &(*ocd->ds.coverage);
+        auto wit = wla_by_key.find(ov.dataset_key);
+        if (wit != wla_by_key.end() && wit->second && wit->second->active) {
+          cov_for_esc = &wit->second->adjusted_s102;
+        }
         auto& entry = esc_cache_[ov.dataset_key];
         if (!entry.result.active ||
             entry.safety_contour_m != esc_safety_contour_m_ ||
-            entry.msvs_denom != msvs_u64) {
+            entry.msvs_denom != msvs_u64 ||
+            entry.wla_sig != wla_sig) {
           s100::EnhancedSafetyContourOptions eopts;
           eopts.enabled = true;
           eopts.safety_contour_m = esc_safety_contour_m_;
@@ -1835,7 +1940,8 @@ class MapWidget : public QWidget {
           eopts.include_cell_geometry = false;
           entry.safety_contour_m = esc_safety_contour_m_;
           entry.msvs_denom = msvs_u64;
-          entry.result = s100::compute_enhanced_safety_contour(*ocd->ds.coverage, eopts);
+          entry.wla_sig = wla_sig;
+          entry.result = s100::compute_enhanced_safety_contour(*cov_for_esc, eopts);
         }
         if (entry.result.active && entry.result.coverage_bounds.valid) {
           active_esc_entries.push_back(
@@ -2201,12 +2307,33 @@ class MapWidget : public QWidget {
               p.restore();
             }
           }
+          // S-98 Appendix D-2: Dashed WLA coverage boundary (DEPWL fallback DEPSC, 0.32 mm).
+          // Drawn whenever WLA is active over S-102 ∩ S-104, even if ESC is OFF (--no-esc).
+          auto wit = wla_by_key.find(ov.dataset_key);
+          if (wit != wla_by_key.end() && wit->second && wit->second->active &&
+              !wit->second->wla_boundary_edges.empty()) {
+            p.save();
+            p.setBrush(Qt::NoBrush);
+            const QColor wcol = palette_.by_token.contains(QStringLiteral("DEPWL"))
+                                    ? palette_.get("DEPWL")
+                                    : palette_.get("DEPSC", QColor(0, 0, 0));
+            const qreal ww = std::max<qreal>(1.0, mm_to_px(this, 0.32));
+            p.setPen(QPen(wcol, ww, Qt::DashLine, Qt::FlatCap, Qt::MiterJoin));
+            QVector<QLineF> wlines;
+            wlines.reserve(static_cast<int>(wit->second->wla_boundary_edges.size()));
+            for (const auto& e : wit->second->wla_boundary_edges) {
+              wlines.append(QLineF(project(r, west_, south_, east_, north_, e.a.lon, e.a.lat),
+                                   project(r, west_, south_, east_, north_, e.b.lon, e.b.lat)));
+            }
+            p.drawLines(wlines);
+            p.restore();
+          }
         }
       }
     }
 
-    // S-98 §12.4–§12.5: On-canvas HUD (unclipped, last, visible in --snapshot, Day/Dusk/Night).
-    if (os_nd.has_no_data || os_nd.overscale.is_overscale) {
+    // S-98 §12.4–§12.5 & Appendix D-2: On-canvas HUD (unclipped, last, visible in --snapshot, Day/Dusk/Night).
+    if (os_nd.has_no_data || os_nd.overscale.is_overscale || !wla_hud_text.empty()) {
       p.save();
       p.setClipping(false);
       QFont hud_font = p.font();
@@ -2242,6 +2369,30 @@ class MapWidget : public QWidget {
         p.setPen(sclbr);
         p.drawText(box, Qt::AlignCenter, msg);
       }
+
+      if (!wla_hud_text.empty()) {
+        const QString msg = QString::fromStdString(wla_hud_text);
+        const QRect tb = fm.boundingRect(msg);
+        const qreal bw = tb.width() + 18.0;
+        const qreal bh = tb.height() + 10.0;
+        const QRectF box(r.left() + 10.0, r.bottom() - bh - 10.0, bw, bh);
+        QColor wla_bg = palette_.by_token.contains(QStringLiteral("UIBCK"))
+                            ? palette_.get("UIBCK")
+                            : pill_bg;
+        wla_bg.setAlpha(215);
+        p.setBrush(wla_bg);
+        if (wla_hud_is_warning) {
+          const QColor sclbr = palette_.get("SCLBR", QColor(210, 90, 20));
+          p.setPen(QPen(sclbr, 1.5));
+          p.drawRoundedRect(box, 4.0, 4.0);
+          p.setPen(sclbr);
+        } else {
+          p.setPen(QPen(border_col, 1.0));
+          p.drawRoundedRect(box, 4.0, 4.0);
+          p.setPen(palette_.get("CHBLK", QColor(20, 20, 20)));
+        }
+        p.drawText(box, Qt::AlignCenter, msg);
+      }
       p.restore();
     }
     if (!dump_text_boxes_path_.empty()) dump_text_boxes(texts);
@@ -2257,6 +2408,11 @@ class MapWidget : public QWidget {
   bool esc_enabled_{true};
   double esc_safety_contour_m_{s100::kDefaultEnhancedSafetyContourMeters};
   std::unordered_map<std::string, EscCacheEntry> esc_cache_;
+  s100::WlaMode wla_mode_{s100::WlaMode::Off};
+  std::string wla_time_iso_;
+  std::string wla_from_iso_;
+  std::string wla_to_iso_;
+  std::unordered_map<std::string, WlaCacheEntry> wla_cache_;
   int sysdb_s104_frame_{-1};
   std::string sysdb_s104_time_;
   int sysdb_s111_frame_{-1};
@@ -2307,6 +2463,13 @@ int main(int argc, char** argv) {
   s100::OverlayVisibility cli_overlay_vis;
   bool cli_esc_enabled = true;
   double cli_safety_contour_m = s100::kDefaultEnhancedSafetyContourMeters;
+  s100::WlaMode cli_wla_mode = s100::WlaMode::Off;
+  QString cli_wla_time;
+  QString cli_wla_from;
+  QString cli_wla_to;
+  bool seen_wla_time = false;
+  bool seen_wla_from = false;
+  bool seen_wla_to = false;
   QString fc_path = catalogue_qstring(S100_DEFAULT_FC);
   QString pc_path = catalogue_qstring(S100_DEFAULT_PC);
   QString palette_name = QStringLiteral("Day");  // Day | Dusk | Night
@@ -2373,6 +2536,33 @@ int main(int argc, char** argv) {
                      val.toUtf8().constData(), serr.c_str());
         return 2;
       }
+    } else if (a == "--no-wla") {
+      cli_wla_mode = s100::WlaMode::Off;
+      cli_wla_time.clear();
+      cli_wla_from.clear();
+      cli_wla_to.clear();
+      seen_wla_time = seen_wla_from = seen_wla_to = false;
+    } else if (a == "--wla-time") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --wla-time requires an ISO-8601 UTC timestamp\n");
+        return 2;
+      }
+      cli_wla_time = argv[++i];
+      seen_wla_time = true;
+    } else if (a == "--wla-from") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --wla-from requires an ISO-8601 UTC timestamp\n");
+        return 2;
+      }
+      cli_wla_from = argv[++i];
+      seen_wla_from = true;
+    } else if (a == "--wla-to") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --wla-to requires an ISO-8601 UTC timestamp\n");
+        return 2;
+      }
+      cli_wla_to = argv[++i];
+      seen_wla_to = true;
     }
     else if (a == "--view-scale" && i + 1 < argc) {
       have_view_scale = true;
@@ -2381,6 +2571,44 @@ int main(int argc, char** argv) {
       ignore_scamin = true;
     } else if (cell.isEmpty()) cell = a;
   }
+  // Validate WLA CLI options (S-98 Appendix D-2).
+  if (seen_wla_time && (seen_wla_from || seen_wla_to)) {
+    std::fprintf(stderr, "error: cannot combine --wla-time with --wla-from/--wla-to\n");
+    return 2;
+  }
+  if (seen_wla_from != seen_wla_to) {
+    std::fprintf(stderr, "error: --wla-from and --wla-to must both be provided\n");
+    return 2;
+  }
+  if (seen_wla_time) {
+    s100::WlaUtcTime parsed_t;
+    std::string perr;
+    if (!s100::parse_wla_iso_utc(cli_wla_time.toStdString(), parsed_t, &perr)) {
+      std::fprintf(stderr, "error: invalid --wla-time '%s': %s\n",
+                   cli_wla_time.toUtf8().constData(), perr.c_str());
+      return 2;
+    }
+    cli_wla_mode = s100::WlaMode::Option1SingleTime;
+  } else if (seen_wla_from && seen_wla_to) {
+    s100::WlaUtcTime parsed_from, parsed_to;
+    std::string perr;
+    if (!s100::parse_wla_iso_utc(cli_wla_from.toStdString(), parsed_from, &perr)) {
+      std::fprintf(stderr, "error: invalid --wla-from '%s': %s\n",
+                   cli_wla_from.toUtf8().constData(), perr.c_str());
+      return 2;
+    }
+    if (!s100::parse_wla_iso_utc(cli_wla_to.toStdString(), parsed_to, &perr)) {
+      std::fprintf(stderr, "error: invalid --wla-to '%s': %s\n",
+                   cli_wla_to.toUtf8().constData(), perr.c_str());
+      return 2;
+    }
+    if (parsed_from.epoch_seconds > parsed_to.epoch_seconds) {
+      std::fprintf(stderr, "error: --wla-from must be <= --wla-to\n");
+      return 2;
+    }
+    cli_wla_mode = s100::WlaMode::Option2Period;
+  }
+
   if (have_view_scale && view_scale_denom <= 0) {
     std::fprintf(stderr, "error: --view-scale must be > 0 (got %ld)\n", view_scale_denom);
     return 2;
@@ -2479,6 +2707,28 @@ int main(int argc, char** argv) {
     w->setVisible(show_ov_cbs);
     bar->addWidget(w);
   }
+  auto* wla_label = new QLabel("WLA:");
+  auto* wla_mode_box = new QComboBox;
+  wla_mode_box->addItems({"Off", "Time", "Period"});
+  wla_mode_box->setCurrentIndex(cli_wla_mode == s100::WlaMode::Option1SingleTime ? 1
+                                : cli_wla_mode == s100::WlaMode::Option2Period ? 2
+                                                                               : 0);
+  auto* wla_t1_edit = new QLineEdit(cli_wla_mode == s100::WlaMode::Option1SingleTime
+                                        ? cli_wla_time
+                                        : cli_wla_from);
+  wla_t1_edit->setPlaceholderText("YYYY-MM-DDTHH:MMZ");
+  wla_t1_edit->setMaximumWidth(155);
+  auto* wla_t2_edit = new QLineEdit(cli_wla_to);
+  wla_t2_edit->setPlaceholderText("YYYY-MM-DDTHH:MMZ");
+  wla_t2_edit->setMaximumWidth(155);
+  wla_label->setVisible(show_ov_cbs);
+  wla_mode_box->setVisible(show_ov_cbs);
+  wla_t1_edit->setVisible(show_ov_cbs && cli_wla_mode != s100::WlaMode::Off);
+  wla_t2_edit->setVisible(show_ov_cbs && cli_wla_mode == s100::WlaMode::Option2Period);
+  bar->addWidget(wla_label);
+  bar->addWidget(wla_mode_box);
+  bar->addWidget(wla_t1_edit);
+  bar->addWidget(wla_t2_edit);
   bar->addStretch();
 
   auto* split = new QSplitter;
@@ -2499,6 +2749,13 @@ int main(int argc, char** argv) {
   map->setOverlayVisibility(cli_overlay_vis);
   map->setEscEnabled(cli_esc_enabled);
   map->setEscSafetyContourMeters(cli_safety_contour_m);
+  if (cli_wla_mode == s100::WlaMode::Option1SingleTime) {
+    map->setWlaSingleTime(cli_wla_time.toStdString());
+  } else if (cli_wla_mode == s100::WlaMode::Option2Period) {
+    map->setWlaPeriod(cli_wla_from.toStdString(), cli_wla_to.toStdString());
+  } else {
+    map->setWlaOff();
+  }
   if (s104_frame >= 0 || !s104_time.isEmpty()) map->setSysdbS104TimeOptions(s104_frame, s104_time.toStdString());
   if (s111_frame >= 0 || !s111_time.isEmpty()) map->setSysdbS111TimeOptions(s111_frame, s111_time.toStdString());
   QObject::connect(ov_s102_cb, &QCheckBox::toggled, map, [map](bool on) { map->setOverlayProductVisible(s100::ProductId::S102, on); });
@@ -2508,6 +2765,23 @@ int main(int argc, char** argv) {
   QObject::connect(esc_cb, &QCheckBox::toggled, map, [map](bool on) { map->setEscEnabled(on); });
   QObject::connect(esc_spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), map,
                    [map](double v) { map->setEscSafetyContourMeters(v); });
+  auto apply_wla_ui = [map, wla_mode_box, wla_t1_edit, wla_t2_edit]() {
+    const int idx = wla_mode_box->currentIndex();
+    wla_t1_edit->setVisible(wla_mode_box->isVisible() && idx != 0);
+    wla_t2_edit->setVisible(wla_mode_box->isVisible() && idx == 2);
+    if (idx == 0) {
+      map->setWlaOff();
+    } else if (idx == 1) {
+      map->setWlaSingleTime(wla_t1_edit->text().trimmed().toStdString());
+    } else if (idx == 2) {
+      map->setWlaPeriod(wla_t1_edit->text().trimmed().toStdString(),
+                        wla_t2_edit->text().trimmed().toStdString());
+    }
+  };
+  QObject::connect(wla_mode_box, QOverload<int>::of(&QComboBox::currentIndexChanged), map,
+                   [apply_wla_ui](int) { apply_wla_ui(); });
+  QObject::connect(wla_t1_edit, &QLineEdit::editingFinished, map, apply_wla_ui);
+  QObject::connect(wla_t2_edit, &QLineEdit::editingFinished, map, apply_wla_ui);
   if (!hide_vg.isEmpty()) {
     std::set<std::string> hvg{{"13031"}};
     for (const QString& part : hide_vg.split(',', Qt::SkipEmptyParts)) {
@@ -2629,6 +2903,10 @@ int main(int argc, char** argv) {
     esc_cb->setVisible(true);
     esc_label->setVisible(true);
     esc_spin->setVisible(true);
+    wla_label->setVisible(true);
+    wla_mode_box->setVisible(true);
+    wla_t1_edit->setVisible(wla_mode_box->currentIndex() != 0);
+    wla_t2_edit->setVisible(wla_mode_box->currentIndex() == 2);
     refresh_list();
     win.statusBar()->showMessage(msg);
   });

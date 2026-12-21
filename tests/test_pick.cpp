@@ -50,6 +50,7 @@ void test_annex_e_render();
 void test_overscale_nodata();
 void test_sysdb_overlays();
 void test_enhanced_safety_contour();
+void test_water_level_adjustment();
 void test_s102_deepen_multigrid();
 void test_s102_uncertainty();
 void test_s102_qbc_meta();
@@ -103,6 +104,10 @@ int main(int argc, char** argv) {
   }
   if (argc >= 2 && std::string(argv[1]) == "s100_enhanced_safety_contour") {
     test_enhanced_safety_contour();
+    return 0;
+  }
+  if (argc >= 2 && std::string(argv[1]) == "s100_water_level_adjustment") {
+    test_water_level_adjustment();
     return 0;
   }
   if (argc >= 2 && std::string(argv[1]) == "s101_font_unit") {

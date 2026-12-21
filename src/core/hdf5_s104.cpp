@@ -362,6 +362,10 @@ bool load_s104(const std::filesystem::path& path, WaterLevelDataset& out, LoadEr
 
   int crs = 4326;
   read_scalar_int(file, "horizontalCRS", &crs);
+  int root_vdatum = 0;
+  if (read_scalar_int(file, "verticalDatum", &root_vdatum)) {
+    out.vertical_datum = root_vdatum;
+  }
   double root_w = 0, root_e = 0, root_s = 0, root_n = 0;
   const bool root_bounds = read_scalar_double(file, "westBoundLongitude", &root_w) &&
                            read_scalar_double(file, "eastBoundLongitude", &root_e) &&
@@ -405,6 +409,13 @@ bool load_s104(const std::filesystem::path& path, WaterLevelDataset& out, LoadEr
 
   CoverageGrid proto;
   proto.horizontal_crs = crs;
+  int inst_vdatum = 0;
+  if (read_scalar_int(inst, "verticalDatum", &inst_vdatum)) {
+    proto.vertical_datum = inst_vdatum;
+    if (!out.vertical_datum.has_value()) out.vertical_datum = inst_vdatum;
+  } else {
+    proto.vertical_datum = out.vertical_datum;
+  }
   if (!read_scalar_double(inst, "gridOriginLongitude", &proto.origin_x) ||
       !read_scalar_double(inst, "gridOriginLatitude", &proto.origin_y) ||
       !read_scalar_double(inst, "gridSpacingLongitudinal", &proto.spacing_x) ||

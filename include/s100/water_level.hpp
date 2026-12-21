@@ -6,6 +6,7 @@
 #include "s100/types.hpp"
 #include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,6 +23,7 @@ struct WaterLevelDataset {
   std::filesystem::path path;
   std::string dataset_name;
   std::string product_specification;
+  std::optional<int> vertical_datum;
   std::vector<WaterLevelFrame> frames;  // size >= 1 after successful open
   std::size_t active_frame{0};
   std::vector<CoverageFeature> features;
