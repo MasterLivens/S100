@@ -525,8 +525,9 @@ int main(int argc, char** argv) {
   CHECK(diff_pixels(img_off, img_opt1) > 800);
   CHECK(diff_pixels(img_opt1, img_opt2) > 800);
   CHECK(diff_pixels(img_opt2, img_night) > 50000);
-  // Bottom-left HUD region differs between OFF and Option 1, and between Option 1 and Option 2
-  const QRect hud_bl(0, img_off.height() - 60, 420, 60);
+  // Bottom-left HUD region on MapWidget canvas (right of 220px layer_list, above statusBar).
+  // Covers both Option 1 ("WLA ...") and wider Option 2 ("WLA from ... to ...") pills across platforms.
+  const QRect hud_bl(200, img_off.height() - 100, 560, 85);
   CHECK(diff_pixels(img_off, img_opt1, hud_bl) > 300);
   CHECK(diff_pixels(img_opt1, img_opt2, hud_bl) > 300);
   // --no-esc + WLA ON draws WLA boundary & HUD
