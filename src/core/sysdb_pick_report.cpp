@@ -635,7 +635,12 @@ SysdbPickReport compute_sysdb_pick_report(const SysdbPickRequest& req) {
 
     std::unordered_map<std::uint64_t, int> active_prio;
     if (enc.instructions) {
+      const auto culled_date_features =
+          collect_culled_date_features(*enc.instructions, req.viewing_date);
       for (const auto& di : *enc.instructions) {
+        if (!instruction_visible_at_viewing_date(di, req.viewing_date, culled_date_features)) {
+          continue;
+        }
         auto it = active_prio.find(di.feature_id);
         if (it == active_prio.end()) {
           active_prio.emplace(di.feature_id, di.drawing_priority);

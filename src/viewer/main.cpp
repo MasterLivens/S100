@@ -5,6 +5,7 @@
 #include "s100/sysdb_overlays.hpp"
 #include "s100/enhanced_safety_contour.hpp"
 #include "s100/water_level_adjustment.hpp"
+#include "s100/date_dependent.hpp"
 #include "s100/sysdb_pick_report.hpp"
 #include "s100/dataset_selection.hpp"
 #include "s100/s100.hpp"
@@ -27,7 +28,12 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QListWidget>
+#include <QAction>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
 #include <QMainWindow>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QSlider>
@@ -851,6 +857,22 @@ class MapWidget : public QWidget {
   void setDumpTextBoxesPath(std::string path) { dump_text_boxes_path_ = std::move(path); }
   void setViewScaleOverride(long n) { view_scale_override_ = n; }  // >0 pins 1:N; 0 = compute
   void setIgnoreScaleMinimum(bool on) { ignore_scale_minimum_ = on; update(); }
+  void setViewingDate(s100::ViewingDateSpec spec) {
+    viewing_date_ = spec;
+    update();
+  }
+  void setReferenceDate(s100::CalendarDate d) {
+    ref_date_ = d;
+    update();
+  }
+  void setHighlightDateDependent(bool on) {
+    if (on) hidden_viewing_groups_.erase("90022");
+    else hidden_viewing_groups_.insert("90022");
+    update();
+  }
+  const s100::ViewingDateSpec& viewingDate() const { return viewing_date_; }
+  const s100::CalendarDate& referenceDate() const { return ref_date_; }
+  bool highlightDateDependent() const { return hidden_viewing_groups_.count("90022") == 0; }
 
   s100::Dataset* mutableDataset() { return dataset_ ? &*dataset_ : nullptr; }
 
@@ -1107,14 +1129,18 @@ protected:
         view_scale_override_ > 0
             ? view_scale_override_
             : compute_view_scale_denom(west_, south_, east_, north_, width());
+    const auto culled_date_features =
+        s100::collect_culled_date_features(instructions_, viewing_date_);
     std::vector<const s100::DrawingInstruction*> order;
     order.reserve(instructions_.size());
     for (const auto& di : instructions_) {
       if (di.kind == s100::DrawingInstruction::Kind::Null) continue;
-      // Viewing-group switch first (docs/bridge-render-contract.md hook 6): VG -> SCAMIN -> sort.
+      // Viewing-group switch first (docs/bridge-render-contract.md hook 6): VG -> SCAMIN -> Date -> sort.
       if (!s100::visible_by_viewing_group(di, hidden_viewing_groups_)) continue;
       if (view_scale > 0 &&
           !s100::visible_at_scale(di, view_scale, ignore_scale_minimum_))
+        continue;
+      if (!s100::instruction_visible_at_viewing_date(di, viewing_date_, culled_date_features))
         continue;
       order.push_back(&di);
     }
@@ -1222,7 +1248,38 @@ protected:
       p.setPen(job.color);
       p.drawText(job.box, job.align, job.text);
     }
+    paintNotRealTimeHud(p, r);
     if (!dump_text_boxes_path_.empty()) dump_text_boxes(texts);
+  }
+
+  void paintNotRealTimeHud(QPainter& p, const QRectF& r) const {
+    const std::string hud_text = s100::format_not_real_time_hud(viewing_date_, ref_date_);
+    if (hud_text.empty()) return;
+    p.save();
+    p.setClipping(false);
+    QFont hf = p.font();
+    hf.setPointSizeF(9.0);
+    hf.setBold(true);
+    p.setFont(hf);
+    const QFontMetrics fm(hf);
+    const QString msg = QString::fromStdString(hud_text);
+    const QRect tb = fm.boundingRect(msg);
+    const qreal bw = std::min<qreal>(r.width() - 20.0, tb.width() + 20.0);
+    const qreal bh = tb.height() + 10.0;
+    const qreal bx = r.left() + std::max<qreal>(10.0, (r.width() - bw) * 0.5);
+    const QRectF box(bx, r.top() + 8.0, bw, bh);
+    QColor bg = palette_.by_token.contains(QStringLiteral("UIBCK"))
+                    ? palette_.get("UIBCK")
+                    : palette_.get("NODTA", QColor(235, 240, 245));
+    bg.setAlpha(230);
+    const QColor border = palette_.get("SCLBR", QColor(210, 90, 20));
+    const QColor fg = palette_.get("CHBLK", QColor(20, 20, 20));
+    p.setBrush(bg);
+    p.setPen(QPen(border, 1.5));
+    p.drawRoundedRect(box, 4.0, 4.0);
+    p.setPen(fg);
+    p.drawText(box, Qt::AlignCenter, msg);
+    p.restore();
   }
 
 
@@ -1267,6 +1324,7 @@ public:
     req.wla_time_iso = wla_time_iso_;
     req.wla_from_iso = wla_from_iso_;
     req.wla_to_iso = wla_to_iso_;
+    req.viewing_date = viewing_date_;
 
     // Keep filtered instruction copies alive for the duration of compute_sysdb_pick_report.
     std::vector<s100::DrawingInstructions> filtered_dis;
@@ -2001,6 +2059,7 @@ public:
     plan_opts.view_scale_denom = view_scale;
     plan_opts.ignore_scale_minimum = ignore_scale_minimum_;
     plan_opts.pc_planes = pc_planes;
+    plan_opts.viewing_date = viewing_date_;
     const auto plan = s100::build_chart_render_plan(inputs, masks, plan_opts);
 
     std::vector<std::optional<QPainterPath>> mask_clips(plan.dataset_masks.size());
@@ -2341,12 +2400,16 @@ public:
         CachedDataset* cd = ensure_sysdb_overlay_loaded(ov);
         if (!cd || cd->instructions.empty()) continue;
 
+        const auto ov_culled_dd =
+            s100::collect_culled_date_features(cd->instructions, viewing_date_);
         std::vector<const s100::DrawingInstruction*> ov_order;
         ov_order.reserve(cd->instructions.size());
         for (const auto& di : cd->instructions) {
           if (di.kind == s100::DrawingInstruction::Kind::Null) continue;
           if (!s100::visible_by_viewing_group(di, hidden_viewing_groups_)) continue;
           if (view_scale > 0 && !s100::visible_at_scale(di, view_scale, ignore_scale_minimum_))
+            continue;
+          if (!s100::instruction_visible_at_viewing_date(di, viewing_date_, ov_culled_dd))
             continue;
           ov_order.push_back(&di);
         }
@@ -2570,6 +2633,7 @@ public:
         p.drawLine(QPointF(sp.x() - 11.0, sp.y()), QPointF(sp.x() + 11.0, sp.y()));
         p.drawLine(QPointF(sp.x(), sp.y() - 11.0), QPointF(sp.x(), sp.y() + 11.0));
       }
+      paintNotRealTimeHud(p, r);
       p.restore();
     }
     if (!dump_text_boxes_path_.empty()) dump_text_boxes(texts);
@@ -2615,7 +2679,10 @@ public:
   SymbolCache symbol_cache_;
   s100::LayerVisibility visibility_;  // session state, not in Dataset
   // S-102 uncertainty vendor VG 13031 may be hidden by default (docs/s102-uncertainty-contract.md U3).
-  std::set<std::string> hidden_viewing_groups_{{"13031"}};
+  // S-102 uncertainty VG 13031 & S-98 §12.9 Highlight date dependent VG 90022 OFF by default.
+  std::set<std::string> hidden_viewing_groups_{"13031", "90022"};
+  s100::ViewingDateSpec viewing_date_{};
+  s100::CalendarDate ref_date_{s100::today_utc()};
   double west_{-0.05}, south_{-0.05}, east_{0.05}, north_{0.05};
   std::function<void(const QString&)> status_cb_;
   TimelineStepFn timeline_step_;
@@ -2649,6 +2716,11 @@ int main(int argc, char** argv) {
   double cli_pick_lon = 0.0;
   double cli_pick_lat = 0.0;
   QString dump_pick_report;
+  QString cli_view_date_arg;
+  QString cli_view_date_end_arg;
+  QString cli_ref_date_arg;
+  bool cli_highlight_dd_on = false;
+  bool cli_highlight_dd_off = false;
   QString cli_wla_time;
   QString cli_wla_from;
   QString cli_wla_to;
@@ -2781,6 +2853,28 @@ int main(int argc, char** argv) {
         return 2;
       }
       dump_pick_report = argv[++i];
+    } else if (a == "--view-date") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --view-date requires <YYYY-MM-DD>\n");
+        return 2;
+      }
+      cli_view_date_arg = argv[++i];
+    } else if (a == "--view-date-end") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --view-date-end requires <YYYY-MM-DD>\n");
+        return 2;
+      }
+      cli_view_date_end_arg = argv[++i];
+    } else if (a == "--ref-date") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --ref-date requires <YYYY-MM-DD>\n");
+        return 2;
+      }
+      cli_ref_date_arg = argv[++i];
+    } else if (a == "--highlight-date-dependent") {
+      cli_highlight_dd_on = true;
+    } else if (a == "--no-highlight-date-dependent") {
+      cli_highlight_dd_off = true;
     } else if (a == "--ignore-scamin") {
       ignore_scamin = true;
     } else if (cell.isEmpty()) cell = a;
@@ -2830,6 +2924,48 @@ int main(int argc, char** argv) {
   if (!sysdb_dir.isEmpty() && !cell.isEmpty()) {
     std::fprintf(stderr, "error: --sysdb and positional cell path are mutually exclusive\n");
     return 2;
+  }
+  if (cli_highlight_dd_on && cli_highlight_dd_off) {
+    std::fprintf(stderr, "error: --highlight-date-dependent and --no-highlight-date-dependent conflict\n");
+    return 2;
+  }
+  s100::ViewingDateSpec cli_viewing_date = s100::ViewingDateSpec::disabled();
+  if (!cli_view_date_end_arg.isEmpty() && cli_view_date_arg.isEmpty()) {
+    std::fprintf(stderr, "error: --view-date-end requires --view-date\n");
+    return 2;
+  }
+  if (!cli_view_date_arg.isEmpty()) {
+    s100::CalendarDate vd_start{};
+    if (!s100::parse_iso_date(cli_view_date_arg.toStdString(), vd_start)) {
+      std::fprintf(stderr, "error: invalid --view-date '%s' (expected valid YYYY-MM-DD)\n",
+                   cli_view_date_arg.toUtf8().constData());
+      return 2;
+    }
+    if (!cli_view_date_end_arg.isEmpty()) {
+      s100::CalendarDate vd_end{};
+      if (!s100::parse_iso_date(cli_view_date_end_arg.toStdString(), vd_end)) {
+        std::fprintf(stderr, "error: invalid --view-date-end '%s' (expected valid YYYY-MM-DD)\n",
+                     cli_view_date_end_arg.toUtf8().constData());
+        return 2;
+      }
+      if (vd_end < vd_start) {
+        std::fprintf(stderr, "error: --view-date-end '%s' is before --view-date '%s'\n",
+                     cli_view_date_end_arg.toUtf8().constData(),
+                     cli_view_date_arg.toUtf8().constData());
+        return 2;
+      }
+      cli_viewing_date = s100::ViewingDateSpec::range(vd_start, vd_end);
+    } else {
+      cli_viewing_date = s100::ViewingDateSpec::single(vd_start);
+    }
+  }
+  s100::CalendarDate cli_ref_date = s100::today_utc();
+  if (!cli_ref_date_arg.isEmpty()) {
+    if (!s100::parse_iso_date(cli_ref_date_arg.toStdString(), cli_ref_date)) {
+      std::fprintf(stderr, "error: invalid --ref-date '%s' (expected valid YYYY-MM-DD)\n",
+                   cli_ref_date_arg.toUtf8().constData());
+      return 2;
+    }
   }
   std::optional<s100::Bounds> initial_bbox;
   if (!bbox_arg.isEmpty()) {
@@ -3032,13 +3168,63 @@ int main(int argc, char** argv) {
   QObject::connect(wla_t1_edit, &QLineEdit::editingFinished, map, apply_wla_ui);
   QObject::connect(wla_t2_edit, &QLineEdit::editingFinished, map, apply_wla_ui);
   if (!hide_vg.isEmpty()) {
-    std::set<std::string> hvg{{"13031"}};
+    std::set<std::string> hvg{"13031", "90022"};
     for (const QString& part : hide_vg.split(',', Qt::SkipEmptyParts)) {
       const QString trimmed = part.trimmed();
       if (!trimmed.isEmpty()) hvg.insert(trimmed.toStdString());
     }
     map->set_hidden_viewing_groups(std::move(hvg));
   }
+  map->setViewingDate(cli_viewing_date);
+  map->setReferenceDate(cli_ref_date);
+  if (cli_highlight_dd_on) map->setHighlightDateDependent(true);
+  else if (cli_highlight_dd_off) map->setHighlightDateDependent(false);
+
+  // Anti-widening interactive Viewing Date / Highlight Date Dependent modal dialog (Ctrl+D).
+  auto* view_date_act = new QAction(QStringLiteral("Viewing Date..."), &win);
+  view_date_act->setShortcut(QKeySequence(QStringLiteral("Ctrl+D")));
+  win.addAction(view_date_act);
+  QObject::connect(view_date_act, &QAction::triggered, &win, [&win, map]() {
+    QDialog dlg(&win);
+    dlg.setWindowTitle(QStringLiteral("Viewing Date (S-98 §12.9)"));
+    auto* form = new QFormLayout(&dlg);
+    auto* mode_cb = new QComboBox(&dlg);
+    mode_cb->addItems({QStringLiteral("Disabled (All)"), QStringLiteral("Single Date"), QStringLiteral("Date Range")});
+    const auto cur = map->viewingDate();
+    if (cur.mode == s100::ViewingDateSpec::Mode::SingleDate) mode_cb->setCurrentIndex(1);
+    else if (cur.mode == s100::ViewingDateSpec::Mode::DateRange) mode_cb->setCurrentIndex(2);
+    auto fmt_iso = [](const s100::CalendarDate& d) {
+      return d.valid() ? QString::asprintf("%04d-%02d-%02d", d.year, d.month, d.day) : QString();
+    };
+    auto* start_edit = new QLineEdit(fmt_iso(cur.start.valid() ? cur.start : map->referenceDate()), &dlg);
+    auto* end_edit = new QLineEdit(fmt_iso(cur.end.valid() ? cur.end : map->referenceDate()), &dlg);
+    auto* hl_cb = new QCheckBox(QStringLiteral("Highlight date dependent (CHDATD01 / VG 90022)"), &dlg);
+    hl_cb->setChecked(map->highlightDateDependent());
+    form->addRow(QStringLiteral("Mode:"), mode_cb);
+    form->addRow(QStringLiteral("Start (YYYY-MM-DD):"), start_edit);
+    form->addRow(QStringLiteral("End (YYYY-MM-DD):"), end_edit);
+    form->addRow(hl_cb);
+    auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    form->addRow(btns);
+    QObject::connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    QObject::connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    if (dlg.exec() == QDialog::Accepted) {
+      const int idx = mode_cb->currentIndex();
+      if (idx == 0) {
+        map->setViewingDate(s100::ViewingDateSpec::disabled());
+      } else {
+        s100::CalendarDate s_dt{}, e_dt{};
+        if (s100::parse_iso_date(start_edit->text().trimmed().toStdString(), s_dt)) {
+          if (idx == 1) {
+            map->setViewingDate(s100::ViewingDateSpec::single(s_dt));
+          } else if (s100::parse_iso_date(end_edit->text().trimmed().toStdString(), e_dt) && !(e_dt < s_dt)) {
+            map->setViewingDate(s100::ViewingDateSpec::range(s_dt, e_dt));
+          }
+        }
+      }
+      map->setHighlightDateDependent(hl_cb->isChecked());
+    }
+  });
 
   if (powerup.overall == s100::PowerUpSeverity::Block) {
     win.statusBar()->showMessage(QStringLiteral("POWERUP BLOCK"));

@@ -142,13 +142,17 @@ ChartRenderPlan build_chart_render_plan(const std::vector<RenderDatasetInput>& d
       }
     }
 
+    const auto culled_date_features =
+        collect_culled_date_features(input.instructions, options.viewing_date);
+
     for (std::size_t instr_idx = 0; instr_idx < input.instructions.size(); ++instr_idx) {
       const auto& di = input.instructions[instr_idx];
 
-      // Active instruction filtering (ViewingGroup + SCAMIN/SCAMAX).
+      // Active instruction filtering (ViewingGroup + SCAMIN/SCAMAX + S-98 §12.9 Date-Dependent).
       if (!visible_by_viewing_group(di, options.hidden_viewing_groups) ||
           (options.view_scale_denom > 0 &&
-           !visible_at_scale(di, options.view_scale_denom, options.ignore_scale_minimum))) {
+           !visible_at_scale(di, options.view_scale_denom, options.ignore_scale_minimum)) ||
+          !instruction_visible_at_viewing_date(di, options.viewing_date, culled_date_features)) {
         ++plan.filtered_inactive_count;
         continue;
       }

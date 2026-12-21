@@ -5,6 +5,7 @@
 #include "s100/coverage.hpp"
 #include "s100/current.hpp"
 #include "s100/dataset.hpp"
+#include "s100/date_dependent.hpp"
 #include "s100/dataset_masks.hpp"
 #include "s100/drawing_instructions.hpp"
 #include "s100/feature_catalogue.hpp"
@@ -83,6 +84,7 @@ struct SysdbPickRequest {
   std::string wla_time_iso;
   std::string wla_from_iso;
   std::string wla_to_iso;
+  ViewingDateSpec viewing_date{};  // default Disabled
   std::vector<SysdbPickEncInput> encs;
   std::vector<SysdbPickS102Input> s102s;
   std::vector<SysdbPickS104Input> s104s;

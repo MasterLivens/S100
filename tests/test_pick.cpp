@@ -52,6 +52,7 @@ void test_sysdb_overlays();
 void test_enhanced_safety_contour();
 void test_water_level_adjustment();
 void test_sysdb_pick_report();
+int run_date_dependent_tests();
 void test_s102_deepen_multigrid();
 void test_s102_uncertainty();
 void test_s102_qbc_meta();
@@ -114,6 +115,9 @@ int main(int argc, char** argv) {
   if (argc >= 2 && std::string(argv[1]) == "s100_sysdb_pick_report") {
     test_sysdb_pick_report();
     return 0;
+  }
+  if (argc >= 2 && std::string(argv[1]) == "s100_date_dependent") {
+    return run_date_dependent_tests();
   }
   if (argc >= 2 && std::string(argv[1]) == "s101_font_unit") {
     test_s101_font_unit();  // exits non-zero on the first failed check

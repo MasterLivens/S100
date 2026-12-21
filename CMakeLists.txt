@@ -66,6 +66,7 @@ add_library(s100_core
   src/core/enhanced_safety_contour.cpp
   src/core/water_level_adjustment.cpp
   src/core/sysdb_pick_report.cpp
+  src/core/date_dependent.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -121,6 +122,7 @@ add_executable(s100_tests
   tests/test_enhanced_safety_contour.cpp
   tests/test_water_level_adjustment.cpp
   tests/test_sysdb_pick_report.cpp
+  tests/test_date_dependent.cpp
   tests/test_s102.cpp
   tests/test_s104.cpp
   tests/test_s111.cpp
@@ -173,6 +175,7 @@ add_test(NAME s100_sysdb_overlays COMMAND s100_tests s100_sysdb_overlays)
 add_test(NAME s100_enhanced_safety_contour COMMAND s100_tests s100_enhanced_safety_contour)
 add_test(NAME s100_water_level_adjustment COMMAND s100_tests s100_water_level_adjustment)
 add_test(NAME s100_sysdb_pick_report COMMAND s100_tests s100_sysdb_pick_report)
+add_test(NAME s100_date_dependent COMMAND s100_tests s100_date_dependent)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -347,6 +350,14 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_sysdb_pick_report
     COMMAND $<TARGET_FILE:s100_viewer_sysdb_pick_report_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_sysdb_pick_report PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata/s101"
+    TIMEOUT 120)
+
+  add_executable(s100_viewer_date_dependent_tests tests/test_viewer_date_dependent.cpp)
+  target_link_libraries(s100_viewer_date_dependent_tests PRIVATE s100_core Qt6::Widgets)
+  add_test(NAME viewer_date_dependent
+    COMMAND $<TARGET_FILE:s100_viewer_date_dependent_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_date_dependent PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata/s101"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare

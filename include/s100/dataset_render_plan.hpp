@@ -2,6 +2,7 @@
 
 #include "s100/dataset.hpp"
 #include "s100/dataset_masks.hpp"
+#include "s100/date_dependent.hpp"
 #include "s100/drawing_instructions.hpp"
 #include "s100/types.hpp"
 
@@ -37,6 +38,7 @@ struct RenderPlanOptions {
   bool ignore_scale_minimum{false};
   const std::map<std::string, int>* pc_planes{nullptr};
   ProjectionFn projection;  // empty = WGS84 identity
+  ViewingDateSpec viewing_date{};  // default Disabled (no temporal filtering)
 };
 
 /** One surviving active drawing instruction in global S-98 Annex E draw order. */

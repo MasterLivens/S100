@@ -129,6 +129,7 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_enhanced_safety_contour$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_water_level_adjustment$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_sysdb_pick_report$"
+          ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_date_dependent$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen
