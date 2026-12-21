@@ -3,6 +3,7 @@
 #include "s100/dataset_render_plan.hpp"
 #include "s100/overscale_nodata.hpp"
 #include "s100/sysdb_overlays.hpp"
+#include "s100/enhanced_safety_contour.hpp"
 #include "s100/dataset_selection.hpp"
 #include "s100/s100.hpp"
 #include "s100/sysdb.hpp"
@@ -12,6 +13,7 @@
 #include <set>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QFile>
 #include <QFileDialog>
 #include <QPushButton>
@@ -594,6 +596,12 @@ class MapWidget : public QWidget {
     s100::Dataset ds;
     s100::DrawingInstructions instructions;
     std::unordered_map<std::uint64_t, const s100::Feature*> by_id;
+    std::optional<int> sounding_datum;
+  };
+  struct EscCacheEntry {
+    double safety_contour_m{s100::kDefaultEnhancedSafetyContourMeters};
+    std::uint64_t msvs_denom{0};
+    s100::EnhancedSafetyContourResult result;
   };
 
   void setPortrayal(std::optional<s100::Dataset> ds, s100::DrawingInstructions instructions,
@@ -602,6 +610,7 @@ class MapWidget : public QWidget {
     sysdb_.reset();
     sysdb_cache_.clear();
     sysdb_failed_keys_.clear();
+    esc_cache_.clear();
     sysdb_overlay_cache_.clear();
     sysdb_overlay_failed_keys_.clear();
     dataset_ = std::move(ds);
@@ -711,6 +720,19 @@ class MapWidget : public QWidget {
     }
     update();
   }
+
+  void setEscEnabled(bool on) {
+    esc_enabled_ = on;
+    update();
+  }
+  bool escEnabled() const { return esc_enabled_; }
+  void setEscSafetyContourMeters(double meters) {
+    if (!std::isfinite(meters) || meters < 0.0) return;
+    esc_safety_contour_m_ = meters;
+    esc_cache_.clear();
+    update();
+  }
+  double escSafetyContourMeters() const { return esc_safety_contour_m_; }
 
   void setSysdbS104TimeOptions(int frame, std::string time_iso) {
     sysdb_s104_frame_ = frame;
@@ -1534,6 +1556,7 @@ class MapWidget : public QWidget {
     cd.instructions = *di;
     cd.by_id.reserve(cd.ds.features.size());
     for (const auto& f : cd.ds.features) cd.by_id[f.id] = &f;
+    cd.sounding_datum = s100::extract_s101_sounding_datum(cd.ds);
     auto [it, ok] = sysdb_cache_.emplace(dataset_key, std::move(cd));
     (void)ok;
     return &it->second;
@@ -1782,6 +1805,77 @@ class MapWidget : public QWidget {
       return *mask_clips[idx];
     };
 
+    // S-98 §8.1.1 / §12.2 / Appendix D-1: Select non-ENC overlays early so active S-102 ESC
+    // coverage rectangles can suppress S-101 depth features inside S-102 bounds at paint time.
+    const auto ov_sel =
+        s100::select_sysdb_overlays(*sysdb_, vp_bounds, msvs_u64, overlay_visibility_);
+    struct ActiveEscEntry {
+      std::string dataset_key;
+      std::optional<int> s102_vertical_datum;
+      const s100::EnhancedSafetyContourResult* result{nullptr};
+    };
+    std::vector<ActiveEscEntry> active_esc_entries;
+    std::unordered_map<std::string, const ActiveEscEntry*> active_esc_by_key;
+    if (esc_enabled_ && overlay_visibility_.s102) {
+      for (const auto& ov : ov_sel.overlays) {
+        if (ov.product != s100::ProductId::S102) continue;
+        CachedDataset* ocd = ensure_sysdb_overlay_loaded(ov);
+        if (!ocd || !ocd->ds.coverage) continue;
+        auto& entry = esc_cache_[ov.dataset_key];
+        if (!entry.result.active ||
+            entry.safety_contour_m != esc_safety_contour_m_ ||
+            entry.msvs_denom != msvs_u64) {
+          s100::EnhancedSafetyContourOptions eopts;
+          eopts.enabled = true;
+          eopts.safety_contour_m = esc_safety_contour_m_;
+          eopts.s102_vertical_datum = ocd->ds.coverage->vertical_datum;
+          eopts.msvs_denom = msvs_u64;
+          eopts.minimum_display_scale = ov.minimum_display_scale;
+          eopts.maximum_display_scale = ov.maximum_display_scale;
+          eopts.include_cell_geometry = false;
+          entry.safety_contour_m = esc_safety_contour_m_;
+          entry.msvs_denom = msvs_u64;
+          entry.result = s100::compute_enhanced_safety_contour(*ocd->ds.coverage, eopts);
+        }
+        if (entry.result.active && entry.result.coverage_bounds.valid) {
+          active_esc_entries.push_back(
+              ActiveEscEntry{ov.dataset_key, ocd->ds.coverage->vertical_datum, &entry.result});
+        }
+      }
+      for (const auto& ae : active_esc_entries) {
+        active_esc_by_key.emplace(ae.dataset_key, &ae);
+      }
+    }
+
+    // Build per-S-101-dataset suppression clip path (viewport minus datum-compatible S-102 rects).
+    std::unordered_map<std::string, QPainterPath> esc_suppress_clips;
+    if (!active_esc_entries.empty()) {
+      for (const auto& dk : sel.dataset_keys) {
+        auto cit = sysdb_cache_.find(dk);
+        if (cit == sysdb_cache_.end()) continue;
+        const std::optional<int> s101_vd = cit->second.sounding_datum;
+        QPainterPath clip_path;
+        clip_path.setFillRule(Qt::OddEvenFill);
+        clip_path.addRect(r);
+        bool any_hole = false;
+        for (const auto& ae : active_esc_entries) {
+          if (!s100::esc_vertical_datum_compatible(s101_vd, ae.s102_vertical_datum)) continue;
+          const s100::Bounds& b = ae.result->coverage_bounds;
+          const QPointF tl = project(r, west_, south_, east_, north_, b.west, b.north);
+          const QPointF br = project(r, west_, south_, east_, north_, b.east, b.south);
+          const QRectF srect = QRectF(tl, br).normalized();
+          if (srect.isEmpty()) continue;
+          QPainterPath hole;
+          hole.addRect(srect);
+          clip_path = clip_path.subtracted(hole);
+          any_hole = true;
+        }
+        if (any_hole) {
+          esc_suppress_clips.emplace(dk, std::move(clip_path));
+        }
+      }
+    }
+
     std::vector<TextJob> texts;
     std::vector<PointAnchor> point_anchors;
     point_glyphs_drawn_ = 0;
@@ -1808,11 +1902,17 @@ class MapWidget : public QWidget {
       const s100::Feature& f = *fp;
       const bool need_clip = item.apply_mask && item.mask_index.has_value() &&
                              plan.mask_for(item) != nullptr;
+      const QPainterPath* esc_clip_ptr = nullptr;
+      if (!esc_suppress_clips.empty() && s100::is_esc_suppressed_s101_feature(f.feature_type)) {
+        auto ecit = esc_suppress_clips.find(item.dataset_key);
+        if (ecit != esc_suppress_clips.end()) esc_clip_ptr = &ecit->second;
+      }
       switch (di.kind) {
         case s100::DrawingInstruction::Kind::Area:
-          if (need_clip) {
+          if (need_clip || esc_clip_ptr) {
             p.save();
-            p.setClipPath(clip_for_mask(*item.mask_index), Qt::IntersectClip);
+            if (need_clip) p.setClipPath(clip_for_mask(*item.mask_index), Qt::IntersectClip);
+            if (esc_clip_ptr) p.setClipPath(*esc_clip_ptr, Qt::IntersectClip);
             draw_area(p, r, f, di);
             p.restore();
           } else {
@@ -1820,9 +1920,10 @@ class MapWidget : public QWidget {
           }
           break;
         case s100::DrawingInstruction::Kind::Line:
-          if (need_clip) {
+          if (need_clip || esc_clip_ptr) {
             p.save();
-            p.setClipPath(clip_for_mask(*item.mask_index), Qt::IntersectClip);
+            if (need_clip) p.setClipPath(clip_for_mask(*item.mask_index), Qt::IntersectClip);
+            if (esc_clip_ptr) p.setClipPath(*esc_clip_ptr, Qt::IntersectClip);
             draw_line(p, r, f, di);
             p.restore();
           } else {
@@ -1832,7 +1933,15 @@ class MapWidget : public QWidget {
         case s100::DrawingInstruction::Kind::Point: {
           const std::vector<s100::Point3>* vp_ptr =
               !item.visible_points.empty() ? &item.visible_points : nullptr;
-          draw_point(p, r, f, di, vp_ptr);
+          if (esc_clip_ptr) {
+            p.save();
+            if (need_clip) p.setClipPath(clip_for_mask(*item.mask_index), Qt::IntersectClip);
+            p.setClipPath(*esc_clip_ptr, Qt::IntersectClip);
+            draw_point(p, r, f, di, vp_ptr);
+            p.restore();
+          } else {
+            draw_point(p, r, f, di, vp_ptr);
+          }
           ++point_glyphs_drawn_;
           const qreal ox = mm_to_px(this, di.offset_x);
           const qreal oy = -mm_to_px(this, di.offset_y);
@@ -1870,6 +1979,10 @@ class MapWidget : public QWidget {
           if (need_clip) {
             job.has_clip = true;
             job.clip_path = clip_for_mask(*item.mask_index);
+          }
+          if (esc_clip_ptr) {
+            job.clip_path = job.has_clip ? job.clip_path.intersected(*esc_clip_ptr) : *esc_clip_ptr;
+            job.has_clip = true;
           }
           texts.push_back(std::move(job));
           break;
@@ -1949,8 +2062,6 @@ class MapWidget : public QWidget {
     // S-98 §8.1.1 / §12.2 / §12.12: Non-ENC overlays (S-102 -> S-104 -> S-111 -> S-124),
     // unmasked by S-101 Appendix E masks, above S-101 base + overscale/boundary and below HUD.
     {
-      const auto ov_sel =
-          s100::select_sysdb_overlays(*sysdb_, vp_bounds, msvs_u64, overlay_visibility_);
       static const s100::Feature kEmptyOverlayFeature{};
       const std::map<std::string, int>* pc_planes = pc_ ? &pc_->display_planes : nullptr;
       for (const auto& ov : ov_sel.overlays) {
@@ -2031,6 +2142,66 @@ class MapWidget : public QWidget {
             p.drawText(job.box, job.align, job.text);
           }
         }
+        // S-98 Appendix D-1: Enhanced Safety Contour (DEPSC 0.64 mm solid) + S-102 coverage
+        // boundary (DEPWL -> fallback DEPSC 0.32 mm solid) over S-102 coverage fill.
+        if (ov.product == s100::ProductId::S102) {
+          auto aeit = active_esc_by_key.find(ov.dataset_key);
+          if (aeit != active_esc_by_key.end() && aeit->second && aeit->second->result) {
+            const auto& ae = *aeit->second;
+            const auto& esc = *ae.result;
+            bool allow_draw = true;
+            if (!sel.dataset_keys.empty() && ae.s102_vertical_datum.has_value()) {
+              bool saw_s101_vd = false;
+              bool any_compatible = false;
+              for (const auto& dk : sel.dataset_keys) {
+                auto cit = sysdb_cache_.find(dk);
+                if (cit == sysdb_cache_.end()) continue;
+                if (cit->second.sounding_datum.has_value()) {
+                  saw_s101_vd = true;
+                  if (s100::esc_vertical_datum_compatible(cit->second.sounding_datum,
+                                                          ae.s102_vertical_datum)) {
+                    any_compatible = true;
+                    break;
+                  }
+                } else {
+                  any_compatible = true;
+                }
+              }
+              if (saw_s101_vd && !any_compatible) allow_draw = false;
+            }
+            if (allow_draw) {
+              p.save();
+              p.setBrush(Qt::NoBrush);
+              if (!esc.coverage_boundary_edges.empty()) {
+                const QColor bcol = palette_.by_token.contains(QStringLiteral("DEPWL"))
+                                        ? palette_.get("DEPWL")
+                                        : palette_.get("DEPSC", QColor(0, 0, 0));
+                const qreal bw = std::max<qreal>(1.0, mm_to_px(this, 0.32));
+                p.setPen(QPen(bcol, bw, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
+                QVector<QLineF> blines;
+                blines.reserve(static_cast<int>(esc.coverage_boundary_edges.size()));
+                for (const auto& e : esc.coverage_boundary_edges) {
+                  blines.append(QLineF(project(r, west_, south_, east_, north_, e.a.lon, e.a.lat),
+                                       project(r, west_, south_, east_, north_, e.b.lon, e.b.lat)));
+                }
+                p.drawLines(blines);
+              }
+              if (!esc.contour_edges.empty()) {
+                const QColor ecol = palette_.get("DEPSC", QColor(0, 0, 0));
+                const qreal ew = std::max<qreal>(1.0, mm_to_px(this, 0.64));
+                p.setPen(QPen(ecol, ew, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
+                QVector<QLineF> elines;
+                elines.reserve(static_cast<int>(esc.contour_edges.size()));
+                for (const auto& e : esc.contour_edges) {
+                  elines.append(QLineF(project(r, west_, south_, east_, north_, e.a.lon, e.a.lat),
+                                       project(r, west_, south_, east_, north_, e.b.lon, e.b.lat)));
+                }
+                p.drawLines(elines);
+              }
+              p.restore();
+            }
+          }
+        }
       }
     }
 
@@ -2083,6 +2254,9 @@ class MapWidget : public QWidget {
   std::unordered_map<std::string, CachedDataset> sysdb_overlay_cache_;
   std::unordered_set<std::string> sysdb_overlay_failed_keys_;
   s100::OverlayVisibility overlay_visibility_{};
+  bool esc_enabled_{true};
+  double esc_safety_contour_m_{s100::kDefaultEnhancedSafetyContourMeters};
+  std::unordered_map<std::string, EscCacheEntry> esc_cache_;
   int sysdb_s104_frame_{-1};
   std::string sysdb_s104_time_;
   int sysdb_s111_frame_{-1};
@@ -2131,6 +2305,8 @@ int main(int argc, char** argv) {
       s111_time, s124_path, dump_text_boxes, dump_layers;
   QString layers_on, layers_off, hide_vg;
   s100::OverlayVisibility cli_overlay_vis;
+  bool cli_esc_enabled = true;
+  double cli_safety_contour_m = s100::kDefaultEnhancedSafetyContourMeters;
   QString fc_path = catalogue_qstring(S100_DEFAULT_FC);
   QString pc_path = catalogue_qstring(S100_DEFAULT_PC);
   QString palette_name = QStringLiteral("Day");  // Day | Dusk | Night
@@ -2178,6 +2354,23 @@ int main(int argc, char** argv) {
       if (!s100::parse_overlay_toggle_list(val.toStdString(), enable, cli_overlay_vis, &oerr)) {
         std::fprintf(stderr, "error: invalid %s '%s': %s\n",
                      a.toUtf8().constData(), val.toUtf8().constData(), oerr.c_str());
+        return 2;
+      }
+    }
+    else if (a == "--esc") {
+      cli_esc_enabled = true;
+    } else if (a == "--no-esc") {
+      cli_esc_enabled = false;
+    } else if (a == "--safety-contour") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --safety-contour requires an argument\n");
+        return 2;
+      }
+      const QString val = argv[++i];
+      std::string serr;
+      if (!s100::parse_safety_contour_meters(val.toStdString(), cli_safety_contour_m, &serr)) {
+        std::fprintf(stderr, "error: invalid --safety-contour '%s': %s\n",
+                     val.toUtf8().constData(), serr.c_str());
         return 2;
       }
     }
@@ -2273,6 +2466,19 @@ int main(int argc, char** argv) {
     cb->setVisible(show_ov_cbs);
     bar->addWidget(cb);
   }
+  auto* esc_cb = new QCheckBox("ESC");
+  esc_cb->setChecked(cli_esc_enabled);
+  auto* esc_label = new QLabel("Safety Contour (m):");
+  auto* esc_spin = new QDoubleSpinBox;
+  esc_spin->setRange(0.0, 500.0);
+  esc_spin->setSingleStep(0.5);
+  esc_spin->setDecimals(1);
+  esc_spin->setValue(cli_safety_contour_m);
+  for (QWidget* w : {static_cast<QWidget*>(esc_cb), static_cast<QWidget*>(esc_label),
+                     static_cast<QWidget*>(esc_spin)}) {
+    w->setVisible(show_ov_cbs);
+    bar->addWidget(w);
+  }
   bar->addStretch();
 
   auto* split = new QSplitter;
@@ -2291,12 +2497,17 @@ int main(int argc, char** argv) {
   if (have_view_scale) map->setViewScaleOverride(view_scale_denom);
   map->setIgnoreScaleMinimum(ignore_scamin);
   map->setOverlayVisibility(cli_overlay_vis);
+  map->setEscEnabled(cli_esc_enabled);
+  map->setEscSafetyContourMeters(cli_safety_contour_m);
   if (s104_frame >= 0 || !s104_time.isEmpty()) map->setSysdbS104TimeOptions(s104_frame, s104_time.toStdString());
   if (s111_frame >= 0 || !s111_time.isEmpty()) map->setSysdbS111TimeOptions(s111_frame, s111_time.toStdString());
   QObject::connect(ov_s102_cb, &QCheckBox::toggled, map, [map](bool on) { map->setOverlayProductVisible(s100::ProductId::S102, on); });
   QObject::connect(ov_s104_cb, &QCheckBox::toggled, map, [map](bool on) { map->setOverlayProductVisible(s100::ProductId::S104, on); });
   QObject::connect(ov_s111_cb, &QCheckBox::toggled, map, [map](bool on) { map->setOverlayProductVisible(s100::ProductId::S111, on); });
   QObject::connect(ov_s124_cb, &QCheckBox::toggled, map, [map](bool on) { map->setOverlayProductVisible(s100::ProductId::S124, on); });
+  QObject::connect(esc_cb, &QCheckBox::toggled, map, [map](bool on) { map->setEscEnabled(on); });
+  QObject::connect(esc_spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), map,
+                   [map](double v) { map->setEscSafetyContourMeters(v); });
   if (!hide_vg.isEmpty()) {
     std::set<std::string> hvg{{"13031"}};
     for (const QString& part : hide_vg.split(',', Qt::SkipEmptyParts)) {
@@ -2415,6 +2626,9 @@ int main(int argc, char** argv) {
     map->setIgnoreScaleMinimum(ignore_scamin);
     map->setSystemDatabase(std::move(opened), &fc, &pc, palette, pc.root, std::nullopt, &msg);
     for (QCheckBox* cb : {ov_s102_cb, ov_s104_cb, ov_s111_cb, ov_s124_cb}) cb->setVisible(true);
+    esc_cb->setVisible(true);
+    esc_label->setVisible(true);
+    esc_spin->setVisible(true);
     refresh_list();
     win.statusBar()->showMessage(msg);
   });

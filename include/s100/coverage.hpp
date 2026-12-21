@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -52,6 +53,7 @@ struct CoverageSample {
  */
 struct CoverageGrid {
   int horizontal_crs{0};  // EPSG code (4326 = WGS84 lon/lat grid axes)
+  std::optional<int> vertical_datum;  // S-100 verticalDatum enum code, if present
   double west{0}, south{0}, east{0}, north{0};  // geographic envelope (WGS84)
   bool bounds_valid{false};
   double origin_x{0}, origin_y{0};  // gridOriginLongitude / Latitude (native CRS)
@@ -91,6 +93,7 @@ struct CoverageDataset {
   std::filesystem::path path;
   std::string dataset_name;
   std::string product_specification;  // e.g. INT.IHO.S-102.3.0.0
+  std::optional<int> vertical_datum;  // root verticalDatum enum code, if present
   std::vector<CoverageGrid> grids;    // size >= 1 after successful open
   std::vector<CoverageFeature> features;
 

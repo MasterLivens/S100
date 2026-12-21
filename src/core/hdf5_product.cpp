@@ -645,6 +645,10 @@ bool load_s102(const std::filesystem::path& path, CoverageDataset& out, LoadErro
   read_string_attr(file, "productSpecification", &out.product_specification);
   int crs = 0;
   read_scalar_int(file, "horizontalCRS", &crs);
+  int root_vdatum = 0;
+  if (read_scalar_int(file, "verticalDatum", &root_vdatum) && root_vdatum > 0) {
+    out.vertical_datum = root_vdatum;
+  }
 
   double root_w = 0, root_e = 0, root_s = 0, root_n = 0;
   const bool root_bounds = read_scalar_double(file, "westBoundLongitude", &root_w) &&
@@ -693,6 +697,12 @@ bool load_s102(const std::filesystem::path& path, CoverageDataset& out, LoadErro
     }
     CoverageGrid grid;
     grid.horizontal_crs = crs;
+    int inst_vdatum = 0;
+    if (read_scalar_int(inst, "verticalDatum", &inst_vdatum) && inst_vdatum > 0) {
+      grid.vertical_datum = inst_vdatum;
+    } else {
+      grid.vertical_datum = out.vertical_datum;
+    }
     const bool grid_ok = load_instance_grid(file, inst, grid, err);
     if (!grid_ok) {
       H5Gclose(inst);
