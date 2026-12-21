@@ -2,6 +2,7 @@
 #include "s100/dataset_masks.hpp"
 #include "s100/dataset_render_plan.hpp"
 #include "s100/overscale_nodata.hpp"
+#include "s100/sysdb_overlays.hpp"
 #include "s100/dataset_selection.hpp"
 #include "s100/s100.hpp"
 #include "s100/sysdb.hpp"
@@ -601,6 +602,8 @@ class MapWidget : public QWidget {
     sysdb_.reset();
     sysdb_cache_.clear();
     sysdb_failed_keys_.clear();
+    sysdb_overlay_cache_.clear();
+    sysdb_overlay_failed_keys_.clear();
     dataset_ = std::move(ds);
     instructions_ = std::move(instructions);
     stats_ = std::move(stats);
@@ -677,6 +680,9 @@ class MapWidget : public QWidget {
     const auto sel = s100::select_datasets_for_viewport(
         *sysdb_, vp_bounds, vs > 0 ? static_cast<std::uint64_t>(vs) : 0ULL);
     for (const auto& dk : sel.dataset_keys) ensure_sysdb_dataset_loaded(dk);
+    const auto ov_sel = s100::select_sysdb_overlays(
+        *sysdb_, vp_bounds, vs > 0 ? static_cast<std::uint64_t>(vs) : 0ULL, overlay_visibility_);
+    for (const auto& ov : ov_sel.overlays) ensure_sysdb_overlay_loaded(ov);
     if (status_out) {
       *status_out = QString("loaded SysDB %1 — %2 series in DB, %3 selected at 1:%4")
                         .arg(QString::fromStdString(sysdb_->root().string()))
@@ -689,6 +695,63 @@ class MapWidget : public QWidget {
   }
 
   bool hasSystemDatabase() const { return sysdb_.has_value(); }
+
+  void setOverlayVisibility(const s100::OverlayVisibility& vis) {
+    overlay_visibility_ = vis;
+    update();
+  }
+  const s100::OverlayVisibility& overlayVisibility() const { return overlay_visibility_; }
+  void setOverlayProductVisible(s100::ProductId product, bool on) {
+    switch (product) {
+      case s100::ProductId::S102: overlay_visibility_.s102 = on; break;
+      case s100::ProductId::S104: overlay_visibility_.s104 = on; break;
+      case s100::ProductId::S111: overlay_visibility_.s111 = on; break;
+      case s100::ProductId::S124: overlay_visibility_.s124 = on; break;
+      default: return;
+    }
+    update();
+  }
+
+  void setSysdbS104TimeOptions(int frame, std::string time_iso) {
+    sysdb_s104_frame_ = frame;
+    sysdb_s104_time_ = std::move(time_iso);
+    repor_sysdb_time_product(s100::ProductId::S104);
+  }
+  void setSysdbS111TimeOptions(int frame, std::string time_iso) {
+    sysdb_s111_frame_ = frame;
+    sysdb_s111_time_ = std::move(time_iso);
+    repor_sysdb_time_product(s100::ProductId::S111);
+  }
+  void scrubSysdbWaterLevelFrame(std::size_t frame) {
+    sysdb_s104_frame_ = static_cast<int>(frame);
+    sysdb_s104_time_.clear();
+    repor_sysdb_time_product(s100::ProductId::S104);
+    update();
+  }
+  void scrubSysdbCurrentFrame(std::size_t frame) {
+    sysdb_s111_frame_ = static_cast<int>(frame);
+    sysdb_s111_time_.clear();
+    repor_sysdb_time_product(s100::ProductId::S111);
+    update();
+  }
+  const s100::WaterLevelDataset* firstSysdbWaterLevel() const {
+    for (const auto& [k, cd] : sysdb_overlay_cache_) {
+      if (cd.ds.product == s100::ProductId::S104 && cd.ds.water_level &&
+          !cd.ds.water_level->frames.empty()) {
+        return &*cd.ds.water_level;
+      }
+    }
+    return nullptr;
+  }
+  const s100::CurrentDataset* firstSysdbCurrent() const {
+    for (const auto& [k, cd] : sysdb_overlay_cache_) {
+      if (cd.ds.product == s100::ProductId::S111 && cd.ds.current &&
+          !cd.ds.current->frames.empty()) {
+        return &*cd.ds.current;
+      }
+    }
+    return nullptr;
+  }
   std::map<std::string, s100::LayerInfo> activeLayers() const {
     std::map<std::string, s100::LayerInfo> out;
     if (dataset_) {
@@ -1153,12 +1216,14 @@ class MapWidget : public QWidget {
     }
   }
 
-  void draw_coverage(QPainter& p, const QRectF& r, const s100::DrawingInstruction& di) {
+  void draw_coverage(QPainter& p, const QRectF& r, const s100::DrawingInstruction& di,
+                     const s100::Dataset* ds_override = nullptr) {
     if (di.command != "CoverageFill") return;
-    if (!dataset_) return;
+    const s100::Dataset* ds_ptr = ds_override ? ds_override : (dataset_ ? &*dataset_ : nullptr);
+    if (!ds_ptr) return;
     const s100::CoverageGrid* grid_ptr = nullptr;
-    if (dataset_->coverage && !dataset_->coverage->grids.empty()) {
-      const auto& cov = *dataset_->coverage;
+    if (ds_ptr->coverage && !ds_ptr->coverage->grids.empty()) {
+      const auto& cov = *ds_ptr->coverage;
       std::size_t grid_index = 0;
       bool found = false;
       for (std::size_t i = 0; i < cov.features.size(); ++i) {
@@ -1172,8 +1237,8 @@ class MapWidget : public QWidget {
           static_cast<std::size_t>(di.feature_id) <= cov.grids.size())
         grid_index = static_cast<std::size_t>(di.feature_id - 1);
       grid_ptr = &cov.grids[grid_index];
-    } else if (dataset_->water_level) {
-      if (const auto* fr = dataset_->water_level->active()) grid_ptr = &fr->grid;
+    } else if (ds_ptr->water_level) {
+      if (const auto* fr = ds_ptr->water_level->active()) grid_ptr = &fr->grid;
     }
     if (!grid_ptr) return;
     const s100::CoverageGrid& grid = *grid_ptr;
@@ -1474,6 +1539,119 @@ class MapWidget : public QWidget {
     return &it->second;
   }
 
+  void repor_sysdb_time_product(s100::ProductId prod) {
+    for (auto& [k, cd] : sysdb_overlay_cache_) {
+      if (cd.ds.product != prod) continue;
+      if (prod == s100::ProductId::S104 && cd.ds.water_level) {
+        auto& wl = *cd.ds.water_level;
+        if (sysdb_s104_frame_ >= 0) wl.set_active_frame(static_cast<std::size_t>(sysdb_s104_frame_));
+        if (!sysdb_s104_time_.empty()) wl.set_active_time(sysdb_s104_time_);
+        s100::DrawingInstructions wl_di;
+        std::string e104;
+        if (s100::portray_water_level(wl, wl_di, &e104)) {
+          cd.instructions = std::move(wl_di);
+        }
+      } else if (prod == s100::ProductId::S111 && cd.ds.current) {
+        auto& cur = *cd.ds.current;
+        if (sysdb_s111_frame_ >= 0) cur.set_active_frame(static_cast<std::size_t>(sysdb_s111_frame_));
+        if (!sysdb_s111_time_.empty()) cur.set_active_time(sysdb_s111_time_);
+        s100::DrawingInstructions cur_di;
+        std::string e111;
+        if (s100::portray_current(cur, cur_di, &e111)) {
+          cd.instructions = std::move(cur_di);
+        }
+      }
+    }
+  }
+
+  bool ensure_s102_catalogues() {
+    if (have_s102_cat_) return s102_cat_ok_;
+    have_s102_cat_ = true;
+    std::string err;
+    const std::string fc_p = catalogue_stdstring(S100_DEFAULT_S102_FC);
+    const std::string pc_p = catalogue_stdstring(S100_DEFAULT_S102_PC);
+    if (!fc_p.empty() && !pc_p.empty() &&
+        s100::load_feature_catalogue(fc_p, fc102_, &err) &&
+        s100::load_portrayal_catalogue(pc_p, pc102_, &err)) {
+      s102_cat_ok_ = true;
+    }
+    return s102_cat_ok_;
+  }
+
+  bool ensure_s124_catalogues() {
+    if (have_s124_cat_) return s124_cat_ok_;
+    have_s124_cat_ = true;
+    std::string err;
+    const std::string fc_p = catalogue_stdstring(S100_DEFAULT_S124_FC);
+    const std::string pc_p = catalogue_stdstring(S100_DEFAULT_S124_PC);
+    if (!fc_p.empty() && !pc_p.empty() &&
+        s100::load_feature_catalogue(fc_p, fc124_, &err) &&
+        s100::load_portrayal_catalogue(pc_p, pc124_, &err)) {
+      s124_cat_ok_ = true;
+    }
+    return s124_cat_ok_;
+  }
+
+  CachedDataset* ensure_sysdb_overlay_loaded(const s100::SelectedOverlay& ov) {
+    if (auto it = sysdb_overlay_cache_.find(ov.dataset_key); it != sysdb_overlay_cache_.end()) {
+      return &it->second;
+    }
+    if (sysdb_overlay_failed_keys_.count(ov.dataset_key) > 0) return nullptr;
+    if (!sysdb_) return nullptr;
+
+    CachedDataset cd;
+    std::string err;
+    if (!s100::viewer::load_sysdb_dataset(*sysdb_, ov.dataset_key, cd.ds, &err)) {
+      std::fprintf(stderr, "sysdb overlay load failed (%s): %s\n", ov.dataset_key.c_str(), err.c_str());
+      sysdb_overlay_failed_keys_.insert(ov.dataset_key);
+      return nullptr;
+    }
+
+    bool portrayed_ok = false;
+    std::string perr;
+    if (ov.product == s100::ProductId::S102 && cd.ds.coverage) {
+      if (ensure_s102_catalogues()) {
+        s100::PortrayalStats cps;
+        auto ctx = s100::PortrayalContext::defaults(pc102_);
+        portrayed_ok = s100::portray(*cd.ds.coverage, fc102_, pc102_, ctx, cd.instructions, &perr, &cps);
+      } else {
+        perr = "S-102 FC/PC unavailable";
+      }
+    } else if (ov.product == s100::ProductId::S104 && cd.ds.water_level) {
+      auto& wl = *cd.ds.water_level;
+      if (sysdb_s104_frame_ >= 0) wl.set_active_frame(static_cast<std::size_t>(sysdb_s104_frame_));
+      if (!sysdb_s104_time_.empty()) wl.set_active_time(sysdb_s104_time_);
+      portrayed_ok = s100::portray_water_level(wl, cd.instructions, &perr);
+    } else if (ov.product == s100::ProductId::S111 && cd.ds.current) {
+      auto& cur = *cd.ds.current;
+      if (sysdb_s111_frame_ >= 0) cur.set_active_frame(static_cast<std::size_t>(sysdb_s111_frame_));
+      if (!sysdb_s111_time_.empty()) cur.set_active_time(sysdb_s111_time_);
+      portrayed_ok = s100::portray_current(cur, cd.instructions, &perr);
+    } else if (ov.product == s100::ProductId::S124 && cd.ds.nav_warnings) {
+      if (ensure_s124_catalogues()) {
+        portrayed_ok = s100::portray_nav_warnings_pc(*cd.ds.nav_warnings, fc124_, pc124_,
+                                                     cd.instructions, nullptr, &perr);
+      }
+      if (!portrayed_ok) {
+        perr.clear();
+        cd.instructions.clear();
+        portrayed_ok = s100::portray_nav_warnings(*cd.ds.nav_warnings, cd.instructions, &perr);
+      }
+    } else {
+      perr = "overlay payload missing for product";
+    }
+
+    if (!portrayed_ok) {
+      std::fprintf(stderr, "sysdb overlay portray failed (%s): %s\n", ov.dataset_key.c_str(), perr.c_str());
+      sysdb_overlay_failed_keys_.insert(ov.dataset_key);
+      return nullptr;
+    }
+
+    auto [it, ok] = sysdb_overlay_cache_.emplace(ov.dataset_key, std::move(cd));
+    (void)ok;
+    return &it->second;
+  }
+
   QPainterPath rings_to_screen_path(const std::vector<s100::Ring>& rings, const QRectF& r) const {
     auto ring_to_path = [&](const s100::Ring& ring) {
       QPainterPath rp;
@@ -1768,6 +1946,94 @@ class MapWidget : public QWidget {
       if (job.has_clip) p.restore();
     }
 
+    // S-98 §8.1.1 / §12.2 / §12.12: Non-ENC overlays (S-102 -> S-104 -> S-111 -> S-124),
+    // unmasked by S-101 Appendix E masks, above S-101 base + overscale/boundary and below HUD.
+    {
+      const auto ov_sel =
+          s100::select_sysdb_overlays(*sysdb_, vp_bounds, msvs_u64, overlay_visibility_);
+      static const s100::Feature kEmptyOverlayFeature{};
+      const std::map<std::string, int>* pc_planes = pc_ ? &pc_->display_planes : nullptr;
+      for (const auto& ov : ov_sel.overlays) {
+        CachedDataset* cd = ensure_sysdb_overlay_loaded(ov);
+        if (!cd || cd->instructions.empty()) continue;
+
+        std::vector<const s100::DrawingInstruction*> ov_order;
+        ov_order.reserve(cd->instructions.size());
+        for (const auto& di : cd->instructions) {
+          if (di.kind == s100::DrawingInstruction::Kind::Null) continue;
+          if (!s100::visible_by_viewing_group(di, hidden_viewing_groups_)) continue;
+          if (view_scale > 0 && !s100::visible_at_scale(di, view_scale, ignore_scale_minimum_))
+            continue;
+          ov_order.push_back(&di);
+        }
+        std::stable_sort(ov_order.begin(), ov_order.end(),
+                         [pc_planes](const s100::DrawingInstruction* a,
+                                     const s100::DrawingInstruction* b) {
+                           return s100::draw_order_less(*a, *b, pc_planes);
+                         });
+
+        std::vector<TextJob> ov_texts;
+        std::vector<PointAnchor> ov_anchors;
+        for (const s100::DrawingInstruction* dip : ov_order) {
+          const auto& di = *dip;
+          if (di.kind == s100::DrawingInstruction::Kind::Coverage) {
+            draw_coverage(p, r, di, &cd->ds);
+            continue;
+          }
+          if (di.kind == s100::DrawingInstruction::Kind::Arrow) {
+            draw_arrow(p, r, di);
+            continue;
+          }
+          if (di.geometries.empty()) continue;
+          switch (di.kind) {
+            case s100::DrawingInstruction::Kind::Area:
+              draw_area(p, r, kEmptyOverlayFeature, di);
+              break;
+            case s100::DrawingInstruction::Kind::Line:
+              draw_line(p, r, kEmptyOverlayFeature, di);
+              break;
+            case s100::DrawingInstruction::Kind::Point:
+              if (di.symbol_ref.empty() && !di.fill_ref.empty()) {
+                const QColor col = palette_.get(di.fill_ref, QColor(255, 255, 0));
+                p.setPen(Qt::NoPen);
+                p.setBrush(col);
+                for (const auto& g : di.geometries) {
+                  if (g.kind != s100::GeometryKind::Point) continue;
+                  const QPointF s = project(r, west_, south_, east_, north_, g.point.lon, g.point.lat);
+                  p.drawEllipse(s, 4.0, 4.0);
+                  ov_anchors.push_back(PointAnchor{std::string{}, di.feature_id, s});
+                }
+              } else {
+                draw_point(p, r, kEmptyOverlayFeature, di);
+              }
+              break;
+            case s100::DrawingInstruction::Kind::Text: {
+              TextJob job;
+              if (prepare_text_job(r, kEmptyOverlayFeature, di, job)) {
+                job.plane_order = s100::display_plane_rank(di.display_plane, pc_planes);
+                job.drawing_priority = di.drawing_priority;
+                ov_texts.push_back(std::move(job));
+              }
+              break;
+            }
+            default:
+              break;
+          }
+        }
+        if (!ov_texts.empty()) {
+          classify_point_labels(ov_texts, ov_anchors);
+          order_text_jobs_for_layout(ov_texts);
+          layout_text_jobs(ov_texts);
+          for (const auto& job : ov_texts) {
+            if (!job.draw) continue;
+            p.setFont(job.font);
+            p.setPen(job.color);
+            p.drawText(job.box, job.align, job.text);
+          }
+        }
+      }
+    }
+
     // S-98 §12.4–§12.5: On-canvas HUD (unclipped, last, visible in --snapshot, Day/Dusk/Night).
     if (os_nd.has_no_data || os_nd.overscale.is_overscale) {
       p.save();
@@ -1814,6 +2080,19 @@ class MapWidget : public QWidget {
   const s100::FeatureCatalogue* fc_{nullptr};
   std::unordered_map<std::string, CachedDataset> sysdb_cache_;
   std::unordered_set<std::string> sysdb_failed_keys_;
+  std::unordered_map<std::string, CachedDataset> sysdb_overlay_cache_;
+  std::unordered_set<std::string> sysdb_overlay_failed_keys_;
+  s100::OverlayVisibility overlay_visibility_{};
+  int sysdb_s104_frame_{-1};
+  std::string sysdb_s104_time_;
+  int sysdb_s111_frame_{-1};
+  std::string sysdb_s111_time_;
+  bool have_s102_cat_{false}, s102_cat_ok_{false};
+  s100::FeatureCatalogue fc102_;
+  s100::PortrayalCatalogue pc102_;
+  bool have_s124_cat_{false}, s124_cat_ok_{false};
+  s100::FeatureCatalogue fc124_;
+  s100::PortrayalCatalogue pc124_;
   std::optional<s100::Dataset> dataset_;
   s100::DrawingInstructions instructions_;
   s100::PortrayalStats stats_;
@@ -1851,6 +2130,7 @@ int main(int argc, char** argv) {
   QString cell, sysdb_dir, bbox_arg, snapshot, s102_path, s104_path, s104_time, s111_path,
       s111_time, s124_path, dump_text_boxes, dump_layers;
   QString layers_on, layers_off, hide_vg;
+  s100::OverlayVisibility cli_overlay_vis;
   QString fc_path = catalogue_qstring(S100_DEFAULT_FC);
   QString pc_path = catalogue_qstring(S100_DEFAULT_PC);
   QString palette_name = QStringLiteral("Day");  // Day | Dusk | Night
@@ -1887,6 +2167,20 @@ int main(int argc, char** argv) {
     else if (a == "--layers-on" && i + 1 < argc) layers_on = argv[++i];
     else if (a == "--layers-off" && i + 1 < argc) layers_off = argv[++i];
     else if (a == "--hide-vg" && i + 1 < argc) hide_vg = argv[++i];
+    else if (a == "--overlays-off" || a == "--overlays-on") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: %s requires an argument\n", a.toUtf8().constData());
+        return 2;
+      }
+      const bool enable = (a == "--overlays-on");
+      const QString val = argv[++i];
+      std::string oerr;
+      if (!s100::parse_overlay_toggle_list(val.toStdString(), enable, cli_overlay_vis, &oerr)) {
+        std::fprintf(stderr, "error: invalid %s '%s': %s\n",
+                     a.toUtf8().constData(), val.toUtf8().constData(), oerr.c_str());
+        return 2;
+      }
+    }
     else if (a == "--view-scale" && i + 1 < argc) {
       have_view_scale = true;
       view_scale_denom = QString(argv[++i]).toLong();
@@ -1966,6 +2260,19 @@ int main(int argc, char** argv) {
   bar->addWidget(palette_combo);
   auto* open_sysdb_btn = new QPushButton("Open SysDB...");
   bar->addWidget(open_sysdb_btn);
+  auto* ov_s102_cb = new QCheckBox("S-102");
+  auto* ov_s104_cb = new QCheckBox("S-104");
+  auto* ov_s111_cb = new QCheckBox("S-111");
+  auto* ov_s124_cb = new QCheckBox("S-124");
+  ov_s102_cb->setChecked(cli_overlay_vis.s102);
+  ov_s104_cb->setChecked(cli_overlay_vis.s104);
+  ov_s111_cb->setChecked(cli_overlay_vis.s111);
+  ov_s124_cb->setChecked(cli_overlay_vis.s124);
+  const bool show_ov_cbs = cli_sysdb.has_value();
+  for (QCheckBox* cb : {ov_s102_cb, ov_s104_cb, ov_s111_cb, ov_s124_cb}) {
+    cb->setVisible(show_ov_cbs);
+    bar->addWidget(cb);
+  }
   bar->addStretch();
 
   auto* split = new QSplitter;
@@ -1983,6 +2290,13 @@ int main(int argc, char** argv) {
   if (!dump_text_boxes.isEmpty()) map->setDumpTextBoxesPath(dump_text_boxes.toStdString());
   if (have_view_scale) map->setViewScaleOverride(view_scale_denom);
   map->setIgnoreScaleMinimum(ignore_scamin);
+  map->setOverlayVisibility(cli_overlay_vis);
+  if (s104_frame >= 0 || !s104_time.isEmpty()) map->setSysdbS104TimeOptions(s104_frame, s104_time.toStdString());
+  if (s111_frame >= 0 || !s111_time.isEmpty()) map->setSysdbS111TimeOptions(s111_frame, s111_time.toStdString());
+  QObject::connect(ov_s102_cb, &QCheckBox::toggled, map, [map](bool on) { map->setOverlayProductVisible(s100::ProductId::S102, on); });
+  QObject::connect(ov_s104_cb, &QCheckBox::toggled, map, [map](bool on) { map->setOverlayProductVisible(s100::ProductId::S104, on); });
+  QObject::connect(ov_s111_cb, &QCheckBox::toggled, map, [map](bool on) { map->setOverlayProductVisible(s100::ProductId::S111, on); });
+  QObject::connect(ov_s124_cb, &QCheckBox::toggled, map, [map](bool on) { map->setOverlayProductVisible(s100::ProductId::S124, on); });
   if (!hide_vg.isEmpty()) {
     std::set<std::string> hvg{{"13031"}};
     for (const QString& part : hide_vg.split(',', Qt::SkipEmptyParts)) {
@@ -2100,6 +2414,7 @@ int main(int argc, char** argv) {
     QString msg;
     map->setIgnoreScaleMinimum(ignore_scamin);
     map->setSystemDatabase(std::move(opened), &fc, &pc, palette, pc.root, std::nullopt, &msg);
+    for (QCheckBox* cb : {ov_s102_cb, ov_s104_cb, ov_s111_cb, ov_s124_cb}) cb->setVisible(true);
     refresh_list();
     win.statusBar()->showMessage(msg);
   });
@@ -2544,7 +2859,29 @@ int main(int argc, char** argv) {
     s111_time_label->setText(QString("S-111 %1").arg(t));
   };
 
-  if (map->dataset() && map->dataset()->water_level &&
+  if (const auto* sysdb_wl = map->hasSystemDatabase() ? map->firstSysdbWaterLevel() : nullptr) {
+    auto* row = new QHBoxLayout;
+    row->addWidget(new QLabel("S-104:"));
+    s104_slider = new QSlider(Qt::Horizontal);
+    const int n = static_cast<int>(sysdb_wl->frames.size());
+    s104_slider->setRange(0, n - 1);
+    s104_slider->setValue(static_cast<int>(sysdb_wl->active_frame));
+    s104_slider->setTickPosition(QSlider::TicksBelow);
+    s104_slider->setTickInterval(1);
+    s104_time_label = new QLabel(QString("S-104 %1").arg(QString::fromStdString(
+        sysdb_wl->active() ? sysdb_wl->active()->time_iso : "")));
+    row->addWidget(s104_slider, 1);
+    row->addWidget(s104_time_label);
+    layout->addLayout(row);
+    QObject::connect(s104_slider, &QSlider::valueChanged, map, [&, map](int v) {
+      timeline_focus_product = 104;
+      map->scrubSysdbWaterLevelFrame(static_cast<std::size_t>(v));
+      if (const auto* wl = map->firstSysdbWaterLevel(); wl && wl->active() && s104_time_label) {
+        s104_time_label->setText(QString("S-104 %1").arg(QString::fromStdString(wl->active()->time_iso)));
+      }
+      map->setFocus();
+    });
+  } else   if (map->dataset() && map->dataset()->water_level &&
       !map->dataset()->water_level->frames.empty()) {
     auto* row = new QHBoxLayout;
     row->addWidget(new QLabel("S-104:"));
@@ -2566,7 +2903,29 @@ int main(int argc, char** argv) {
       map->setFocus();
     });
   }
-  if (map->dataset() && map->dataset()->current && !map->dataset()->current->frames.empty()) {
+  if (const auto* sysdb_cur = map->hasSystemDatabase() ? map->firstSysdbCurrent() : nullptr) {
+    auto* row = new QHBoxLayout;
+    row->addWidget(new QLabel("S-111:"));
+    s111_slider = new QSlider(Qt::Horizontal);
+    const int n = static_cast<int>(sysdb_cur->frames.size());
+    s111_slider->setRange(0, n - 1);
+    s111_slider->setValue(static_cast<int>(sysdb_cur->active_frame));
+    s111_slider->setTickPosition(QSlider::TicksBelow);
+    s111_slider->setTickInterval(1);
+    s111_time_label = new QLabel(QString("S-111 %1").arg(QString::fromStdString(
+        sysdb_cur->active() ? sysdb_cur->active()->time_iso : "")));
+    row->addWidget(s111_slider, 1);
+    row->addWidget(s111_time_label);
+    layout->addLayout(row);
+    QObject::connect(s111_slider, &QSlider::valueChanged, map, [&, map](int v) {
+      timeline_focus_product = 111;
+      map->scrubSysdbCurrentFrame(static_cast<std::size_t>(v));
+      if (const auto* cur = map->firstSysdbCurrent(); cur && cur->active() && s111_time_label) {
+        s111_time_label->setText(QString("S-111 %1").arg(QString::fromStdString(cur->active()->time_iso)));
+      }
+      map->setFocus();
+    });
+  } else   if (map->dataset() && map->dataset()->current && !map->dataset()->current->frames.empty()) {
     auto* row = new QHBoxLayout;
     row->addWidget(new QLabel("S-111:"));
     s111_slider = new QSlider(Qt::Horizontal);

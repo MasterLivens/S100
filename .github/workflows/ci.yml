@@ -125,6 +125,7 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_point_label_collision$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_annex_e$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_overscale_nodata$"
+          ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_sysdb_overlays$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen
