@@ -2664,7 +2664,11 @@ int main(int argc, char** argv) {
   win.setWindowTitle("s100-viewer");
   auto* central = new QWidget;
   auto* layout = new QVBoxLayout(central);
-  auto* bar = new QHBoxLayout;
+  auto* bar_wrap = new QWidget;
+  bar_wrap->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+  auto* bar = new QHBoxLayout(bar_wrap);
+  bar->setContentsMargins(0, 0, 0, 0);
+  bar->setSpacing(4);
   auto* geo = new QCheckBox("geographic");
   auto* meta = new QCheckBox("meta");
   auto* carto = new QCheckBox("cartographic");
@@ -2717,10 +2721,12 @@ int main(int argc, char** argv) {
                                         ? cli_wla_time
                                         : cli_wla_from);
   wla_t1_edit->setPlaceholderText("YYYY-MM-DDTHH:MMZ");
-  wla_t1_edit->setMaximumWidth(155);
+  wla_t1_edit->setMinimumWidth(0);
+  wla_t1_edit->setMaximumWidth(125);
   auto* wla_t2_edit = new QLineEdit(cli_wla_to);
   wla_t2_edit->setPlaceholderText("YYYY-MM-DDTHH:MMZ");
-  wla_t2_edit->setMaximumWidth(155);
+  wla_t2_edit->setMinimumWidth(0);
+  wla_t2_edit->setMaximumWidth(125);
   wla_label->setVisible(show_ov_cbs);
   wla_mode_box->setVisible(show_ov_cbs);
   wla_t1_edit->setVisible(show_ov_cbs && cli_wla_mode != s100::WlaMode::Off);
@@ -2738,7 +2744,7 @@ int main(int argc, char** argv) {
   split->addWidget(layer_list);
   split->addWidget(map);
   split->setStretchFactor(1, 1);
-  layout->addLayout(bar);
+  layout->addWidget(bar_wrap);
   layout->addWidget(split, 1);
   win.setCentralWidget(central);
   map->setStatusCallback([&](const QString& s) { win.statusBar()->showMessage(s); });

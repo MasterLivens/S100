@@ -379,6 +379,10 @@ RunResult run_viewer(const QString& viewer_exe, const QStringList& args) {
 
 std::size_t diff_pixels(const QImage& a, const QImage& b, QRect region = {}) {
   CHECK(!a.isNull() && !b.isNull());
+  if (a.size() != b.size()) {
+    std::fprintf(stderr, "size mismatch: a=%dx%d b=%dx%d\n",
+                 a.width(), a.height(), b.width(), b.height());
+  }
   CHECK(a.size() == b.size());
   if (!region.isValid()) region = a.rect();
   region = region.intersected(a.rect());
