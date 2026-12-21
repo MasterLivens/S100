@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-PICK-REPORT` 已正式 Closed（`cb9481d` + CI [50806748612](https://github.com/MasterLivens/S100/actions/runs/50806748612) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-DATE-DEPENDENT`**（S-98 §12.9 & S-100 Part 9a 日期相关物标：`TimeValid` / `S100_TruncatedDate` / 8 种区间闭合、渲染与拾取过滤、VG `90022` `CHDATD01` 高亮及 `Display Not Real Time` 永久 HUD，含 4 场景截图门禁）。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-DATE-DEPENDENT` 已正式 Closed（`26e1931` + CI [50813100618](https://github.com/MasterLivens/S100/actions/runs/50813100618) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（S-98 §13.1/Appendix G S-111 比例尺自适应格点抽稀与 §13.2 S-104/S-111 格点时间序列选择，含 4 场景截图门禁）。
 
 ## 1. 负责人与角色
 
@@ -10,7 +10,7 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **`IHO-S100-DATE-DEPENDENT`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`date-dependent-contract.md`](date-dependent-contract.md)。CTest **`s100_date_dependent`** + **`viewer_date_dependent`**。 |
+| 当前 Active | **`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`gridded-temporal-thinning-contract.md`](gridded-temporal-thinning-contract.md)。CTest **`s100_gridded_temporal_thinning`** + **`viewer_gridded_temporal_thinning`**。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
@@ -18,18 +18,18 @@
 | 项 | 值 |
 |----|----|
 | 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2026-12-21 21:18（Asia/Shanghai） |
-| 分支 | 本地 `arch-docs`（`IHO-S100-DATE-DEPENDENT` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
-| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-date-dependent/BRIEF.md` 冻结 `IHO-S100-DATE-DEPENDENT` 合同并同步 3 份核心文档（同时补录 `IHO-S100-PICK-REPORT` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
+| 记录时间 | 2026-12-21 21:50（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（`IHO-S100-GRIDDED-TEMPORAL-THINNING` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
+| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-gridded-temporal-thinning/BRIEF.md` 冻结 `IHO-S100-GRIDDED-TEMPORAL-THINNING` 合同并同步 3 份核心文档（同时补录 `IHO-S100-DATE-DEPENDENT` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-21 21:18（Asia/Shanghai）对账：远端 `main` 现为 `cb9481d`（`IHO-S100-PICK-REPORT` 正式 Closed，CI 双绿）。本 Open 合同基于 `cb9481d` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
+以下为 2026-12-21 21:50（Asia/Shanghai）对账：远端 `main` 现为 `26e1931`（`IHO-S100-DATE-DEPENDENT` 正式 Closed，CI 双绿）。本 Open 合同基于 `26e1931` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `cb9481d7d651d9a631f04cf575a192bdcea6905e`（`IHO-S100-PICK-REPORT` 合同+代码+测试+CI 合并交付）。CI [50806748612](https://github.com/MasterLivens/S100/actions/runs/50806748612) Ubuntu+Win 双绿（2026-12-21 21:07:44 / 21:10:42 Asia/Shanghai；Ubuntu 63/63，Windows 50/50 + 8 viewer tests = 58/58，均含 `s100_sysdb_pick_report` 与 `viewer_sysdb_pick_report` Passed）。 |
+| 远端 `origin/main` | `26e19312eaa111abbf2669917059014fa0ec2bc7`（`IHO-S100-DATE-DEPENDENT` 合同+代码+测试+CI 合并交付）。CI [50813100618](https://github.com/MasterLivens/S100/actions/runs/50813100618) Ubuntu+Win 双绿（2026-12-21 21:43:43 / 21:44:41 Asia/Shanghai；Ubuntu 65/65，Windows 51/51 + 9 viewer tests = 60/60，均含 `s100_date_dependent` 与 `viewer_date_dependent` Passed）。 |
 | FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
 | 本 Open 合同 | 本地 `arch-docs` 提交（基于 `4692d83`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
 | 前序 Closed | **`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
@@ -371,3 +371,14 @@
 - **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
 - **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
 - **未决选择：** 再下一项 TBD（WLA Option 3 / 航线告警 / S-98 §13.2 格网自动时序 / S-411/S-412 / SECOM 不在本项，不提前起 case-id）。
+
+### 2026-12-21 21:50（Asia/Shanghai）— Open `IHO-S100-GRIDDED-TEMPORAL-THINNING`（一刀一推 + 截图门禁）
+
+- **所有者：** MIN YE（S-98 §13.1/Appendix G S-111 比例尺自适应格点抽稀与 §13.2 S-104/S-111 格点时间序列选择）。
+- **记录人：** SoftwareArchitecture
+- **依据：** `IHO-S100-DATE-DEPENDENT` 已正式 Closed（`26e1931` + CI `50813100618` 双绿）；Planner BRIEF `/workspace/research/iho-s100-gridded-temporal-thinning/BRIEF.md`。
+- **分支 / 提交：** 远端 `main` = `26e1931`。本 Open 合同在本地 `arch-docs` 提交（仅改 3 份核心文档），不单独推送。
+- **架构冻结：** case-id = `IHO-S100-GRIDDED-TEMPORAL-THINNING`；纯 C++17 核心模块 `include/s100/gridded_temporal_thinning.hpp` + `src/core/gridded_temporal_thinning.cpp`（CTest `s100_gridded_temporal_thinning`）+ `WaterLevelDataset`/`CurrentDataset` 增量读取 HDF5 `timeRecordInterval`（默认回退 `300 s`）+ `--sysdb` Qt6 viewer 接入（CTest `viewer_gridded_temporal_thinning`，Windows CI 精确放开 `^viewer_gridded_temporal_thinning$`，双平台 MUST NOT SKIP）；S-111 按显示比例尺执行 Appendix G 抽稀（`n = fix(Lsmax / (Rmax * D)) + 1`，行主序最大符号种子点 `(x0, y0)`），§13.2 时间选择在区间内取最近前序帧并在首帧前/超判别间隔自动隐藏（渲染与 Pick Report 同步生效）；CLI 支持 `--display-time <ISO-8601-UTC>` 与 `--s111-rmax <float>`（`(0, 1]` 默认 `0.5`，非法退码 `2`），不向工具栏加宽控件（锁定 `1280×800`）；截图导出变量 `S100_VIEWER_GRIDDED_OUT_DIR`（4 场景对比图）；既有 `portray_current`/`set_active_time` 与 65 项 CTest 零回归。
+- **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
+- **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
+- **未决选择：** 再下一项 TBD（S-124 航警管理 UI / S-98 Appendix C S-128 / WLA Option 3 / S-411/S-412 / SECOM 不在本项，不提前起 case-id）。
