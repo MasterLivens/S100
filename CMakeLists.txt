@@ -65,6 +65,7 @@ add_library(s100_core
   src/core/sysdb_overlays.cpp
   src/core/enhanced_safety_contour.cpp
   src/core/water_level_adjustment.cpp
+  src/core/sysdb_pick_report.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -119,6 +120,7 @@ add_executable(s100_tests
   tests/test_sysdb_overlays.cpp
   tests/test_enhanced_safety_contour.cpp
   tests/test_water_level_adjustment.cpp
+  tests/test_sysdb_pick_report.cpp
   tests/test_s102.cpp
   tests/test_s104.cpp
   tests/test_s111.cpp
@@ -170,6 +172,7 @@ add_test(NAME s100_overscale_nodata COMMAND s100_tests s100_overscale_nodata)
 add_test(NAME s100_sysdb_overlays COMMAND s100_tests s100_sysdb_overlays)
 add_test(NAME s100_enhanced_safety_contour COMMAND s100_tests s100_enhanced_safety_contour)
 add_test(NAME s100_water_level_adjustment COMMAND s100_tests s100_water_level_adjustment)
+add_test(NAME s100_sysdb_pick_report COMMAND s100_tests s100_sysdb_pick_report)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -328,6 +331,22 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_water_level_adjustment
     COMMAND $<TARGET_FILE:s100_viewer_water_level_adjustment_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_water_level_adjustment PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata/s101"
+    TIMEOUT 120)
+
+  add_executable(s100_viewer_sysdb_pick_report_tests tests/test_viewer_sysdb_pick_report.cpp)
+  target_link_libraries(s100_viewer_sysdb_pick_report_tests PRIVATE s100_core s100_security OpenSSL::Crypto Qt6::Widgets ${S100_HDF5_LIBS})
+  if(DEFINED HDF5_DEFINITIONS)
+    target_compile_definitions(s100_viewer_sysdb_pick_report_tests PRIVATE ${HDF5_DEFINITIONS})
+  endif()
+  if(HDF5_FOUND AND TARGET hdf5::hdf5-shared)
+    # CONFIG package already carries includes
+  elseif(HDF5_INCLUDE_DIRS)
+    target_include_directories(s100_viewer_sysdb_pick_report_tests PRIVATE ${HDF5_INCLUDE_DIRS})
+  endif()
+  add_test(NAME viewer_sysdb_pick_report
+    COMMAND $<TARGET_FILE:s100_viewer_sysdb_pick_report_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_sysdb_pick_report PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata/s101"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare

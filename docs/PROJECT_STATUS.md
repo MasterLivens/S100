@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-ENHANCED-SAFETY-CONTOUR` 已正式 Closed（`4692d83` + CI [50736774128](https://github.com/MasterLivens/S100/actions/runs/50736774128) 双绿）。沿用**一刀一推精简流程**（事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（S-98 Appendix D-2 水位调整：Option 1/2、S-102∩S-104 最浅水位驱动 ESC 重算、虚线边界与永久 HUD，含绘制对比截图门禁）。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-WATER-LEVEL-ADJUSTMENT` 已正式 Closed（`1f348b2` + CI [50746904764](https://github.com/MasterLivens/S100/actions/runs/50746904764) 双绿）。沿用**一刀一推精简流程 + 30 分钟超时降级机制**（事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-PICK-REPORT`**（S-98 §15 Cursor Pick Reports 与 Appendix D-3 水深/净空替换 `--sysdb`，含夜视友好面板与 4 场景对比截图门禁）。
 
 ## 1. 负责人与角色
 
@@ -10,29 +10,29 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`water-level-adjustment-contract.md`](water-level-adjustment-contract.md)。CTest **`s100_water_level_adjustment`** + **`viewer_water_level_adjustment`**。 |
+| 当前 Active | **`IHO-S100-PICK-REPORT`**（按 30 分钟 Arch 超时降级规程由 Eng 基于 BRIEF 起草合同并合并实现代码+测试一次交付，交 Tester 全量审核；含 4 场景对比截图门禁）。合同 [`sysdb-pick-report-contract.md`](sysdb-pick-report-contract.md)。CTest **`s100_sysdb_pick_report`** + **`viewer_sysdb_pick_report`**。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
 
 | 项 | 值 |
 |----|----|
-| 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2026-12-21 13:52（Asia/Shanghai） |
-| 分支 | 本地 `arch-docs`（`IHO-S100-WATER-LEVEL-ADJUSTMENT` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
-| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-water-level-adjustment/BRIEF.md` 冻结 `IHO-S100-WATER-LEVEL-ADJUSTMENT` 合同并同步 3 份核心文档（同时补录 `IHO-S100-ENHANCED-SAFETY-CONTOUR` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
+| 记录人（写出方） | SoftwareEngineer（Arch 30 分钟超时降级接管） |
+| 记录时间 | 2026-12-21 20:30（Asia/Shanghai） |
+| 分支 | 本地 `eng-pick-report`（基于 `1f348b2`，`IHO-S100-PICK-REPORT` 合同 + 代码 + 测试合并交付） |
+| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-pick-report/BRIEF.md` 按新规兜底冻结 `IHO-S100-PICK-REPORT` 合同、补录 `IHO-S100-WATER-LEVEL-ADJUSTMENT` Closed，并完成实现与测试一次交 Tester 审核。不重开已 Closed 项，不提前起再下一项 case-id。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-21 13:52（Asia/Shanghai）对账：远端 `main` 现为 `4692d83`（`IHO-S100-ENHANCED-SAFETY-CONTOUR` 正式 Closed，CI 双绿）。本 Open 合同基于 `4692d83` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
+以下为 2026-12-21 20:30（Asia/Shanghai）对账：远端 `main` 现为 `1f348b2`（`IHO-S100-WATER-LEVEL-ADJUSTMENT` 正式 Closed，CI Run #174 双绿）。本 Open 合同与实现基于 `1f348b2` 本地提交，按一刀一推流程合并交 Tester 审核，不单独推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `4692d83c3ba09df02aed573aa97d7c6cf87a7cd8`（`IHO-S100-ENHANCED-SAFETY-CONTOUR` 合同+代码+测试+CI 合并交付）。CI [50736774128](https://github.com/MasterLivens/S100/actions/runs/50736774128) Ubuntu+Win 双绿（2026-12-21 13:43:04 / 13:45:03 Asia/Shanghai；Ubuntu 59/59，Windows 48/48 + 6 viewer tests，均含 `s100_enhanced_safety_contour` 与 `viewer_enhanced_safety_contour` Passed）。 |
+| 远端 `origin/main` | `1f348b2fe0ea31528ea58473c0c3fed27e5d2419`（`IHO-S100-WATER-LEVEL-ADJUSTMENT` 合同+代码+测试+CI 合并交付）。CI [50746904764](https://github.com/MasterLivens/S100/actions/runs/50746904764) Ubuntu+Win 双绿（2026-12-21 14:59:31 / 15:00:23 Asia/Shanghai；Ubuntu 61/61，Windows 49/49 + 7 viewer tests，均含 `s100_water_level_adjustment` 与 `viewer_water_level_adjustment` Passed）。 |
 | FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
 | 本 Open 合同 | 本地 `arch-docs` 提交（基于 `4692d83`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
-| 前序 Closed | **`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
+| 前序 Closed | **`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
 
 ## 4. 当前文档工作与实现进度
 
@@ -43,14 +43,15 @@
 - **已完成（正式 Closed）：** `IHO-S100-ANNEX-E-SELECT`（Eng `18dd3f9` + Closed 文档 `93a261f` + Close CI 50627898000 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-ANNEX-E-MASKS`（Eng `83ac90e` + Closed 文档 `1353194` + Close CI 50640732822 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-ENHANCED-SAFETY-CONTOUR`（合并交付 `4692d83` + CI 50736774128 双绿）。
-- **进行中：** `IHO-S100-WATER-LEVEL-ADJUSTMENT`（S-98 Appendix D-2 水位调整：纯 C++17 Option 1/2 选帧与 S-102∩S-104 最浅水位叠加 + S-104 `verticalDatum` 读取 + `--sysdb` 默认关闭 WLA、ESC 重算、虚线 `DEPWL`→`DEPSC` 边界、左下角永久 HUD 与 `setSystemDatabase` 清缓存；合同 `docs/water-level-adjustment-contract.md`，CTest `s100_water_level_adjustment` + `viewer_water_level_adjustment`；已交 Eng 合并实现）。
+- **已完成（正式 Closed）：** `IHO-S100-WATER-LEVEL-ADJUSTMENT`（合并交付 `1f348b2` + CI 50746904764 双绿）。
+- **进行中：** `IHO-S100-PICK-REPORT`（S-98 §15 Cursor Pick Reports 与 Appendix D-3 水深/净空替换 `--sysdb`：纯 C++17 多产品拾取/Annex E 掩膜过滤/绘制优先级排序/FC 格式化/S-102 最浅水深替换 `[S-102]`/WLA Option 1&2 调整 `[WLA ...]`/`height` 与 `verticalClearanceValue` 取 `max(s104_wl)` 安全侧缩减 + Qt Viewer 夜视友好 Pick Report 面板与 `--pick` CLI；合同 `docs/sysdb-pick-report-contract.md`，CTest `s100_sysdb_pick_report` + `viewer_sysdb_pick_report`）。
 - **不在进行：** WLA Option 3 航线联动；Pick Report `[S-102]`/`[WLA ...]` 格式化；航行记录/报警；WMO S-411/S-412；SECOM 在线下载；Part 16 IC XML；改官方 `catalogues/` XML、单图幅路径或 `mm_to_px`；重开已 Closed 项；发明再下一项 case-id。
 
 ## 5. 安排与未指派项
 
 | 项 | 状态 |
 |----|------|
-| Active | **`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（合同已冻结，待 Eng 合并实现代码+测试） |
+| Active | **`IHO-S100-PICK-REPORT`**（Arch 超时降级由 Eng 起草合同并合并实现代码+测试，交 Tester 全量审核） |
 | 登记的再下一项 | **TBD**（候选：Pick Report `[S-102]`/`[WLA ...]`、航线/报警或 SECOM 在线同步，均未起 case-id） |
 | 交付流程 | 一刀一推 + 截图门禁：Eng 合并实现后交 Tester 一次性审核 + Release CTest + 对比截图 + `APPROVE_PUSH` |
 
@@ -347,3 +348,15 @@
 - **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
 - **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即宣告 Closed。
 - **未决选择：** 再下一项 TBD（WLA Option 3 / Pick Report `[WLA]` / SECOM 不在本项，不提前起 case-id）。
+
+### 2026-12-21 20:30（Asia/Shanghai）— 补录 `IHO-S100-WATER-LEVEL-ADJUSTMENT` Closed 并按降级规程开启 `IHO-S100-PICK-REPORT`
+
+- **所有者：** MIN YE
+- **记录人：** SoftwareEngineer（按 2026-12-21 30 分钟 Arch 超时降级新规接管合同起草与实现）
+- **分支 / 提交：** 远端 `main` = `1f348b2fe0ea31528ea58473c0c3fed27e5d2419`（`IHO-S100-WATER-LEVEL-ADJUSTMENT` Closed）。本地 `eng-pick-report` 基于 `1f348b2` 提交合同、核心文档与实现代码/测试（未推送，待 Tester 审核并签发 `APPROVE_PUSH`）。
+- **已完成：** `IHO-S100-WATER-LEVEL-ADJUSTMENT` CI Run #174 [`50746904764`](https://github.com/MasterLivens/S100/actions/runs/50746904764) Ubuntu（61/61）+ Windows（49/49 + 7 viewer）双绿，已由 SoftwareTester 正式宣布 Closed。
+- **进行中：** `IHO-S100-PICK-REPORT`（合同 `docs/sysdb-pick-report-contract.md`，CTest `s100_sysdb_pick_report` + `viewer_sysdb_pick_report`）。
+- **测试 / CI：** 本次提交后将在本地运行干净 Release 全量 CTest（63/63）并导出 4 场景截图，交 SoftwareTester 独立复核与 `APPROVE_PUSH`。
+- **下一步：** 完成 `sysdb_pick_report` 核心实现、Qt Viewer `--sysdb` Pick Report 面板与双平台 CTest 后交 Tester 审核。
+- **未决选择：** 再下一项仍为 TBD；Arch 恢复后可异步复核本刀合同。
+- **所有权确认：** 原团队继续（MIN YE 授权，2026-12-21）。

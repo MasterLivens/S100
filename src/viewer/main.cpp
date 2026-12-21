@@ -5,6 +5,7 @@
 #include "s100/sysdb_overlays.hpp"
 #include "s100/enhanced_safety_contour.hpp"
 #include "s100/water_level_adjustment.hpp"
+#include "s100/sysdb_pick_report.hpp"
 #include "s100/dataset_selection.hpp"
 #include "s100/s100.hpp"
 #include "s100/sysdb.hpp"
@@ -33,6 +34,7 @@
 #include <QPainterPath>
 #include <QPen>
 #include <QSvgRenderer>
+#include <QPlainTextEdit>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QTextStream>
@@ -615,6 +617,8 @@ class MapWidget : public QWidget {
                     s100::PortrayalStats stats, ColorPalette palette, fs::path pc_root,
                     const s100::PortrayalCatalogue* pc) {
     sysdb_.reset();
+    sysdb_pick_marker_.reset();
+    last_sysdb_pick_report_ = {};
     sysdb_cache_.clear();
     sysdb_failed_keys_.clear();
     esc_cache_.clear();
@@ -670,6 +674,8 @@ class MapWidget : public QWidget {
     sysdb_overlay_failed_keys_.clear();
     esc_cache_.clear();
     wla_cache_.clear();
+    sysdb_pick_marker_.reset();
+    last_sysdb_pick_report_ = {};
     named_line_cache_.clear();
     area_fill_cache_.clear();
     sysdb_ = std::move(db);
@@ -1073,6 +1079,7 @@ class MapWidget : public QWidget {
     QWidget::keyPressEvent(e);
   }
 
+protected:
   void paintEvent(QPaintEvent*) override {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
@@ -1218,6 +1225,163 @@ class MapWidget : public QWidget {
     if (!dump_text_boxes_path_.empty()) dump_text_boxes(texts);
   }
 
+
+public:
+  bool isSysdbMode() const { return sysdb_.has_value(); }
+
+  void setPickReportCallback(std::function<void(const s100::SysdbPickReport&)> cb) {
+    pick_report_cb_ = std::move(cb);
+  }
+
+  void clearSysdbPickMarker() {
+    sysdb_pick_marker_.reset();
+    update();
+  }
+
+  const s100::SysdbPickReport& lastSysdbPickReport() const { return last_sysdb_pick_report_; }
+
+  s100::SysdbPickReport pickSysdbAt(double lon, double lat) {
+    s100::SysdbPickReport empty;
+    empty.lon = lon;
+    empty.lat = lat;
+    if (!sysdb_.has_value()) return empty;
+
+    const int eff_w = std::max(width(), 640);
+    const long vs = view_scale_override_ > 0
+                        ? view_scale_override_
+                        : compute_view_scale_denom(west_, south_, east_, north_, eff_w);
+    const std::uint64_t msvs = vs > 0 ? static_cast<std::uint64_t>(vs) : 0ULL;
+    const s100::Bounds vp_bounds{west_, south_, east_, north_, true};
+
+    const auto sel = s100::select_datasets_for_viewport(*sysdb_, vp_bounds, msvs);
+    const auto masks = s100::assign_masks(sel);
+    const auto ov_sel = s100::select_sysdb_overlays(*sysdb_, vp_bounds, msvs, overlay_visibility_);
+
+    s100::SysdbPickRequest req;
+    req.lon = lon;
+    req.lat = lat;
+    req.tol_deg = std::max(0.001, (east_ - west_) * (8.0 / static_cast<double>(eff_w)));
+    req.msvs_denom = msvs;
+    req.fc = fc_;
+    req.wla_mode = wla_mode_;
+    req.wla_time_iso = wla_time_iso_;
+    req.wla_from_iso = wla_from_iso_;
+    req.wla_to_iso = wla_to_iso_;
+
+    // Keep filtered instruction copies alive for the duration of compute_sysdb_pick_report.
+    std::vector<s100::DrawingInstructions> filtered_dis;
+    filtered_dis.reserve(sel.dataset_keys.size());
+
+    for (const auto& dk : sel.dataset_keys) {
+      auto* entry = ensure_sysdb_dataset_loaded(dk);
+      if (!entry) continue;
+      s100::DrawingInstructions fdi;
+      fdi.reserve(entry->instructions.size());
+      for (const auto& di : entry->instructions) {
+        if (!s100::visible_by_viewing_group(di, hidden_viewing_groups_)) continue;
+        if (vs > 0 && !s100::visible_at_scale(di, vs, ignore_scale_minimum_)) continue;
+        fdi.push_back(di);
+      }
+      filtered_dis.push_back(std::move(fdi));
+
+      s100::SysdbPickEncInput ein;
+      ein.dataset_key = dk;
+      ein.dataset = &entry->ds;
+      ein.instructions = &filtered_dis.back();
+      if (const auto* dm = masks.find_dataset_mask(dk)) {
+        ein.obscuring_mask = &dm->mask;
+      }
+      req.encs.push_back(std::move(ein));
+    }
+
+    // Collect S-104 inputs first for WLA evaluation on S-102.
+    std::vector<s100::WlaS104Input> wla_s104_inputs;
+    for (const auto& item : ov_sel.overlays) {
+      auto* entry = ensure_sysdb_overlay_loaded(item);
+      if (!entry) continue;
+      if (item.product == s100::ProductId::S104 && entry->ds.water_level) {
+        if (sysdb_s104_frame_ >= 0) {
+          entry->ds.water_level->set_active_frame(static_cast<std::size_t>(sysdb_s104_frame_));
+        } else if (!sysdb_s104_time_.empty()) {
+          entry->ds.water_level->set_active_time(sysdb_s104_time_);
+        }
+        s100::SysdbPickS104Input s104_in;
+        s104_in.dataset_key = item.dataset_key;
+        s104_in.water_level = &(*entry->ds.water_level);
+        s104_in.minimum_display_scale = item.minimum_display_scale.value_or(0);
+        s104_in.maximum_display_scale = item.maximum_display_scale.value_or(0);
+        s104_in.visible = overlay_visibility_.s104;
+        req.s104s.push_back(s104_in);
+
+        s100::WlaS104Input wi;
+        wi.dataset = &(*entry->ds.water_level);
+        wi.minimum_display_scale = item.minimum_display_scale.value_or(0);
+        wi.maximum_display_scale = item.maximum_display_scale.value_or(0);
+        wla_s104_inputs.push_back(wi);
+      }
+    }
+
+    // Compute WLA results for S-102 overlays if WLA is active (reusing wla_cache_).
+    std::string wla_sig;
+    if (wla_mode_ != s100::WlaMode::Off) {
+      wla_sig = std::to_string(static_cast<int>(wla_mode_)) + "|" + wla_time_iso_ + "|" +
+                wla_from_iso_ + "|" + wla_to_iso_ + "|" + std::to_string(msvs) + "|" +
+                std::to_string(wla_s104_inputs.size());
+    }
+
+    for (const auto& item : ov_sel.overlays) {
+      auto* entry = ensure_sysdb_overlay_loaded(item);
+      if (!entry) continue;
+      if (item.product == s100::ProductId::S102 && entry->ds.coverage) {
+        const s100::WaterLevelAdjustmentResult* wla_ptr = nullptr;
+        if (wla_mode_ != s100::WlaMode::Off && overlay_visibility_.s102) {
+          auto& wce = wla_cache_[item.dataset_key];
+          if (wce.sig != wla_sig) {
+            s100::WaterLevelAdjustmentOptions wopts;
+            wopts.mode = wla_mode_;
+            wopts.time_iso = wla_time_iso_;
+            wopts.from_iso = wla_from_iso_;
+            wopts.to_iso = wla_to_iso_;
+            wopts.msvs_denom = msvs;
+            wce.result = s100::compute_water_level_adjustment(
+                *entry->ds.coverage, wla_s104_inputs, wopts);
+            wce.sig = wla_sig;
+          }
+          wla_ptr = &wce.result;
+        }
+        s100::SysdbPickS102Input s102_in;
+        s102_in.dataset_key = item.dataset_key;
+        s102_in.coverage = &(*entry->ds.coverage);
+        s102_in.wla_result = wla_ptr;
+        s102_in.visible = overlay_visibility_.s102;
+        req.s102s.push_back(s102_in);
+      } else if (item.product == s100::ProductId::S111 && entry->ds.current) {
+        if (sysdb_s111_frame_ >= 0) {
+          entry->ds.current->set_active_frame(static_cast<std::size_t>(sysdb_s111_frame_));
+        } else if (!sysdb_s111_time_.empty()) {
+          entry->ds.current->set_active_time(sysdb_s111_time_);
+        }
+        s100::SysdbPickS111Input s111_in;
+        s111_in.dataset_key = item.dataset_key;
+        s111_in.current = &(*entry->ds.current);
+        s111_in.visible = overlay_visibility_.s111;
+        req.s111s.push_back(s111_in);
+      } else if (item.product == s100::ProductId::S124 && entry->ds.nav_warnings) {
+        s100::SysdbPickS124Input s124_in;
+        s124_in.dataset_key = item.dataset_key;
+        s124_in.nav_warnings = &(*entry->ds.nav_warnings);
+        s124_in.visible = overlay_visibility_.s124;
+        req.s124s.push_back(s124_in);
+      }
+    }
+
+    last_sysdb_pick_report_ = s100::compute_sysdb_pick_report(req);
+    sysdb_pick_marker_ = s100::Point{lon, lat};
+    update();
+    if (pick_report_cb_) pick_report_cb_(last_sysdb_pick_report_);
+    return last_sysdb_pick_report_;
+  }
+
   void mousePressEvent(QMouseEvent* e) override {
     const auto pick = s100::pick_wgs84(static_cast<float>(e->position().x()),
                                        static_cast<float>(e->position().y()),
@@ -1227,6 +1391,9 @@ class MapWidget : public QWidget {
       status_cb_(QString("pick WGS84 lon=%1 lat=%2")
                      .arg(pick.lon, 0, 'f', 8)
                      .arg(pick.lat, 0, 'f', 8));
+    }
+    if (sysdb_.has_value()) {
+      (void)pickSysdbAt(pick.lon, pick.lat);
     }
   }
 
@@ -2393,6 +2560,16 @@ class MapWidget : public QWidget {
         }
         p.drawText(box, Qt::AlignCenter, msg);
       }
+      if (sysdb_pick_marker_.has_value()) {
+        const QPointF sp = project(r, west_, south_, east_, north_,
+                                   sysdb_pick_marker_->lon, sysdb_pick_marker_->lat);
+        const QColor mcol = palette_.get("CHMGD", QColor(220, 40, 200));
+        p.setPen(QPen(mcol, 1.8));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(sp, 7.0, 7.0);
+        p.drawLine(QPointF(sp.x() - 11.0, sp.y()), QPointF(sp.x() + 11.0, sp.y()));
+        p.drawLine(QPointF(sp.x(), sp.y() - 11.0), QPointF(sp.x(), sp.y() + 11.0));
+      }
       p.restore();
     }
     if (!dump_text_boxes_path_.empty()) dump_text_boxes(texts);
@@ -2413,6 +2590,9 @@ class MapWidget : public QWidget {
   std::string wla_from_iso_;
   std::string wla_to_iso_;
   std::unordered_map<std::string, WlaCacheEntry> wla_cache_;
+  std::optional<s100::Point> sysdb_pick_marker_;
+  s100::SysdbPickReport last_sysdb_pick_report_;
+  std::function<void(const s100::SysdbPickReport&)> pick_report_cb_;
   int sysdb_s104_frame_{-1};
   std::string sysdb_s104_time_;
   int sysdb_s111_frame_{-1};
@@ -2464,6 +2644,11 @@ int main(int argc, char** argv) {
   bool cli_esc_enabled = true;
   double cli_safety_contour_m = s100::kDefaultEnhancedSafetyContourMeters;
   s100::WlaMode cli_wla_mode = s100::WlaMode::Off;
+  QString cli_pick_arg;
+  bool have_cli_pick = false;
+  double cli_pick_lon = 0.0;
+  double cli_pick_lat = 0.0;
+  QString dump_pick_report;
   QString cli_wla_time;
   QString cli_wla_from;
   QString cli_wla_to;
@@ -2567,6 +2752,35 @@ int main(int argc, char** argv) {
     else if (a == "--view-scale" && i + 1 < argc) {
       have_view_scale = true;
       view_scale_denom = QString(argv[++i]).toLong();
+    } else if (a == "--pick") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --pick requires <lon>,<lat>\n");
+        return 2;
+      }
+      cli_pick_arg = argv[++i];
+      const QStringList parts = cli_pick_arg.split(QLatin1Char(','));
+      bool ok_lon = false, ok_lat = false;
+      if (parts.size() != 2) {
+        std::fprintf(stderr, "error: invalid --pick '%s': expected <lon>,<lat>\n",
+                     cli_pick_arg.toUtf8().constData());
+        return 2;
+      }
+      cli_pick_lon = parts[0].trimmed().toDouble(&ok_lon);
+      cli_pick_lat = parts[1].trimmed().toDouble(&ok_lat);
+      if (!ok_lon || !ok_lat || !std::isfinite(cli_pick_lon) || !std::isfinite(cli_pick_lat) ||
+          cli_pick_lon < -180.0 || cli_pick_lon > 180.0 ||
+          cli_pick_lat < -90.0 || cli_pick_lat > 90.0) {
+        std::fprintf(stderr, "error: invalid --pick '%s': lon must be in [-180,180], lat in [-90,90]\n",
+                     cli_pick_arg.toUtf8().constData());
+        return 2;
+      }
+      have_cli_pick = true;
+    } else if (a == "--dump-pick-report") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --dump-pick-report requires a file path\n");
+        return 2;
+      }
+      dump_pick_report = argv[++i];
     } else if (a == "--ignore-scamin") {
       ignore_scamin = true;
     } else if (cell.isEmpty()) cell = a;
@@ -2741,9 +2955,38 @@ int main(int argc, char** argv) {
   auto* layer_list = new QListWidget;
   layer_list->setMinimumWidth(220);
   auto* map = new MapWidget;
+  auto* pick_panel = new QWidget;
+  pick_panel->setFixedWidth(320);
+  auto* pick_layout = new QVBoxLayout(pick_panel);
+  pick_layout->setContentsMargins(6, 6, 6, 6);
+  pick_layout->setSpacing(4);
+  auto* pick_hdr = new QHBoxLayout;
+  auto* pick_title = new QLabel(QStringLiteral("Pick Report"));
+  auto* pick_close = new QPushButton(QStringLiteral("×"));
+  pick_close->setFixedSize(22, 22);
+  pick_hdr->addWidget(pick_title);
+  pick_hdr->addStretch();
+  pick_hdr->addWidget(pick_close);
+  auto* pick_text = new QPlainTextEdit;
+  pick_text->setReadOnly(true);
+  pick_text->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+  pick_layout->addLayout(pick_hdr);
+  pick_layout->addWidget(pick_text, 1);
+  pick_panel->setVisible(false);
+
   split->addWidget(layer_list);
   split->addWidget(map);
+  split->addWidget(pick_panel);
   split->setStretchFactor(1, 1);
+
+  QObject::connect(pick_close, &QPushButton::clicked, map, [map, pick_panel]() {
+    pick_panel->setVisible(false);
+    map->clearSysdbPickMarker();
+  });
+  map->setPickReportCallback([pick_panel, pick_text](const s100::SysdbPickReport& rep) {
+    pick_text->setPlainText(QString::fromStdString(rep.format_plain_text()));
+    pick_panel->setVisible(true);
+  });
   layout->addWidget(bar_wrap);
   layout->addWidget(split, 1);
   win.setCentralWidget(central);
@@ -2836,7 +3079,44 @@ int main(int argc, char** argv) {
     palette = std::move(next);
     palette_name = name;
     map->setPalette(palette);  // remaps SVG/cache; does not re-portray
+    auto style_pick = [&](const ColorPalette& pal) {
+      const QColor bg = pal.by_token.contains(QStringLiteral("UIBCK"))
+                            ? pal.get("UIBCK")
+                            : pal.get("NODTA", QColor(240, 242, 245));
+      const QColor fg = pal.by_token.contains(QStringLiteral("CHBLK"))
+                            ? pal.get("CHBLK")
+                            : pal.get("UINFD", QColor(25, 25, 25));
+      const QColor bd = pal.by_token.contains(QStringLiteral("UIBDR"))
+                            ? pal.get("UIBDR")
+                            : pal.get("CHGRD", QColor(120, 130, 140));
+      const QString ss = QString(
+          "QWidget { background-color: %1; color: %2; }"
+          "QPlainTextEdit { background-color: %1; color: %2; border: 1px solid %3; font-family: monospace; font-size: 9pt; }"
+          "QPushButton { background-color: %1; color: %2; border: 1px solid %3; padding: 0px; }"
+          "QLabel { background-color: transparent; color: %2; font-weight: bold; }")
+          .arg(bg.name(), fg.name(), bd.name());
+      pick_panel->setStyleSheet(ss);
+    };
+    style_pick(palette);
   };
+  // Apply initial palette styling to Pick Report panel (Day/Dusk/Night).
+  {
+    const QColor bg = palette.by_token.contains(QStringLiteral("UIBCK"))
+                          ? palette.get("UIBCK")
+                          : palette.get("NODTA", QColor(240, 242, 245));
+    const QColor fg = palette.by_token.contains(QStringLiteral("CHBLK"))
+                          ? palette.get("CHBLK")
+                          : palette.get("UINFD", QColor(25, 25, 25));
+    const QColor bd = palette.by_token.contains(QStringLiteral("UIBDR"))
+                          ? palette.get("UIBDR")
+                          : palette.get("CHGRD", QColor(120, 130, 140));
+    pick_panel->setStyleSheet(QString(
+        "QWidget { background-color: %1; color: %2; }"
+        "QPlainTextEdit { background-color: %1; color: %2; border: 1px solid %3; font-family: monospace; font-size: 9pt; }"
+        "QPushButton { background-color: %1; color: %2; border: 1px solid %3; padding: 0px; }"
+        "QLabel { background-color: transparent; color: %2; font-weight: bold; }")
+        .arg(bg.name(), fg.name(), bd.name()));
+  }
   QObject::connect(palette_combo, &QComboBox::currentTextChanged, map, [&](const QString& name) {
     apply_palette(name);
   });
@@ -3485,10 +3765,17 @@ int main(int argc, char** argv) {
 
   win.resize(1280, 800);
   win.show();
+  if (have_cli_pick) {
+    if (map->isSysdbMode()) {
+      (void)map->pickSysdbAt(cli_pick_lon, cli_pick_lat);
+    } else {
+      win.statusBar()->showMessage(QStringLiteral("--pick is only active in --sysdb mode"));
+    }
+  }
 
-  // Headless: --snapshot / --dump-text-boxes / --dump-layers (QT_QPA_PLATFORM=offscreen)
-  if (!snapshot.isEmpty() || !dump_text_boxes.isEmpty() || !dump_layers.isEmpty()) {
-    QTimer::singleShot(200, [&win, map, snapshot, dump_layers]() {
+  // Headless: --snapshot / --dump-text-boxes / --dump-layers / --dump-pick-report (QT_QPA_PLATFORM=offscreen)
+  if (!snapshot.isEmpty() || !dump_text_boxes.isEmpty() || !dump_layers.isEmpty() || !dump_pick_report.isEmpty()) {
+    QTimer::singleShot(200, [&win, map, snapshot, dump_layers, dump_pick_report]() {
       bool ok = true;
       if (!snapshot.isEmpty()) {
         ok = win.grab().save(snapshot);
@@ -3512,6 +3799,18 @@ int main(int argc, char** argv) {
           }
           f.close();
           std::fprintf(stdout, "dump-layers saved %s\n", dump_layers.toUtf8().constData());
+        }
+      }
+      if (ok && !dump_pick_report.isEmpty()) {
+        QFile pf(dump_pick_report);
+        if (!pf.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+          std::fprintf(stderr, "dump-pick-report FAILED %s\n", dump_pick_report.toUtf8().constData());
+          ok = false;
+        } else {
+          QTextStream pout(&pf);
+          pout << QString::fromStdString(map->lastSysdbPickReport().format_plain_text());
+          pf.close();
+          std::fprintf(stdout, "dump-pick-report saved %s\n", dump_pick_report.toUtf8().constData());
         }
       }
       QApplication::exit(ok ? 0 : 1);
