@@ -11,6 +11,7 @@
 #include "s100/imo_legend.hpp"
 #include "s100/update_status_report.hpp"
 #include "s100/update_review.hpp"
+#include "s100/graphical_index.hpp"
 #include <QShortcut>
 #include "s100/sysdb_pick_report.hpp"
 #include "s100/dataset_selection.hpp"
@@ -968,6 +969,58 @@ class MapWidget : public QWidget {
         show_archived_updates_);
   }
 
+  void setGraphicalIndexEnabled(bool on) {
+    if (graphical_index_enabled_ == on) return;
+    graphical_index_enabled_ = on;
+    update();
+  }
+  bool graphicalIndexEnabled() const { return graphical_index_enabled_; }
+  void setGraphicalIndexFilter(const s100::GraphicalIndexFilter& f) {
+    graphical_index_filter_ = f;
+    rebuildGraphicalIndex();
+    update();
+  }
+  const s100::GraphicalIndexFilter& graphicalIndexFilter() const { return graphical_index_filter_; }
+  void setGraphicalIndexCatalogEntries(std::vector<s100::GraphicalIndexEntry> entries) {
+    graphical_index_catalog_entries_ = std::move(entries);
+    rebuildGraphicalIndex();
+    update();
+  }
+  void setGraphicalIndexPaletteName(std::string pal) {
+    gi_palette_name_ = std::move(pal);
+    update();
+  }
+  void rebuildGraphicalIndex() {
+    graphical_index_ = s100::build_graphical_index(
+        sysdb_ ? &(*sysdb_) : nullptr,
+        graphical_index_catalog_entries_,
+        graphical_index_filter_);
+    if (!sysdb_ && dataset().has_value()) {
+      const auto& cur_ds = *dataset();
+      const auto b = cur_ds.bounds();
+      if (b.valid) {
+      s100::GraphicalIndexEntry single;
+      single.product = s100::ProductId::S101;
+      single.dataset_key = cur_ds.dataset_name.empty() ? "SINGLE_CELL" : cur_ds.dataset_name;
+      single.display_name = single.dataset_key;
+      single.status = s100::GraphicalIndexStatus::Installed;
+      single.geometry_source = s100::GraphicalIndexGeometrySource::BoundingBox;
+      single.bounds = b;
+      single.edition = cur_ds.edition_number;
+      single.applied_update = cur_ds.update_number;
+      if (graphical_index_filter_.matches(single)) {
+        graphical_index_.entries.insert(graphical_index_.entries.begin(), std::move(single));
+        ++graphical_index_.installed_count;
+        ++graphical_index_.per_product_counts[s100::ProductId::S101];
+      }
+      }
+    }
+  }
+  const s100::GraphicalIndex& graphicalIndex() const { return graphical_index_; }
+  std::string formatGraphicalIndexText() const {
+    return s100::format_graphical_index_text(graphical_index_, graphical_index_filter_);
+  }
+
   s100::EcdisLegend buildEcdisLegend() {
     s100::LegendInput in;
     in.query_pos = legend_pos_override_.value_or(
@@ -1500,6 +1553,7 @@ protected:
     }
     paintGraticule(p, r);
     paintUpdateReviewOverlays(p, r);
+    paintGraphicalIndexOverlays(p, r);
     paintImoElements(p, r, view_scale);
     paintNotRealTimeHud(p, r);
     if (!dump_text_boxes_path_.empty()) dump_text_boxes(texts);
@@ -1577,6 +1631,88 @@ protected:
       const qreal ly = std::clamp(left.y() - 3.0, r.top() + tb.height() + 4.0, r.bottom() - 18.0);
       p.setPen(chblk);
       p.drawText(QPointF(r.right() - tb.width() - 6.0, ly), lbl);
+    }
+    p.restore();
+  }
+
+  void paintGraphicalIndexOverlays(QPainter& p, const QRectF& r) {
+    if (!graphical_index_enabled_) return;
+    if (graphical_index_.entries.empty()) return;
+
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, true);
+
+    const bool is_night = (gi_palette_name_ == "Night");
+    const bool is_dusk = (gi_palette_name_ == "Dusk");
+    const QColor c_text_bg = is_night ? QColor(10, 12, 16, 215)
+                                      : (is_dusk ? QColor(36, 40, 48, 210) : QColor(255, 255, 255, 220));
+    const QColor c_text_fg = is_night ? QColor(200, 206, 214)
+                                      : (is_dusk ? QColor(232, 236, 240) : QColor(22, 24, 28));
+
+    QFont badge_font = p.font();
+    badge_font.setPointSizeF(8.0);
+    badge_font.setBold(true);
+    p.setFont(badge_font);
+    const QFontMetricsF fm(badge_font);
+
+    int label_idx = 0;
+    for (const auto& entry : graphical_index_.entries) {
+      const auto st = s100::graphical_index_style(entry.product, entry.status, gi_palette_name_);
+      const QColor stroke_col(st.stroke.r, st.stroke.g, st.stroke.b, st.stroke.a);
+      const QColor fill_col(st.fill.r, st.fill.g, st.fill.b, st.fill.a);
+
+      QPainterPath path;
+      path.setFillRule(Qt::OddEvenFill);
+      if (entry.geometry_source == s100::GraphicalIndexGeometrySource::Polygon && !entry.polygon.empty()) {
+        for (const auto& ring : entry.polygon) {
+          if (ring.points.size() < 3) continue;
+          QPolygonF qpoly;
+          qpoly.reserve(static_cast<int>(ring.points.size()));
+          for (const auto& pt : ring.points) {
+            qpoly.append(project(r, west_, south_, east_, north_, pt.lon, pt.lat));
+          }
+          path.addPolygon(qpoly);
+          path.closeSubpath();
+        }
+      } else if (entry.bounds.valid) {
+        const QPointF tl = project(r, west_, south_, east_, north_, entry.bounds.west, entry.bounds.north);
+        const QPointF br = project(r, west_, south_, east_, north_, entry.bounds.east, entry.bounds.south);
+        path.addRect(QRectF(tl, br).normalized());
+      } else {
+        continue;
+      }
+
+      QPen pen(stroke_col, st.dashed ? 2.0 : 2.2);
+      if (st.dashed) {
+        pen.setStyle(Qt::DashLine);
+        pen.setDashPattern({6.0, 4.0});
+      }
+      p.setPen(pen);
+      p.setBrush(fill_col);
+      p.drawPath(path);
+
+      // Draw compact dataset badge inside/near footprint bounds.
+      if (entry.bounds.valid) {
+        const QPointF tl = project(r, west_, south_, east_, north_, entry.bounds.west, entry.bounds.north);
+        const QPointF br = project(r, west_, south_, east_, north_, entry.bounds.east, entry.bounds.south);
+        const QRectF box = QRectF(tl, br).normalized();
+        QString txt = QString::fromUtf8(s100::product_name(entry.product).data(),
+                                        static_cast<int>(s100::product_name(entry.product).size()));
+        if (!st.tag.empty()) txt = QString::fromStdString(st.tag) + " " + txt;
+        txt += " " + QString::fromStdString(entry.dataset_key);
+        const qreal tw = fm.horizontalAdvance(txt) + 10.0;
+        const qreal th = fm.height() + 4.0;
+        const qreal lx = std::clamp(box.left() + 6.0, r.left() + 6.0, std::max(r.left() + 6.0, r.right() - tw - 6.0));
+        const qreal ly = std::clamp(box.top() + 6.0 + (label_idx % 4) * (th + 2.0),
+                                    r.top() + 6.0, std::max(r.top() + 6.0, r.bottom() - th - 6.0));
+        const QRectF badge_rect(lx, ly, tw, th);
+        p.setPen(QPen(stroke_col, 1.2));
+        p.setBrush(c_text_bg);
+        p.drawRoundedRect(badge_rect, 3.0, 3.0);
+        p.setPen(c_text_fg);
+        p.drawText(badge_rect, Qt::AlignCenter, txt);
+        ++label_idx;
+      }
     }
     p.restore();
   }
@@ -3313,6 +3449,7 @@ public:
     }
     paintGraticule(p, r);
     paintUpdateReviewOverlays(p, r);
+    paintGraphicalIndexOverlays(p, r);
     paintImoElements(p, r, view_scale);
     if (!dump_text_boxes_path_.empty()) dump_text_boxes(texts);
   }
@@ -3371,6 +3508,11 @@ public:
   std::optional<s100::Point> legend_pos_override_;
   bool legend_expanded_{false};
   bool update_review_enabled_{false};
+  bool graphical_index_enabled_{false};
+  s100::GraphicalIndexFilter graphical_index_filter_{};
+  std::vector<s100::GraphicalIndexEntry> graphical_index_catalog_entries_{};
+  s100::GraphicalIndex graphical_index_{};
+  std::string gi_palette_name_{"Day"};
   std::optional<s100::AutoUpdateDiffResult> auto_update_diff_;
   std::optional<s100::ManualUpdateStore> manual_update_store_;
   bool show_archived_updates_{false};
@@ -3428,6 +3570,12 @@ int main(int argc, char** argv) {
   bool cli_legend_expand = false;
   std::optional<s100::Point> cli_legend_pos;
   QString cli_dump_legend;
+  bool cli_gi_enabled = false;
+  QString cli_gi_products_arg;
+  std::vector<QString> cli_gi_catalog_paths;
+  bool cli_dump_gi = false;
+  s100::GraphicalIndexFilter cli_gi_filter;
+  std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
   QString cli_ur_base_path;
   QString cli_ur_manual_path;
@@ -3687,6 +3835,22 @@ int main(int argc, char** argv) {
         return 2;
       }
       cli_dump_legend = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--graphical-index") {
+      cli_gi_enabled = true;
+    } else if (a == "--graphical-index-products") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --graphical-index-products requires <csv>\n");
+        return 2;
+      }
+      cli_gi_products_arg = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--graphical-index-catalog") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --graphical-index-catalog requires <path>\n");
+        return 2;
+      }
+      cli_gi_catalog_paths.push_back(QString::fromLocal8Bit(argv[++i]));
+    } else if (a == "--dump-graphical-index") {
+      cli_dump_gi = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -3771,6 +3935,22 @@ int main(int argc, char** argv) {
     } else if (a == "--ignore-scamin") {
       ignore_scamin = true;
     } else if (cell.isEmpty()) cell = a;
+  }
+  // Validate --graphical-index-products and load --graphical-index-catalog files (S-98 §12.5).
+  if (!cli_gi_products_arg.isEmpty()) {
+    std::string perr;
+    if (!s100::parse_graphical_index_products_csv(cli_gi_products_arg.toStdString(), cli_gi_filter, &perr)) {
+      std::fprintf(stderr, "error: %s\n", perr.c_str());
+      return 2;
+    }
+  }
+  for (const auto& cp : cli_gi_catalog_paths) {
+    std::string cerr;
+    if (!s100::load_catalog_graphical_index_file(fs::path(cp.toStdString()), loaded_gi_catalog_entries, &cerr)) {
+      std::fprintf(stderr, "error: failed to load --graphical-index-catalog '%s': %s\n",
+                   cp.toUtf8().constData(), cerr.c_str());
+      return 2;
+    }
   }
   // Load and validate --update-base and --manual-updates files (S-98 §12.12).
   if (!cli_ur_base_path.isEmpty()) {
@@ -4143,6 +4323,56 @@ int main(int argc, char** argv) {
   ur_panel->setVisible(false);
 
   split->addWidget(ur_panel);
+
+  auto* gi_panel = new QWidget;
+  gi_panel->setFixedWidth(320);
+  auto* gi_layout = new QVBoxLayout(gi_panel);
+  gi_layout->setContentsMargins(6, 6, 6, 6);
+  gi_layout->setSpacing(4);
+  auto* gi_hdr = new QHBoxLayout;
+  auto* gi_title = new QLabel(QStringLiteral("Graphical Index"));
+  auto* gi_close = new QPushButton(QStringLiteral("×"));
+  gi_close->setFixedSize(22, 22);
+  gi_hdr->addWidget(gi_title, 1);
+  gi_hdr->addWidget(gi_close);
+  gi_layout->addLayout(gi_hdr);
+
+  auto* gi_row1 = new QHBoxLayout;
+  auto* gi_cb_101 = new QCheckBox(QStringLiteral("S-101"));
+  auto* gi_cb_102 = new QCheckBox(QStringLiteral("S-102"));
+  auto* gi_cb_104 = new QCheckBox(QStringLiteral("S-104"));
+  gi_cb_101->setChecked(cli_gi_filter.s101);
+  gi_cb_102->setChecked(cli_gi_filter.s102);
+  gi_cb_104->setChecked(cli_gi_filter.s104);
+  gi_row1->addWidget(gi_cb_101);
+  gi_row1->addWidget(gi_cb_102);
+  gi_row1->addWidget(gi_cb_104);
+  gi_layout->addLayout(gi_row1);
+
+  auto* gi_row2 = new QHBoxLayout;
+  auto* gi_cb_111 = new QCheckBox(QStringLiteral("S-111"));
+  auto* gi_cb_124 = new QCheckBox(QStringLiteral("S-124"));
+  gi_cb_111->setChecked(cli_gi_filter.s111);
+  gi_cb_124->setChecked(cli_gi_filter.s124);
+  gi_row2->addWidget(gi_cb_111);
+  gi_row2->addWidget(gi_cb_124);
+  gi_row2->addStretch(1);
+  gi_layout->addLayout(gi_row2);
+
+  auto* gi_row3 = new QHBoxLayout;
+  auto* gi_cb_inst = new QCheckBox(QStringLiteral("Installed (solid)"));
+  auto* gi_cb_avail = new QCheckBox(QStringLiteral("Available (dashed)"));
+  gi_cb_inst->setChecked(cli_gi_filter.show_installed);
+  gi_cb_avail->setChecked(cli_gi_filter.show_available);
+  gi_row3->addWidget(gi_cb_inst);
+  gi_row3->addWidget(gi_cb_avail);
+  gi_layout->addLayout(gi_row3);
+
+  auto* gi_text = new QPlainTextEdit;
+  gi_text->setReadOnly(true);
+  gi_layout->addWidget(gi_text, 1);
+  gi_panel->setVisible(false);
+  split->addWidget(gi_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -4229,6 +4459,54 @@ int main(int argc, char** argv) {
                      const bool show = !ur_panel->isVisible();
                      if (show) refresh_ur_panel();
                      ur_panel->setVisible(show);
+                   });
+
+  auto refresh_gi_panel = [map, gi_text, gi_cb_101, gi_cb_102, gi_cb_104, gi_cb_111, gi_cb_124]() {
+    const auto& idx = map->graphicalIndex();
+    auto cnt = [&](s100::ProductId pid) -> std::size_t {
+      auto it = idx.per_product_counts.find(pid);
+      return it != idx.per_product_counts.end() ? it->second : 0;
+    };
+    gi_cb_101->setText(QStringLiteral("S-101 (%1)").arg(static_cast<qulonglong>(cnt(s100::ProductId::S101))));
+    gi_cb_102->setText(QStringLiteral("S-102 (%1)").arg(static_cast<qulonglong>(cnt(s100::ProductId::S102))));
+    gi_cb_104->setText(QStringLiteral("S-104 (%1)").arg(static_cast<qulonglong>(cnt(s100::ProductId::S104))));
+    gi_cb_111->setText(QStringLiteral("S-111 (%1)").arg(static_cast<qulonglong>(cnt(s100::ProductId::S111))));
+    gi_cb_124->setText(QStringLiteral("S-124 (%1)").arg(static_cast<qulonglong>(cnt(s100::ProductId::S124))));
+    gi_text->setPlainText(QString::fromStdString(map->formatGraphicalIndexText()));
+  };
+  auto apply_gi_filter_from_ui = [map, gi_cb_101, gi_cb_102, gi_cb_104, gi_cb_111, gi_cb_124,
+                                  gi_cb_inst, gi_cb_avail, refresh_gi_panel]() {
+    s100::GraphicalIndexFilter f;
+    f.s101 = gi_cb_101->isChecked();
+    f.s102 = gi_cb_102->isChecked();
+    f.s104 = gi_cb_104->isChecked();
+    f.s111 = gi_cb_111->isChecked();
+    f.s124 = gi_cb_124->isChecked();
+    f.show_installed = gi_cb_inst->isChecked();
+    f.show_available = gi_cb_avail->isChecked();
+    map->setGraphicalIndexFilter(f);
+    refresh_gi_panel();
+  };
+  for (auto* cb : {gi_cb_101, gi_cb_102, gi_cb_104, gi_cb_111, gi_cb_124, gi_cb_inst, gi_cb_avail}) {
+    QObject::connect(cb, &QCheckBox::toggled, gi_panel, [apply_gi_filter_from_ui](bool) {
+      apply_gi_filter_from_ui();
+    });
+  }
+  QObject::connect(gi_close, &QPushButton::clicked, gi_panel,
+                   [gi_panel, map]() {
+                     gi_panel->setVisible(false);
+                     map->setGraphicalIndexEnabled(false);
+                   });
+  auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
+  QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
+                   [gi_panel, map, refresh_gi_panel]() {
+                     const bool show = !gi_panel->isVisible();
+                     map->setGraphicalIndexEnabled(show);
+                     if (show) {
+                       map->rebuildGraphicalIndex();
+                       refresh_gi_panel();
+                     }
+                     gi_panel->setVisible(show);
                    });
 
   QObject::connect(navwarn_close, &QPushButton::clicked, navwarn_panel,
@@ -4404,6 +4682,7 @@ int main(int argc, char** argv) {
     palette_name = name;
     map->setPalette(palette);  // remaps SVG/cache; does not re-portray
     map->setUpdateReviewPaletteName(palette_name.toStdString());
+    map->setGraphicalIndexPaletteName(palette_name.toStdString());
     auto style_pick = [&](const ColorPalette& pal) {
       const QColor bg = pal.by_token.contains(QStringLiteral("UIBCK"))
                             ? pal.get("UIBCK")
@@ -4423,6 +4702,8 @@ int main(int argc, char** argv) {
       pick_panel->setStyleSheet(ss);
       navwarn_panel->setStyleSheet(ss);
       ur_panel->setStyleSheet(ss);
+      gi_panel->setStyleSheet(ss);
+      map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
     };
@@ -4448,8 +4729,10 @@ int main(int argc, char** argv) {
     pick_panel->setStyleSheet(panel_ss);
     navwarn_panel->setStyleSheet(panel_ss);
     ur_panel->setStyleSheet(panel_ss);
+    gi_panel->setStyleSheet(panel_ss);
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
+    map->setGraphicalIndexPaletteName(palette_name.toStdString());
     legend_panel->setStyleSheet(panel_ss);
   }
   QObject::connect(palette_combo, &QComboBox::currentTextChanged, map, [&](const QString& name) {
@@ -5143,6 +5426,26 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_ur) {
     const std::string dump = map->formatUpdateReviewText();
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  map->setGraphicalIndexFilter(cli_gi_filter);
+  if (!loaded_gi_catalog_entries.empty()) {
+    map->setGraphicalIndexCatalogEntries(loaded_gi_catalog_entries);
+  } else {
+    map->rebuildGraphicalIndex();
+  }
+  if (cli_gi_enabled) {
+    map->setGraphicalIndexEnabled(true);
+    refresh_gi_panel();
+    gi_panel->setVisible(true);
+  }
+  if (cli_dump_gi) {
+    const std::string dump = map->formatGraphicalIndexText();
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
