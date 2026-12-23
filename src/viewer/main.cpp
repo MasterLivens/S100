@@ -21,6 +21,7 @@
 #include "s100/dataset_overlaps.hpp"
 #include "s100/projected_data.hpp"
 #include "s100/dual_fuel.hpp"
+#include "s100/language_selection.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -3988,6 +3989,10 @@ int main(int argc, char** argv) {
   bool cli_dump_projected = false;
   QString cli_dual_fuel_spec;
   bool cli_dump_dual_fuel = false;
+  QString cli_language_spec;
+  bool cli_has_preferred_languages = false;
+  QString cli_preferred_languages;
+  bool cli_dump_language = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4425,6 +4430,21 @@ int main(int argc, char** argv) {
       cli_dual_fuel_spec = QString::fromLocal8Bit(argv[++i]);
     } else if (a == "--dump-dual-fuel") {
       cli_dump_dual_fuel = true;
+    } else if (a == "--language-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --language-spec requires <file>\n");
+        return 2;
+      }
+      cli_language_spec = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--preferred-languages") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --preferred-languages requires <csv>\n");
+        return 2;
+      }
+      cli_has_preferred_languages = true;
+      cli_preferred_languages = QString::fromUtf8(argv[++i]);
+    } else if (a == "--dump-language") {
+      cli_dump_language = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4689,6 +4709,25 @@ int main(int argc, char** argv) {
       return 2;
     }
     df_report = s100::evaluate_dual_fuel(df_scenario);
+  }
+  s100::LanguageSelectionReport lang_report;
+  if (!cli_language_spec.isEmpty()) {
+    s100::LanguageSelectionScenario lang_scenario;
+    std::string lang_err;
+    if (!s100::load_language_spec_file(std::filesystem::path(cli_language_spec.toStdString()),
+                                       &lang_scenario, &lang_err)) {
+      std::fprintf(stderr, "error: --language-spec '%s': %s\n",
+                   cli_language_spec.toUtf8().constData(), lang_err.c_str());
+      return 2;
+    }
+    if (cli_has_preferred_languages) {
+      lang_scenario.settings.preferred_languages =
+          s100::parse_preferred_languages_csv(cli_preferred_languages.toStdString());
+    }
+    lang_report = s100::evaluate_language_selection(lang_scenario);
+  } else if (cli_has_preferred_languages) {
+    lang_report.normalized_settings.preferred_languages =
+        s100::parse_preferred_languages_csv(cli_preferred_languages.toStdString());
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -5483,6 +5522,45 @@ int main(int argc, char** argv) {
   }
   df_panel->setVisible(false);
   split->addWidget(df_panel);
+
+  // S-98 §10.2 Language & Text panel (opt-in, collapsed by default, Ctrl+Shift+N)
+  auto* lang_panel = new QWidget;
+  lang_panel->setObjectName(QStringLiteral("lang_panel"));
+  lang_panel->setFixedWidth(320);
+  lang_panel->setAutoFillBackground(true);
+  lang_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* lang_layout = new QVBoxLayout(lang_panel);
+  lang_layout->setContentsMargins(6, 6, 6, 6);
+  lang_layout->setSpacing(6);
+  auto* lang_header = new QHBoxLayout;
+  auto* lang_title = new QLabel(QStringLiteral("<b>Language &amp; Text</b>"));
+  auto* lang_close = new QPushButton(QStringLiteral("×"));
+  lang_close->setFixedSize(22, 22);
+  lang_header->addWidget(lang_title);
+  lang_header->addStretch();
+  lang_header->addWidget(lang_close);
+  lang_layout->addLayout(lang_header);
+  auto* lang_summary = new QLabel(QStringLiteral("PreferredLanguage: (none) | S-57 Nat: OFF"));
+  lang_summary->setWordWrap(true);
+  lang_layout->addWidget(lang_summary);
+  auto* lang_scroll = new QScrollArea;
+  lang_scroll->setWidgetResizable(true);
+  lang_scroll->setFrameShape(QFrame::NoFrame);
+  auto* lang_container = new QWidget;
+  auto* lang_cards_layout = new QVBoxLayout(lang_container);
+  lang_cards_layout->setContentsMargins(2, 2, 2, 2);
+  lang_cards_layout->setSpacing(8);
+  lang_cards_layout->addStretch();
+  lang_scroll->setWidget(lang_container);
+  lang_layout->addWidget(lang_scroll, 1);
+  if (QStyle* lang_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    lang_panel->setStyle(lang_fusion);
+    for (QWidget* w : lang_panel->findChildren<QWidget*>()) {
+      w->setStyle(lang_fusion);
+    }
+  }
+  lang_panel->setVisible(false);
+  split->addWidget(lang_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -7030,6 +7108,198 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_df_split);
                      }
                    });
+  auto style_lang_panel = [&palette_name, lang_panel, lang_scroll, lang_container]() {
+    QColor bg, card_bg, table_bg, hdr_bg, fg, border;
+    if (palette_name == QStringLiteral("Night")) {
+      bg = QColor(14, 18, 24);
+      card_bg = QColor(20, 26, 34);
+      table_bg = QColor(16, 20, 28);
+      hdr_bg = QColor(26, 34, 44);
+      fg = QColor(205, 218, 232);
+      border = QColor(48, 60, 76);
+    } else if (palette_name == QStringLiteral("Dusk")) {
+      bg = QColor(46, 56, 70);
+      card_bg = QColor(56, 68, 84);
+      table_bg = QColor(50, 62, 76);
+      hdr_bg = QColor(64, 78, 96);
+      fg = QColor(228, 236, 246);
+      border = QColor(88, 104, 124);
+    } else {
+      bg = QColor(232, 240, 248);
+      card_bg = QColor(246, 250, 254);
+      table_bg = QColor(255, 255, 255);
+      hdr_bg = QColor(214, 228, 244);
+      fg = QColor(20, 30, 42);
+      border = QColor(168, 186, 206);
+    }
+    const QString qss = QStringLiteral(
+        "#lang_panel { background-color: %1; color: %5; }"
+        "#lang_panel QLabel { color: %5; background: transparent; }"
+        "#lang_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#lang_panel QScrollArea, #lang_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#lang_panel QFrame#lang_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#lang_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#lang_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+                            .arg(bg.name(), card_bg.name(), table_bg.name(), hdr_bg.name(), fg.name(), border.name());
+    lang_panel->setStyleSheet(qss);
+    QPalette lpal = lang_panel->palette();
+    lpal.setColor(QPalette::Window, bg);
+    lpal.setColor(QPalette::Base, table_bg);
+    lpal.setColor(QPalette::AlternateBase, card_bg);
+    lpal.setColor(QPalette::Button, card_bg);
+    lpal.setColor(QPalette::WindowText, fg);
+    lpal.setColor(QPalette::Text, fg);
+    lpal.setColor(QPalette::ButtonText, fg);
+    lang_panel->setPalette(lpal);
+    lang_scroll->setPalette(lpal);
+    if (lang_scroll->viewport()) {
+      lang_scroll->viewport()->setAutoFillBackground(true);
+      lang_scroll->viewport()->setPalette(lpal);
+    }
+    lang_container->setAutoFillBackground(true);
+    lang_container->setPalette(lpal);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) lang_panel->setStyle(fusion);
+    for (QWidget* w : lang_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(lpal);
+    }
+  };
+  auto refresh_lang_panel = [&lang_report, lang_summary, lang_cards_layout, style_lang_panel]() {
+    while (lang_cards_layout->count() > 0) {
+      QLayoutItem* item = lang_cards_layout->takeAt(0);
+      if (item->widget()) delete item->widget();
+      delete item;
+    }
+    QStringList pref_q;
+    for (const auto& c : lang_report.normalized_settings.preferred_languages) {
+      pref_q.append(QString::fromUtf8(c.c_str()));
+    }
+    const QString pref_str = pref_q.isEmpty() ? QStringLiteral("(none)") : pref_q.join(QStringLiteral(", "));
+    const QString nat_str = lang_report.normalized_settings.national_language ? QStringLiteral("ON") : QStringLiteral("OFF");
+    lang_summary->setText(
+        QStringLiteral("PreferredLanguage: %1 | S-57 Nat: %2").arg(pref_str, nat_str));
+
+    // Section 1: Language Settings & Summary
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("lang_card"));
+    sum_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 6, 6, 6);
+    sum_lay->setSpacing(4);
+    sum_lay->addWidget(new QLabel(QStringLiteral("<b>Language Settings &amp; Summary</b>")));
+    auto* sum_lbl = new QLabel(
+        QStringLiteral("PreferredLanguage (S-100): %1<br>"
+                       "NationalLanguage (S-57 only): %2<br>"
+                       "Features: %3 | Info Pref Matches: %4<br>"
+                       "PREF_MATCH: %5 | USAGE1: %6 | FALLBACK: %7<br>"
+                       "S57_NAT: %8 | S57_DEF: %9 | SUPP: %10")
+            .arg(pref_str, nat_str)
+            .arg(lang_report.assessments.size())
+            .arg(lang_report.info_preferred_match_count)
+            .arg(lang_report.preferred_match_count)
+            .arg(lang_report.default_usage1_count)
+            .arg(lang_report.fallback_count)
+            .arg(lang_report.s57_national_count)
+            .arg(lang_report.s57_default_count)
+            .arg(lang_report.suppressed_count));
+    sum_lbl->setWordWrap(true);
+    sum_lay->addWidget(sum_lbl);
+    lang_cards_layout->addWidget(sum_card);
+
+    // Section 2: Resolved Feature Names & Info Table
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("lang_card"));
+    tbl_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 6, 6, 6);
+    tbl_lay->setSpacing(4);
+    tbl_lay->addWidget(new QLabel(QStringLiteral("<b>Resolved Feature Names &amp; Info Table</b>")));
+
+    if (lang_report.assessments.empty()) {
+      auto* none_lbl = new QLabel(QStringLiteral("No language scenario loaded (--language-spec)."));
+      none_lbl->setWordWrap(true);
+      tbl_lay->addWidget(none_lbl);
+    } else {
+      auto src_tag = [](s100::NameMatchSource s) -> QString {
+        switch (s) {
+          case s100::NameMatchSource::PreferredMatch: return QStringLiteral("PREF_MATCH");
+          case s100::NameMatchSource::DefaultUsage1: return QStringLiteral("USAGE1");
+          case s100::NameMatchSource::FallbackFirstDisplayable: return QStringLiteral("FALLBACK");
+          case s100::NameMatchSource::S57National: return QStringLiteral("S57_NAT");
+          case s100::NameMatchSource::S57Default: return QStringLiteral("S57_DEF");
+          case s100::NameMatchSource::SuppressedOrEmpty: return QStringLiteral("SUPP");
+        }
+        return QStringLiteral("SUPP");
+      };
+      const int n = static_cast<int>(lang_report.assessments.size());
+      auto* tbl = new QTableWidget(n, 5);
+      tbl->setHorizontalHeaderLabels({QStringLiteral("ID"), QStringLiteral("Prod"),
+                                      QStringLiteral("Name"), QStringLiteral("Src"),
+                                      QStringLiteral("Lang")});
+      tbl->verticalHeader()->setVisible(false);
+      tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+      tbl->setSelectionMode(QAbstractItemView::NoSelection);
+      tbl->setWordWrap(false);
+      tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+      tbl->horizontalHeader()->setStretchLastSection(true);
+      tbl->setColumnWidth(0, 50);
+      tbl->setColumnWidth(1, 36);
+      tbl->setColumnWidth(2, 80);
+      tbl->setColumnWidth(3, 66);
+      tbl->setColumnWidth(4, 32);
+      for (int r = 0; r < n; ++r) {
+        const auto& a = lang_report.assessments[static_cast<std::size_t>(r)];
+        const QString dname = a.resolved_name.display_name.empty()
+                                  ? QStringLiteral("(suppressed)")
+                                  : QString::fromUtf8(a.resolved_name.display_name.c_str());
+        const QString lang_code = a.resolved_name.matched_language.empty()
+                                      ? QStringLiteral("-")
+                                      : QString::fromUtf8(a.resolved_name.matched_language.c_str());
+        tbl->setItem(r, 0, new QTableWidgetItem(QString::fromUtf8(a.feature_id.c_str())));
+        tbl->setItem(r, 1, new QTableWidgetItem(QString::fromUtf8(a.product.c_str())));
+        tbl->setItem(r, 2, new QTableWidgetItem(dname));
+        tbl->setItem(r, 3, new QTableWidgetItem(src_tag(a.resolved_name.source)));
+        tbl->setItem(r, 4, new QTableWidgetItem(lang_code));
+        tbl->setRowHeight(r, 22);
+      }
+      const int tbl_h = tbl->horizontalHeader()->sizeHint().height() + 23 * n + 16;
+      tbl->setFixedHeight(std::min(380, std::max(72, tbl_h)));
+      tbl_lay->addWidget(tbl);
+    }
+    lang_cards_layout->addWidget(tbl_card);
+    lang_cards_layout->addStretch();
+    style_lang_panel();
+  };
+  auto relayout_lang_split = [split, layer_list, lang_panel]() {
+    if (!lang_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = lang_panel->maximumWidth() < 10000 ? lang_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes;
+    for (int k = 0; k < split->count(); ++k) sizes.append(0);
+    if (sizes.size() >= 3) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int l_idx = split->indexOf(lang_panel);
+      if (l_idx >= 0 && l_idx < sizes.size()) sizes[l_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(lang_close, &QPushButton::clicked, lang_panel,
+                   [lang_panel]() { lang_panel->setVisible(false); });
+  auto* lang_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+N")), &win);
+  QObject::connect(lang_shortcut, &QShortcut::activated, lang_panel,
+                   [lang_panel, refresh_lang_panel, relayout_lang_split, split]() {
+                     const bool show = !lang_panel->isVisible();
+                     if (show) refresh_lang_panel();
+                     lang_panel->setVisible(show);
+                     if (show) {
+                       relayout_lang_split();
+                       QTimer::singleShot(0, split, relayout_lang_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -7350,6 +7620,10 @@ int main(int argc, char** argv) {
       if (df_panel->isVisible()) {
         refresh_df_panel();
       }
+      style_lang_panel();
+      if (lang_panel->isVisible()) {
+        refresh_lang_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -7465,6 +7739,7 @@ int main(int argc, char** argv) {
     style_ovl_panel();
     style_prj_panel();
     style_df_panel();
+    style_lang_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -8359,6 +8634,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_dual_fuel) {
     const std::string dump = s100::format_dual_fuel_text(df_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (!cli_language_spec.isEmpty()) {
+    refresh_lang_panel();
+    lang_panel->setVisible(true);
+    relayout_lang_split();
+    QTimer::singleShot(0, split, relayout_lang_split);
+  }
+  if (cli_dump_language) {
+    const std::string dump = s100::format_language_selection_text(lang_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&

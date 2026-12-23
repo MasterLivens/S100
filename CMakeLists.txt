@@ -82,6 +82,7 @@ add_library(s100_core
   src/core/dataset_overlaps.cpp
   src/core/projected_data.cpp
   src/core/dual_fuel.cpp
+  src/core/language_selection.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -266,6 +267,10 @@ add_test(NAME s100_projected_data COMMAND $<TARGET_FILE:s100_projected_data_test
 add_executable(s100_dual_fuel_tests tests/test_dual_fuel.cpp)
 target_link_libraries(s100_dual_fuel_tests PRIVATE s100_core)
 add_test(NAME s100_dual_fuel COMMAND $<TARGET_FILE:s100_dual_fuel_tests>)
+
+add_executable(s100_language_selection_tests tests/test_language_selection.cpp)
+target_link_libraries(s100_language_selection_tests PRIVATE s100_core)
+add_test(NAME s100_language_selection COMMAND $<TARGET_FILE:s100_language_selection_tests>)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -585,6 +590,13 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_dual_fuel
     COMMAND $<TARGET_FILE:s100_viewer_dual_fuel_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_dual_fuel PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
+    TIMEOUT 120)
+  add_executable(s100_viewer_language_selection_tests tests/test_viewer_language_selection.cpp)
+  target_link_libraries(s100_viewer_language_selection_tests PRIVATE Qt6::Widgets)
+  add_test(NAME viewer_language_selection
+    COMMAND $<TARGET_FILE:s100_viewer_language_selection_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_language_selection PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare
