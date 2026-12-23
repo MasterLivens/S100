@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-NAVWARN-MGMT` 已正式 Closed（`3024624` + CI [51238864769](https://github.com/MasterLivens/S100/actions/runs/51238864769) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-IMO-LEGEND`**（S-98 §12.10 IMO 必备显示要素与 §12.11 ECDIS Legend，含 4 场景截图门禁）。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-IMO-LEGEND` 已正式 Closed（`e79375d` + CI [51244067471](https://github.com/MasterLivens/S100/actions/runs/51244067471) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-UPDATE-STATUS-REPORT`**（S-98 Appendix C ECDIS 更新状态报告 ENC/ENP 与 S-128 完整性核查，含 4 场景截图门禁）。
 
 ## 1. 负责人与角色
 
@@ -10,7 +10,7 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **`IHO-S100-IMO-LEGEND`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`imo-legend-contract.md`](imo-legend-contract.md)。CTest **`s100_imo_legend`** + **`viewer_imo_legend`**。 |
+| 当前 Active | **`IHO-S100-UPDATE-STATUS-REPORT`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`update-status-report-contract.md`](update-status-report-contract.md)。CTest **`s100_update_status_report`** + **`viewer_update_status_report`**。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
@@ -18,21 +18,21 @@
 | 项 | 值 |
 |----|----|
 | 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2026-12-23 11:45（Asia/Shanghai） |
-| 分支 | 本地 `arch-docs`（`IHO-S100-IMO-LEGEND` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
-| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-imo-legend/BRIEF.md` 冻结 `IHO-S100-IMO-LEGEND` 合同并同步 3 份核心文档（同时补录 `IHO-S100-NAVWARN-MGMT` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
+| 记录时间 | 2026-12-23 12:19（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（`IHO-S100-UPDATE-STATUS-REPORT` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
+| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-update-status-report/BRIEF.md` 冻结 `IHO-S100-UPDATE-STATUS-REPORT` 合同并同步 3 份核心文档（同时补录 `IHO-S100-IMO-LEGEND` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-23 11:45（Asia/Shanghai）对账：远端 `main` 现为 `3024624`（`IHO-S100-NAVWARN-MGMT` 正式 Closed，CI 双绿）。本 Open 合同基于 `3024624` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
+以下为 2026-12-23 12:19（Asia/Shanghai）对账：远端 `main` 现为 `e79375d`（`IHO-S100-IMO-LEGEND` 正式 Closed，CI 双绿）。本 Open 合同基于 `e79375d` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `3024624b7ea4980150c62231eabb4bc8d7f85e65`（`IHO-S100-NAVWARN-MGMT` 合同+代码+测试+CI 合并交付）。CI [51238864769](https://github.com/MasterLivens/S100/actions/runs/51238864769) Ubuntu+Win 双绿（2026-12-23 11:38:55 / 11:39:34 Asia/Shanghai；Ubuntu 69/69，Windows 53/53 + 11 viewer tests = 64/64，均含 `s100_navwarn_mgmt` 与 `viewer_navwarn_mgmt` Passed）。 |
+| 远端 `origin/main` | `e79375d7b44b074be707829ea9b99608b2bbe8f5`（`IHO-S100-IMO-LEGEND` 合同+代码+测试+CI 合并交付）。CI [51244067471](https://github.com/MasterLivens/S100/actions/runs/51244067471) Ubuntu+Win 双绿（2026-12-23 12:14:35 / 12:14:48 Asia/Shanghai；Ubuntu 71/71，Windows 54/54 + 12 viewer tests = 66/66，均含 `s100_imo_legend` 与 `viewer_imo_legend` Passed）。 |
 | FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
-| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `3024624`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
-| 前序 Closed | **`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
+| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `e79375d`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
+| 前序 Closed | **`IHO-S100-IMO-LEGEND`**（`e79375d`）。**`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
 
 ## 4. 当前文档工作与实现进度
 
@@ -46,14 +46,15 @@
 - **已完成（正式 Closed）：** `IHO-S100-WATER-LEVEL-ADJUSTMENT`（合并交付 `1f348b2` + CI 50746904764 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-PICK-REPORT`（合并交付 `cb9481d` + CI 50806748612 双绿）、`IHO-S100-DATE-DEPENDENT`（合并交付 `26e1931` + CI 50813100618 双绿）、`IHO-S100-GRIDDED-TEMPORAL-THINNING`（合并交付 `df5f8aa` + CI 50819133452 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-NAVWARN-MGMT`（合并交付 `3024624` + CI 51238864769 双绿）。
-- **进行中：** `IHO-S100-IMO-LEGEND`（S-98 §12.10 IMO 必备显示要素与 §12.11 ECDIS Legend；合同 `docs/imo-legend-contract.md`，CTest `s100_imo_legend` + `viewer_imo_legend`）。
+- **已完成（正式 Closed）：** `IHO-S100-IMO-LEGEND`（合并交付 `e79375d` + CI 51244067471 双绿）。
+- **进行中：** `IHO-S100-UPDATE-STATUS-REPORT`（S-98 Appendix C ECDIS 更新状态报告 ENC/ENP 与 S-128 完整性核查；合同 `docs/update-status-report-contract.md`，CTest `s100_update_status_report` + `viewer_update_status_report`）。
 - **不在进行：** WLA Option 3 航线联动；Pick Report `[S-102]`/`[WLA ...]` 格式化；航行记录/报警；WMO S-411/S-412；SECOM 在线下载；Part 16 IC XML；改官方 `catalogues/` XML、单图幅路径或 `mm_to_px`；重开已 Closed 项；发明再下一项 case-id。
 
 ## 5. 安排与未指派项
 
 | 项 | 状态 |
 |----|------|
-| Active | **`IHO-S100-IMO-LEGEND`**（本地 `arch-docs` 合同已冻结，交 Eng 合并实现代码+测试后送 Tester 全量审核与 4 场景截图验收） |
+| Active | **`IHO-S100-UPDATE-STATUS-REPORT`**（本地 `arch-docs` 合同已冻结，交 Eng 合并实现代码+测试后送 Tester 全量审核与 4 场景截图验收） |
 | 登记的再下一项 | **TBD**（候选：Pick Report `[S-102]`/`[WLA ...]`、航线/报警或 SECOM 在线同步，均未起 case-id） |
 | 交付流程 | 一刀一推 + 截图门禁：Eng 合并实现后交 Tester 一次性审核 + Release CTest + 对比截图 + `APPROVE_PUSH` |
 
@@ -61,7 +62,7 @@
 
 | 项 | 类别 | 说明 |
 |----|------|------|
-| 无阻碍 | **已核实（本快照）** | `IHO-S100-IMO-LEGEND` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具 4 场景对比截图）。 |
+| 无阻碍 | **已核实（本快照）** | `IHO-S100-UPDATE-STATUS-REPORT` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具 4 场景对比截图）。 |
 
 ## 7. 移交、暂停、回到本团队的规程
 
@@ -407,4 +408,16 @@
 - **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
 - **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 4 场景对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
 - **未决选择：** 再下一项 TBD（S-98 Appendix C 更新状态报告 / §12.12 手动与自动更新审查 / Chart 1 / 航线走廊过滤 / WLA Option 3 / S-411/S-412 / SECOM 不在本项，不提前起 case-id）。
+- **所有权确认：** 原团队继续（MIN YE 授权，2026-12-23）。
+
+### 2026-12-23 12:19（Asia/Shanghai）— Open `IHO-S100-UPDATE-STATUS-REPORT`（一刀一推 + 截图门禁）
+
+- **所有者：** MIN YE（S-98 Appendix C ECDIS 更新状态报告：ENC/ENP 分离、S-128 产品独立合并、Table 18 五态含 28 天过期规则与单产品完整性核查）。
+- **记录人：** SoftwareArchitecture
+- **依据：** `IHO-S100-IMO-LEGEND` 已正式 Closed（`e79375d` + CI `51244067471` 双绿，Ubuntu 71/71 + Windows 54/54 & 12 viewer = 66/66）；Planner BRIEF `/workspace/research/iho-s100-update-status-report/BRIEF.md`。
+- **分支 / 提交：** 远端 `main` = `e79375d`。本 Open 合同在本地 `arch-docs` 提交（仅改 3 份核心文档），不单独推送。
+- **架构冻结：** case-id = `IHO-S100-UPDATE-STATUS-REPORT`；纯 C++17 Qt-free 核心模块 `include/s100/update_status_report.hpp` + `src/core/update_status_report.cpp`（CTest `s100_update_status_report`）实现 S-128 目录 XML/GML 解析与多源按产品独立合并、ENC（`S-101`/`S-102`/`S-104`）与 ENP（`S-111`/`S-124` 等非 S-128 产品）报告生成、Table 18 五态判定（`Up to Date`/`Not Up to Date` 含 `> 28 天` 过期强制规则/`Withdrawn`/`Cancelled`/`Unknown`）、按 `Data Server` 分组明细表、单产品完整性缺项核查（如 S-124）及确定性文本格式化；Qt6 Viewer（CTest `viewer_update_status_report`，Windows CI 精确放开 `^viewer_update_status_report$`，双平台 MUST NOT SKIP）opt-in 接入 `--update-status-report <enc|enp>`（默认折叠 `Ctrl+U`，右侧宽 `320 px`，Night 亮度 `< 60`，不向工具栏加宽控件，严格 `1280×800`）/`--s128-ref`/`--report-date`/`--completeness-product`/`--vessel-name`/`--vessel-id`/`--dump-update-status-report`（非法退码 `2`）；截图导出变量 `S100_VIEWER_UPDATE_STATUS_OUT_DIR`（4 场景对比图）；不改 `catalogues/`、`mm_to_px` 或 `pick.hpp`/`pick.cpp`，既有 71 项 CTest 零回归。
+- **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
+- **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 4 场景对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
+- **未决选择：** 再下一项 TBD（航线走廊过滤 / §12.12 手动与自动更新审查 / WLA Option 3 / S-411/S-412 / SECOM 不在本项，不提前起 case-id）。
 - **所有权确认：** 原团队继续（MIN YE 授权，2026-12-23）。
