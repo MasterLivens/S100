@@ -139,6 +139,7 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_alerts_route_check$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_display_calibration$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_support_files$"
+          ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_tidal_stream_panel$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen

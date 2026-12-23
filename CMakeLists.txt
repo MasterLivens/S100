@@ -76,6 +76,7 @@ add_library(s100_core
   src/core/alerts.cpp
   src/core/display_calibration.cpp
   src/core/support_files.cpp
+  src/core/tidal_stream_panel.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -234,6 +235,11 @@ add_executable(s100_support_files_tests tests/test_support_files.cpp)
 target_link_libraries(s100_support_files_tests PRIVATE s100_core)
 target_compile_definitions(s100_support_files_tests PRIVATE S100_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME s100_support_files COMMAND $<TARGET_FILE:s100_support_files_tests>)
+
+add_executable(s100_tidal_stream_panel_tests tests/test_tidal_stream_panel.cpp)
+target_link_libraries(s100_tidal_stream_panel_tests PRIVATE s100_core)
+target_compile_definitions(s100_tidal_stream_panel_tests PRIVATE S100_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_test(NAME s100_tidal_stream_panel COMMAND $<TARGET_FILE:s100_tidal_stream_panel_tests>)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -505,6 +511,15 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_support_files
     COMMAND $<TARGET_FILE:s100_viewer_support_files_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_support_files PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
+    TIMEOUT 120)
+
+  add_executable(s100_viewer_tidal_stream_panel_tests tests/test_viewer_tidal_stream_panel.cpp)
+  target_link_libraries(s100_viewer_tidal_stream_panel_tests PRIVATE Qt6::Widgets)
+  target_compile_definitions(s100_viewer_tidal_stream_panel_tests PRIVATE S100_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  add_test(NAME viewer_tidal_stream_panel
+    COMMAND $<TARGET_FILE:s100_viewer_tidal_stream_panel_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_tidal_stream_panel PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare

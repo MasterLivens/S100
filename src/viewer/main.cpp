@@ -15,6 +15,11 @@
 #include "s100/alerts.hpp"
 #include "s100/display_calibration.hpp"
 #include "s100/support_files.hpp"
+#include "s100/tidal_stream_panel.hpp"
+#include <QFrame>
+#include <QHeaderView>
+#include <QScrollArea>
+#include <QTableWidget>
 #include <QShortcut>
 #include "s100/sysdb_pick_report.hpp"
 #include "s100/dataset_selection.hpp"
@@ -3963,6 +3968,9 @@ int main(int argc, char** argv) {
   QStringList cli_support_catalogs;
   QString cli_support_file;
   bool cli_dump_support_files = false;
+  QStringList cli_tidal_streams;
+  QString cli_tidal_station;
+  bool cli_dump_tidal_stream = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4334,6 +4342,20 @@ int main(int argc, char** argv) {
       cli_support_file = QString::fromLocal8Bit(argv[++i]);
     } else if (a == "--dump-support-files") {
       cli_dump_support_files = true;
+    } else if (a == "--tidal-stream") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --tidal-stream requires <path>\n");
+        return 2;
+      }
+      cli_tidal_streams.push_back(QString::fromLocal8Bit(argv[++i]));
+    } else if (a == "--tidal-station") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --tidal-station requires <id_or_name>\n");
+        return 2;
+      }
+      cli_tidal_station = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--dump-tidal-stream") {
+      cli_dump_tidal_stream = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4497,6 +4519,21 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "error: --support-file '%s' not found in loaded catalog(s)\n",
                  cli_support_file.toUtf8().constData());
     return 2;
+  }
+  s100::TidalStreamCollection ts_collection;
+  for (const QString& ts_path : cli_tidal_streams) {
+    auto loaded = s100::load_tidal_stream_panel_file(
+        std::filesystem::path(ts_path.toStdString()));
+    if (!loaded.ok) {
+      const std::string msg = loaded.diagnostics.empty()
+                                  ? "failed to load tidal stream panel file"
+                                  : loaded.diagnostics.front().message;
+      std::fprintf(stderr, "error: --tidal-stream '%s': %s\n",
+                   ts_path.toUtf8().constData(), msg.c_str());
+      return 2;
+    }
+    for (auto& tbl : loaded.tables) ts_collection.tables.push_back(std::move(tbl));
+    for (auto& diag : loaded.diagnostics) ts_collection.diagnostics.push_back(std::move(diag));
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -5056,6 +5093,46 @@ int main(int argc, char** argv) {
   }
   sf_panel->setVisible(false);
   split->addWidget(sf_panel);
+
+  auto* ts_panel = new QWidget;
+  ts_panel->setObjectName(QStringLiteral("ts_panel"));
+  ts_panel->setFixedWidth(320);
+  ts_panel->setAutoFillBackground(true);
+  ts_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* ts_layout = new QVBoxLayout(ts_panel);
+  ts_layout->setContentsMargins(6, 6, 6, 6);
+  ts_layout->setSpacing(4);
+  auto* ts_hdr = new QHBoxLayout;
+  auto* ts_title = new QLabel(QStringLiteral("Tidal Stream"));
+  ts_title->setStyleSheet(QStringLiteral("font-weight: bold;"));
+  auto* ts_close = new QPushButton(QStringLiteral("×"));
+  ts_close->setFixedSize(22, 22);
+  ts_hdr->addWidget(ts_title);
+  ts_hdr->addStretch();
+  ts_hdr->addWidget(ts_close);
+  ts_layout->addLayout(ts_hdr);
+  auto* ts_summary = new QLabel(QStringLiteral("Tables: 0 | Stations: 0"));
+  ts_layout->addWidget(ts_summary);
+  auto* ts_selector = new QComboBox;
+  ts_layout->addWidget(ts_selector);
+  auto* ts_scroll = new QScrollArea;
+  ts_scroll->setWidgetResizable(true);
+  ts_scroll->setFrameShape(QFrame::NoFrame);
+  auto* ts_container = new QWidget;
+  auto* ts_cards_layout = new QVBoxLayout(ts_container);
+  ts_cards_layout->setContentsMargins(2, 2, 2, 2);
+  ts_cards_layout->setSpacing(8);
+  ts_cards_layout->addStretch();
+  ts_scroll->setWidget(ts_container);
+  ts_layout->addWidget(ts_scroll, 1);
+  if (QStyle* ts_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    ts_panel->setStyle(ts_fusion);
+    for (QWidget* w : ts_panel->findChildren<QWidget*>()) {
+      w->setStyle(ts_fusion);
+    }
+  }
+  ts_panel->setVisible(false);
+  split->addWidget(ts_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -5341,6 +5418,217 @@ int main(int argc, char** argv) {
                      if (show) {
                        relayout_sf_split();
                        QTimer::singleShot(0, split, relayout_sf_split);
+                     }
+                   });
+  auto style_ts_panel = [&palette_name, ts_panel, ts_scroll, ts_container]() {
+    const QString low = palette_name.trimmed().toLower();
+    QColor pbg, cbg, tbg, hbg, fg, grid;
+    if (low == "night") {
+      pbg = QColor("#0A0E12");
+      cbg = QColor("#0E1318");
+      tbg = QColor("#121820");
+      hbg = QColor("#080B0F");
+      fg = QColor("#7A8A99");
+      grid = QColor("#1F2A36");
+    } else if (low == "dusk") {
+      pbg = QColor("#2B3642");
+      cbg = QColor("#323F4D");
+      tbg = QColor("#384656");
+      hbg = QColor("#242E38");
+      fg = QColor("#DCE6F0");
+      grid = QColor("#4D5E70");
+    } else {
+      pbg = QColor("#DCEEFB");
+      cbg = QColor("#EDF6FD");
+      tbg = QColor("#F7FBFF");
+      hbg = QColor("#C6E2F7");
+      fg = QColor("#111827");
+      grid = QColor("#A8C8E0");
+    }
+    const QString qss = QStringLiteral(
+        "#ts_panel { background-color: %1; color: %5; }"
+        "#ts_panel QLabel { color: %5; background: transparent; }"
+        "#ts_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#ts_panel QComboBox { background-color: %2; color: %5; border: 1px solid %6; padding: 2px 4px; }"
+        "#ts_panel QComboBox QAbstractItemView { background-color: %3; color: %5; }"
+        "#ts_panel QScrollArea, #ts_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#ts_panel QFrame#ts_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#ts_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 10px; }"
+        "#ts_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+                            .arg(pbg.name(), cbg.name(), tbg.name(), hbg.name(), fg.name(), grid.name());
+    ts_panel->setStyleSheet(qss);
+    QPalette tpal = ts_panel->palette();
+    tpal.setColor(QPalette::Window, pbg);
+    tpal.setColor(QPalette::Base, tbg);
+    tpal.setColor(QPalette::AlternateBase, cbg);
+    tpal.setColor(QPalette::Button, cbg);
+    tpal.setColor(QPalette::WindowText, fg);
+    tpal.setColor(QPalette::Text, fg);
+    tpal.setColor(QPalette::ButtonText, fg);
+    ts_panel->setPalette(tpal);
+    ts_scroll->setPalette(tpal);
+    ts_scroll->viewport()->setPalette(tpal);
+    ts_scroll->viewport()->setAutoFillBackground(true);
+    ts_container->setPalette(tpal);
+    ts_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) ts_panel->setStyle(fusion);
+    for (QWidget* w : ts_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(tpal);
+    }
+  };
+  auto refresh_ts_panel = [&ts_collection, cli_tidal_station, ts_summary, ts_selector,
+                           ts_cards_layout, style_ts_panel]() {
+    // Filter tables if --tidal-station was given
+    const QString flt = cli_tidal_station.trimmed().toLower();
+    std::vector<const s100::TidalStreamTable*> tables;
+    for (const auto& t : ts_collection.tables) {
+      if (flt.isEmpty() ||
+          QString::fromStdString(t.station_number).toLower().contains(flt) ||
+          QString::fromStdString(t.station_name).toLower().contains(flt)) {
+        tables.push_back(&t);
+      }
+    }
+    std::stable_sort(
+        tables.begin(), tables.end(),
+        [](const s100::TidalStreamTable* a, const s100::TidalStreamTable* b) {
+          if (a->station_number != b->station_number) return a->station_number < b->station_number;
+          if (a->station_name != b->station_name) return a->station_name < b->station_name;
+          if (a->reference_tide != b->reference_tide)
+            return static_cast<int>(a->reference_tide) < static_cast<int>(b->reference_tide);
+          if (a->reference_tide_type != b->reference_tide_type)
+            return static_cast<int>(a->reference_tide_type) < static_cast<int>(b->reference_tide_type);
+          return a->source_feature_id < b->source_feature_id;
+        });
+    std::set<std::string> uniq_stations;
+    for (const auto* t : tables) uniq_stations.insert(t->station_number + "|" + t->station_name);
+    ts_summary->setText(QStringLiteral("Tables: %1 | Stations: %2")
+                            .arg(tables.size())
+                            .arg(uniq_stations.size()));
+    const int prev_idx = ts_selector->currentIndex();
+    ts_selector->blockSignals(true);
+    ts_selector->clear();
+    ts_selector->addItem(QStringLiteral("All Tables (%1)").arg(tables.size()));
+    for (std::size_t i = 0; i < tables.size(); ++i) {
+      const auto* t = tables[i];
+      ts_selector->addItem(
+          QStringLiteral("%1 (%2) — %3")
+              .arg(QString::fromStdString(t->station_name),
+                   QString::fromStdString(t->station_number.empty() ? "-" : t->station_number),
+                   QString::fromStdString(s100::format_reference_tide_type_label(t->reference_tide_type))));
+    }
+    if (prev_idx >= 0 && prev_idx < ts_selector->count()) {
+      ts_selector->setCurrentIndex(prev_idx);
+    } else {
+      ts_selector->setCurrentIndex(0);
+    }
+    ts_selector->blockSignals(false);
+
+    // Rebuild independent table cards
+    while (ts_cards_layout->count() > 0) {
+      QLayoutItem* item = ts_cards_layout->takeAt(0);
+      if (QWidget* w = item->widget()) delete w;
+      delete item;
+    }
+    const int sel_idx = ts_selector->currentIndex();
+    for (std::size_t i = 0; i < tables.size(); ++i) {
+      if (sel_idx > 0 && static_cast<int>(i) + 1 != sel_idx) continue;
+      const auto* t = tables[i];
+      auto* card = new QFrame;
+      card->setObjectName(QStringLiteral("ts_card"));
+      card->setFrameShape(QFrame::StyledPanel);
+      auto* cl = new QVBoxLayout(card);
+      cl->setContentsMargins(5, 5, 5, 5);
+      cl->setSpacing(3);
+      auto* h1 = new QLabel(
+          QStringLiteral("<b>Tidal Station:</b> %1<br>"
+                         "<b>Identifier:</b> %2 | <b>From:</b> %3")
+              .arg(QString::fromStdString(t->station_name),
+                   QString::fromStdString(t->station_number.empty() ? "-" : t->station_number),
+                   QString::fromStdString(t->data_from.empty() ? "S-101" : t->data_from)));
+      h1->setWordWrap(true);
+      cl->addWidget(h1);
+
+      auto* tw = new QTableWidget(static_cast<int>(t->entries.size()), 5);
+      tw->setHorizontalHeaderLabels({
+          QStringLiteral("Phase"),
+          QStringLiteral("Hrs"),
+          QStringLiteral("Dir°"),
+          QStringLiteral("kn (%1)").arg(QString::fromStdString(
+              s100::format_reference_tide_type_label(t->reference_tide_type))),
+          QStringLiteral("Dep"),
+      });
+      tw->verticalHeader()->setVisible(false);
+      tw->setEditTriggers(QAbstractItemView::NoEditTriggers);
+      tw->setSelectionMode(QAbstractItemView::NoSelection);
+      tw->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+      tw->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+      tw->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+      const QString dep_str =
+          t->stream_depth_metres.has_value()
+              ? QString::number(*t->stream_depth_metres, 'f', 1)
+              : QStringLiteral("-");
+      for (int r = 0; r < static_cast<int>(t->entries.size()); ++r) {
+        const auto& e = t->entries[static_cast<std::size_t>(r)];
+        const auto phase = s100::classify_tidal_phase(e.time_relative_to_tide);
+        const QString ph_str = QString::fromStdString(
+            s100::format_tidal_phase_label(phase, t->reference_tide));
+        const double hrs = e.time_relative_to_tide;
+        const QString hr_str = (std::fabs(hrs - std::round(hrs)) < 1e-9)
+                                   ? QString::number(static_cast<long long>(std::round(hrs)))
+                                   : QString::number(hrs, 'g', 3);
+        const double dir = e.direction_degrees;
+        const QString dir_str = (std::fabs(dir - std::round(dir)) < 1e-9)
+                                    ? QString::number(static_cast<long long>(std::round(dir)))
+                                    : QString::number(dir, 'f', 1);
+        const QString spd_str = QString::number(e.speed_knots, 'f', 1);
+        tw->setItem(r, 0, new QTableWidgetItem(ph_str));
+        tw->setItem(r, 1, new QTableWidgetItem(hr_str));
+        tw->setItem(r, 2, new QTableWidgetItem(dir_str));
+        tw->setItem(r, 3, new QTableWidgetItem(spd_str));
+        tw->setItem(r, 4, new QTableWidgetItem(dep_str));
+        tw->setRowHeight(r, 20);
+      }
+      const int total_h = tw->horizontalHeader()->height() +
+                          static_cast<int>(t->entries.size()) * 20 + 6;
+      tw->setFixedHeight(std::max(56, total_h));
+      cl->addWidget(tw);
+      ts_cards_layout->addWidget(card);
+    }
+    ts_cards_layout->addStretch();
+    style_ts_panel();
+  };
+  QObject::connect(ts_selector, QOverload<int>::of(&QComboBox::currentIndexChanged),
+                   ts_panel, [refresh_ts_panel](int) { refresh_ts_panel(); });
+  auto relayout_ts_split = [split, layer_list, ts_panel]() {
+    if (!ts_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1262;
+    const int lw = std::max(220, layer_list->width() > 0 ? layer_list->width() : 256);
+    const int rw = ts_panel->maximumWidth() < 10000 ? ts_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (sizes.size() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+    }
+    const int t_idx = split->indexOf(ts_panel);
+    if (t_idx >= 0 && t_idx < sizes.size()) {
+      sizes[t_idx] = rw;
+    }
+    split->setSizes(sizes);
+  };
+  QObject::connect(ts_close, &QPushButton::clicked, ts_panel,
+                   [ts_panel]() { ts_panel->setVisible(false); });
+  auto* ts_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T), &win);
+  QObject::connect(ts_shortcut, &QShortcut::activated, ts_panel,
+                   [ts_panel, refresh_ts_panel, relayout_ts_split, split]() {
+                     const bool show = !ts_panel->isVisible();
+                     if (show) refresh_ts_panel();
+                     ts_panel->setVisible(show);
+                     if (show) {
+                       relayout_ts_split();
+                       QTimer::singleShot(0, split, relayout_ts_split);
                      }
                    });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
@@ -5639,6 +5927,10 @@ int main(int argc, char** argv) {
       if (sf_panel->isVisible()) {
         refresh_sf_panel();
       }
+      style_ts_panel();
+      if (ts_panel->isVisible()) {
+        refresh_ts_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -5748,6 +6040,7 @@ int main(int argc, char** argv) {
         w->setPalette(spal);
       }
     }
+    style_ts_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -6547,6 +6840,26 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_support_files) {
     const std::string dump = s100::format_support_files_text(sf_store);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (map->dataset().has_value()) {
+    const auto ds_ts = s100::extract_tidal_stream_panels(*map->dataset());
+    for (const auto& t : ds_ts.tables) ts_collection.tables.push_back(t);
+  }
+  if (!cli_tidal_streams.isEmpty()) {
+    refresh_ts_panel();
+    ts_panel->setVisible(true);
+    relayout_ts_split();
+    QTimer::singleShot(0, split, relayout_ts_split);
+  }
+  if (cli_dump_tidal_stream) {
+    const std::string dump = s100::format_tidal_stream_collection_text(
+        ts_collection, cli_tidal_station.toStdString());
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
