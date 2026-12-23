@@ -22,6 +22,7 @@
 #include "s100/projected_data.hpp"
 #include "s100/dual_fuel.hpp"
 #include "s100/language_selection.hpp"
+#include "s100/official_priority.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -3993,6 +3994,10 @@ int main(int argc, char** argv) {
   bool cli_has_preferred_languages = false;
   QString cli_preferred_languages;
   bool cli_dump_language = false;
+  QString cli_official_priority_spec;
+  bool cli_remove_non_official = false;
+  bool cli_radar_overlay = false;
+  bool cli_dump_official_priority = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4445,6 +4450,18 @@ int main(int argc, char** argv) {
       cli_preferred_languages = QString::fromUtf8(argv[++i]);
     } else if (a == "--dump-language") {
       cli_dump_language = true;
+    } else if (a == "--official-priority-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --official-priority-spec requires <file>\n");
+        return 2;
+      }
+      cli_official_priority_spec = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--remove-non-official") {
+      cli_remove_non_official = true;
+    } else if (a == "--radar-overlay") {
+      cli_radar_overlay = true;
+    } else if (a == "--dump-official-priority") {
+      cli_dump_official_priority = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4728,6 +4745,26 @@ int main(int argc, char** argv) {
   } else if (cli_has_preferred_languages) {
     lang_report.normalized_settings.preferred_languages =
         s100::parse_preferred_languages_csv(cli_preferred_languages.toStdString());
+  }
+  s100::OfficialPriorityReport op_report;
+  bool op_loaded = false;
+  if (!cli_official_priority_spec.isEmpty()) {
+    s100::OfficialPriorityScenario op_scenario;
+    std::string op_err;
+    if (!s100::load_official_priority_spec_file(
+            std::filesystem::path(cli_official_priority_spec.toStdString()),
+            &op_scenario, &op_err)) {
+      std::fprintf(stderr, "error: --official-priority-spec '%s': %s\n",
+                   cli_official_priority_spec.toUtf8().constData(), op_err.c_str());
+      return 2;
+    }
+    if (cli_remove_non_official) op_scenario.config.remove_non_official = true;
+    if (cli_radar_overlay) op_scenario.config.radar_overlay = true;
+    op_report = s100::evaluate_official_priority(op_scenario);
+    op_loaded = true;
+  } else if (cli_dump_official_priority) {
+    std::fprintf(stderr, "error: --dump-official-priority requires --official-priority-spec <file>\n");
+    return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -5561,6 +5598,45 @@ int main(int argc, char** argv) {
   }
   lang_panel->setVisible(false);
   split->addWidget(lang_panel);
+
+  // S-98 §9.1.1 / §9.2 / §12.11 Official & Priority panel (opt-in, collapsed by default, Ctrl+Shift+I)
+  auto* op_panel = new QWidget;
+  op_panel->setObjectName(QStringLiteral("op_panel"));
+  op_panel->setFixedWidth(320);
+  op_panel->setAutoFillBackground(true);
+  op_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* op_layout = new QVBoxLayout(op_panel);
+  op_layout->setContentsMargins(6, 6, 6, 6);
+  op_layout->setSpacing(6);
+  auto* op_header = new QHBoxLayout;
+  auto* op_title = new QLabel(QStringLiteral("<b>Official &amp; Priority</b>"));
+  auto* op_close = new QPushButton(QStringLiteral("×"));
+  op_close->setFixedSize(22, 22);
+  op_header->addWidget(op_title);
+  op_header->addStretch();
+  op_header->addWidget(op_close);
+  op_layout->addLayout(op_header);
+  auto* op_summary = new QLabel(QStringLiteral("Official: 0 | Non-Off: 0 | Rej: 0"));
+  op_summary->setWordWrap(true);
+  op_layout->addWidget(op_summary);
+  auto* op_scroll = new QScrollArea;
+  op_scroll->setWidgetResizable(true);
+  op_scroll->setFrameShape(QFrame::NoFrame);
+  auto* op_container = new QWidget;
+  auto* op_cards_layout = new QVBoxLayout(op_container);
+  op_cards_layout->setContentsMargins(2, 2, 2, 2);
+  op_cards_layout->setSpacing(8);
+  op_cards_layout->addStretch();
+  op_scroll->setWidget(op_container);
+  op_layout->addWidget(op_scroll, 1);
+  if (QStyle* op_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    op_panel->setStyle(op_fusion);
+    for (QWidget* w : op_panel->findChildren<QWidget*>()) {
+      w->setStyle(op_fusion);
+    }
+  }
+  op_panel->setVisible(false);
+  split->addWidget(op_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -7300,6 +7376,202 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_lang_split);
                      }
                    });
+  auto style_op_panel = [&palette_name, op_panel, op_scroll, op_container]() {
+    QColor bg, card_bg, table_bg, hdr_bg, fg, border;
+    if (palette_name == QStringLiteral("Night")) {
+      bg = QColor(14, 18, 24);
+      card_bg = QColor(20, 26, 34);
+      table_bg = QColor(16, 20, 28);
+      hdr_bg = QColor(26, 34, 44);
+      fg = QColor(205, 218, 232);
+      border = QColor(48, 60, 76);
+    } else if (palette_name == QStringLiteral("Dusk")) {
+      bg = QColor(46, 56, 70);
+      card_bg = QColor(56, 68, 84);
+      table_bg = QColor(50, 62, 76);
+      hdr_bg = QColor(64, 78, 96);
+      fg = QColor(228, 236, 246);
+      border = QColor(88, 104, 124);
+    } else {
+      bg = QColor(232, 240, 248);
+      card_bg = QColor(246, 250, 254);
+      table_bg = QColor(255, 255, 255);
+      hdr_bg = QColor(214, 228, 244);
+      fg = QColor(20, 30, 42);
+      border = QColor(168, 186, 206);
+    }
+    const QString qss = QStringLiteral(
+        "#op_panel { background-color: %1; color: %5; }"
+        "#op_panel QLabel { color: %5; background: transparent; }"
+        "#op_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#op_panel QScrollArea, #op_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#op_panel QFrame#op_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#op_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#op_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+                            .arg(bg.name(), card_bg.name(), table_bg.name(), hdr_bg.name(), fg.name(), border.name());
+    op_panel->setStyleSheet(qss);
+    QPalette opal = op_panel->palette();
+    opal.setColor(QPalette::Window, bg);
+    opal.setColor(QPalette::Base, table_bg);
+    opal.setColor(QPalette::AlternateBase, card_bg);
+    opal.setColor(QPalette::Button, card_bg);
+    opal.setColor(QPalette::WindowText, fg);
+    opal.setColor(QPalette::Text, fg);
+    opal.setColor(QPalette::ButtonText, fg);
+    op_panel->setPalette(opal);
+    op_scroll->setPalette(opal);
+    if (op_scroll->viewport()) {
+      op_scroll->viewport()->setAutoFillBackground(true);
+      op_scroll->viewport()->setPalette(opal);
+    }
+    op_container->setAutoFillBackground(true);
+    op_container->setPalette(opal);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) op_panel->setStyle(fusion);
+    for (QWidget* w : op_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(opal);
+    }
+  };
+  auto refresh_op_panel = [&op_report, op_summary, op_cards_layout, style_op_panel]() {
+    while (op_cards_layout->count() > 0) {
+      QLayoutItem* item = op_cards_layout->takeAt(0);
+      if (item->widget()) delete item->widget();
+      delete item;
+    }
+    op_summary->setText(
+        QStringLiteral("Official: %1 | Non-Off: %2 | Rej: %3")
+            .arg(op_report.official_count)
+            .arg(op_report.non_official_count)
+            .arg(op_report.rejected_count));
+
+    // Section 1: Trust & Radar Summary
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("op_card"));
+    sum_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 6, 6, 6);
+    sum_lay->setSpacing(4);
+    sum_lay->addWidget(new QLabel(QStringLiteral("<b>Trust &amp; Radar Summary</b>")));
+    auto* sum_lbl = new QLabel(
+        QStringLiteral("Official: %1 | Non-Official: %2 | Rejected: %3<br>"
+                       "Remove Non-Official: %4<br>"
+                       "RadarOverlay: %5 | Pos-Adjust Override: %6<br>"
+                       "Priority Inversions: %7<br>"
+                       "Notes: Mariner=Orange | Manufacturer=Yellow")
+            .arg(op_report.official_count)
+            .arg(op_report.non_official_count)
+            .arg(op_report.rejected_count)
+            .arg(op_report.config.remove_non_official ? QStringLiteral("ON") : QStringLiteral("OFF"))
+            .arg(op_report.config.radar_overlay ? QStringLiteral("ON") : QStringLiteral("OFF"))
+            .arg(op_report.config.radar_priority_override ? QStringLiteral("ON") : QStringLiteral("OFF"))
+            .arg(op_report.inversions.size()));
+    sum_lbl->setWordWrap(true);
+    sum_lay->addWidget(sum_lbl);
+    op_cards_layout->addWidget(sum_card);
+
+    // Section 2: Resources & Priority Stack Table
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("op_card"));
+    tbl_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 6, 6, 6);
+    tbl_lay->setSpacing(4);
+    tbl_lay->addWidget(new QLabel(QStringLiteral("<b>Resources &amp; Priority Stack Table</b>")));
+
+    struct Row { QString id; QString cls; QString role_p; QString radar; };
+    std::vector<Row> rows;
+    for (const auto& r : op_report.resource_assessments) {
+      QString cls = QStringLiteral("REJECTED");
+      if (r.verdict == s100::OfficialTrustVerdict::Official) {
+        cls = QStringLiteral("OFFICIAL");
+      } else if (r.verdict == s100::OfficialTrustVerdict::NonOfficial) {
+        cls = QStringLiteral("NON-OFF [CHCRID01]");
+      }
+      const QString st = r.spec.cert_st.empty() ? QStringLiteral("-") : QString::fromUtf8(r.spec.cert_st.c_str());
+      const QString prov = r.removed_by_filter ? QStringLiteral("REMOVED")
+                                               : QString::fromUtf8(r.provenance_tag.c_str());
+      rows.push_back({QString::fromUtf8(r.spec.id.c_str()), cls, st, prov});
+    }
+    for (const auto& pl : op_report.canonical_draw_stack) {
+      QString rpos = QStringLiteral("Off");
+      switch (pl.radar_placement) {
+        case s100::RadarPlacement::RadarOff: rpos = QStringLiteral("Off"); break;
+        case s100::RadarPlacement::BelowRadar: rpos = QStringLiteral("Below Radar"); break;
+        case s100::RadarPlacement::RadarPlane: rpos = QStringLiteral("RADAR"); break;
+        case s100::RadarPlacement::AboveRadar: rpos = QStringLiteral("Above Radar"); break;
+        case s100::RadarPlacement::BelowRadarElevated: rpos = QStringLiteral("Below (Elev)"); break;
+      }
+      rows.push_back({QString::fromUtf8(pl.spec.id.c_str()),
+                      QString::fromUtf8(pl.spec.label.c_str()),
+                      QStringLiteral("P%1").arg(static_cast<int>(pl.spec.priority_layer)),
+                      rpos});
+    }
+
+    if (rows.empty()) {
+      auto* none_lbl = new QLabel(QStringLiteral("No scenario loaded (--official-priority-spec)."));
+      none_lbl->setWordWrap(true);
+      tbl_lay->addWidget(none_lbl);
+    } else {
+      const int n = static_cast<int>(rows.size());
+      auto* tbl = new QTableWidget(n, 4);
+      tbl->setHorizontalHeaderLabels({QStringLiteral("ID"), QStringLiteral("Class"),
+                                      QStringLiteral("Role/P"), QStringLiteral("Radar/Status")});
+      tbl->verticalHeader()->setVisible(false);
+      tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+      tbl->setSelectionMode(QAbstractItemView::NoSelection);
+      tbl->setWordWrap(false);
+      tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+      tbl->horizontalHeader()->setStretchLastSection(true);
+      tbl->setColumnWidth(0, 56);
+      tbl->setColumnWidth(1, 86);
+      tbl->setColumnWidth(2, 48);
+      tbl->setColumnWidth(3, 76);
+      for (int r = 0; r < n; ++r) {
+        const auto& row = rows[static_cast<std::size_t>(r)];
+        tbl->setItem(r, 0, new QTableWidgetItem(row.id));
+        tbl->setItem(r, 1, new QTableWidgetItem(row.cls));
+        tbl->setItem(r, 2, new QTableWidgetItem(row.role_p));
+        tbl->setItem(r, 3, new QTableWidgetItem(row.radar));
+        tbl->setRowHeight(r, 22);
+      }
+      const int tbl_h = tbl->horizontalHeader()->sizeHint().height() + 23 * n + 16;
+      tbl->setFixedHeight(std::min(380, std::max(72, tbl_h)));
+      tbl_lay->addWidget(tbl);
+    }
+    op_cards_layout->addWidget(tbl_card);
+    op_cards_layout->addStretch();
+    style_op_panel();
+  };
+  auto relayout_op_split = [split, layer_list, op_panel]() {
+    if (!op_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = op_panel->maximumWidth() < 10000 ? op_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes;
+    for (int k = 0; k < split->count(); ++k) sizes.append(0);
+    if (sizes.size() >= 3) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int o_idx = split->indexOf(op_panel);
+      if (o_idx >= 0 && o_idx < sizes.size()) sizes[o_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(op_close, &QPushButton::clicked, op_panel,
+                   [op_panel]() { op_panel->setVisible(false); });
+  auto* op_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+I")), &win);
+  QObject::connect(op_shortcut, &QShortcut::activated, op_panel,
+                   [op_panel, refresh_op_panel, relayout_op_split, split]() {
+                     const bool show = !op_panel->isVisible();
+                     if (show) refresh_op_panel();
+                     op_panel->setVisible(show);
+                     if (show) {
+                       relayout_op_split();
+                       QTimer::singleShot(0, split, relayout_op_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -7624,6 +7896,10 @@ int main(int argc, char** argv) {
       if (lang_panel->isVisible()) {
         refresh_lang_panel();
       }
+      style_op_panel();
+      if (op_panel->isVisible()) {
+        refresh_op_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -7740,6 +8016,7 @@ int main(int argc, char** argv) {
     style_prj_panel();
     style_df_panel();
     style_lang_panel();
+    style_op_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -8649,6 +8926,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_language) {
     const std::string dump = s100::format_language_selection_text(lang_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (op_loaded) {
+    refresh_op_panel();
+    op_panel->setVisible(true);
+    relayout_op_split();
+    QTimer::singleShot(0, split, relayout_op_split);
+  }
+  if (cli_dump_official_priority) {
+    const std::string dump = s100::format_official_priority_text(op_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
