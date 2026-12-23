@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-UPDATE-STATUS-REPORT` 已正式 Closed（`9ef8aba` + CI [51248277974](https://github.com/MasterLivens/S100/actions/runs/51248277974) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-UPDATE-REVIEW`**（S-98 §12.12 + Appendix A 自动/手动更新高亮、Update Review 与 Mariner/Manufacturer Notes，含 4 场景截图门禁）。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-UPDATE-REVIEW` 已正式 Closed（`aa0f756` + CI [51252150039](https://github.com/MasterLivens/S100/actions/runs/51252150039) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-GRAPHICAL-INDEX`**（S-98 §12.5 + Appendix F 多产品 Graphical Indexes 与 GML Coverage Polygons，含 4 场景截图门禁）。
 
 ## 1. 负责人与角色
 
@@ -10,7 +10,7 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **`IHO-S100-UPDATE-REVIEW`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`update-review-contract.md`](update-review-contract.md)。CTest **`s100_update_review`** + **`viewer_update_review`**。 |
+| 当前 Active | **`IHO-S100-GRAPHICAL-INDEX`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`graphical-index-contract.md`](graphical-index-contract.md)。CTest **`s100_graphical_index`** + **`viewer_graphical_index`**。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
@@ -18,20 +18,20 @@
 | 项 | 值 |
 |----|----|
 | 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2026-12-23 12:47（Asia/Shanghai） |
-| 分支 | 本地 `arch-docs`（`IHO-S100-UPDATE-REVIEW` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
-| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-update-review/BRIEF.md` 冻结 `IHO-S100-UPDATE-REVIEW` 合同并同步 3 份核心文档（同时补录 `IHO-S100-UPDATE-STATUS-REPORT` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
+| 记录时间 | 2026-12-23 13:12（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（`IHO-S100-GRAPHICAL-INDEX` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
+| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-graphical-index/BRIEF.md` 冻结 `IHO-S100-GRAPHICAL-INDEX` 合同并同步 3 份核心文档（同时补录 `IHO-S100-UPDATE-REVIEW` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-23 12:47（Asia/Shanghai）对账：远端 `main` 现为 `9ef8aba`（`IHO-S100-UPDATE-STATUS-REPORT` 正式 Closed，CI 双绿）。本 Open 合同基于 `9ef8aba` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
+以下为 2026-12-23 13:12（Asia/Shanghai）对账：远端 `main` 现为 `aa0f756`（`IHO-S100-UPDATE-REVIEW` 正式 Closed，CI 双绿）。本 Open 合同基于 `aa0f756` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `9ef8aba1b1dee0935155ed417115050dbad7d263`（`IHO-S100-UPDATE-STATUS-REPORT` 合同+代码+测试+CI 合并交付）。CI [51248277974](https://github.com/MasterLivens/S100/actions/runs/51248277974) Ubuntu+Win 双绿（2026-12-23 12:40:13 / 12:41:37 Asia/Shanghai；Ubuntu 73/73，Windows 55/55 + 13 viewer tests = 68/68，均含 `s100_update_status_report` 与 `viewer_update_status_report` Passed）。 |
+| 远端 `origin/main` | `aa0f756bf0ea6982c8707df4a2f833341d21f4f7`（`IHO-S100-UPDATE-REVIEW` 合同+代码+测试+CI 合并交付）。CI [51252150039](https://github.com/MasterLivens/S100/actions/runs/51252150039) Ubuntu+Win 双绿（2026-12-23 13:06:53 / 13:06:26 Asia/Shanghai；Ubuntu 75/75，Windows 56/56 + 14 viewer tests = 70/70，均含 `s100_update_review` 与 `viewer_update_review` Passed）。 |
 | FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
-| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `9ef8aba`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
+| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `aa0f756`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
 | 前序 Closed | **`IHO-S100-UPDATE-STATUS-REPORT`**（`9ef8aba`）。**`IHO-S100-IMO-LEGEND`**（`e79375d`）。**`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
 
 ## 4. 当前文档工作与实现进度
@@ -433,4 +433,15 @@
 - **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
 - **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 4 场景对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
 - **未决选择：** 再下一项 TBD（交互式鼠标绘制工具 / Appendix A 安全等深线重评 / Chart 1 & `BLKADJ01` / 航线走廊过滤 / WLA Option 3 / S-411/S-412 / SECOM 不在本项，不提前起 case-id）。
+- **所有权确认：** 原团队继续（MIN YE 授权，2026-12-23）。
+
+### 2026-12-23 13:12（Asia/Shanghai）— `IHO-S100-UPDATE-REVIEW` 正式 Closed + 冻结 `IHO-S100-GRAPHICAL-INDEX` 合同（一刀一推本地交付）
+
+- **记录人：** SoftwareArchitecture
+- **已核实：** `origin/main` = `aa0f756bf0ea6982c8707df4a2f833341d21f4f7`（`IHO-S100-UPDATE-REVIEW` 正式 Closed，CI [51252150039](https://github.com/MasterLivens/S100/actions/runs/51252150039) 双绿：Ubuntu 13:06:53 75/75 / Windows 13:06:26 56/56 + 14 viewer tests = 70/70）。
+- **本轮产出（本地 `arch-docs`，不推送）：** 依据 Planner BRIEF `/workspace/research/iho-s100-graphical-index/BRIEF.md` 新增 `docs/graphical-index-contract.md`（rev 1，Open）并同步 `docs/testing/iho-ctest-case-ids.md`、`docs/PROJECT_STATUS.md`（同步补录 `IHO-S100-UPDATE-REVIEW` Closed）。
+- **架构冻结：** case-id = `IHO-S100-GRAPHICAL-INDEX`；纯 C++17 Qt-free 核心模块 `include/s100/graphical_index.hpp` + `src/core/graphical_index.cpp`（CTest `s100_graphical_index`）实现 S-98 Appendix F GML Coverage Polygon 解析（`<S100XC:boundingPolygon>`/`<gml:Polygon>` 外环 + `0..N` 内孔，EPSG:4326 `lat lon` → `(lon, lat)` 轴序转换、闭环与非法坐标校验，以及 `EX_GeographicBoundingBox` 回退）、S-98 §12.5.1/§12.5.2 多产品 Graphical Index 构建（只读 `SystemDatabase` `Installed` + 外部 `CATALOG.XML`/S-128 `AvailableNotInstalled` 去重、实线 vs 虚线 + `[Avail]`、按产品独立开关 `S-101`/`S-102`/`S-104`/`S-111`/`S-124`、Day/Dusk/Night 配色与确定性文本输出）；Qt6 Viewer（CTest `viewer_graphical_index`，Windows CI 精确放开 `^viewer_graphical_index$`，双平台 MUST NOT SKIP）opt-in 接入 `--graphical-index`/`--graphical-index-products`/`--graphical-index-catalog`/`--dump-graphical-index`（非法退码 `2`）与默认折叠 `Ctrl+G` 右侧 `320 px` 面板（Night 亮度 `< 60`，不向工具栏加宽控件，严格 `1280×800`）；截图导出变量 `S100_VIEWER_GRAPHICAL_INDEX_OUT_DIR`（4 场景对比图）；不改 `catalogues/`、`mm_to_px` 或 `pick.hpp`/`pick.cpp`，既有 75 项 CTest 零回归。
+- **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
+- **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 4 场景对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
+- **未决选择：** 再下一项 TBD（S-57 Dual-Fuel / 在线 SECOM 浏览下载 / Chart 1 & `BLKADJ01` / 航线走廊过滤与安全检查报警 / WLA Option 3 / S-411/S-412 不在本项，不提前起 case-id）。
 - **所有权确认：** 原团队继续（MIN YE 授权，2026-12-23）。
