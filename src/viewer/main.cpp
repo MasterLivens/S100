@@ -4325,8 +4325,10 @@ int main(int argc, char** argv) {
   split->addWidget(ur_panel);
 
   auto* gi_panel = new QWidget;
+  gi_panel->setObjectName(QStringLiteral("gi_panel"));
   gi_panel->setFixedWidth(320);
   gi_panel->setAutoFillBackground(true);
+  gi_panel->setAttribute(Qt::WA_StyledBackground, true);
   auto* gi_layout = new QVBoxLayout(gi_panel);
   gi_layout->setContentsMargins(6, 6, 6, 6);
   gi_layout->setSpacing(4);
@@ -4710,7 +4712,24 @@ int main(int argc, char** argv) {
       pick_panel->setStyleSheet(ss);
       navwarn_panel->setStyleSheet(ss);
       ur_panel->setStyleSheet(ss);
-      gi_panel->setStyleSheet(ss);
+      gi_panel->setStyleSheet(QStringLiteral("#gi_panel { background-color: %1; }").arg(bg.name()) + ss);
+      {
+        QPalette gpal = gi_panel->palette();
+        gpal.setColor(QPalette::Window, bg);
+        gpal.setColor(QPalette::Base, bg);
+        gpal.setColor(QPalette::AlternateBase, bg);
+        gpal.setColor(QPalette::Button, bg);
+        gpal.setColor(QPalette::WindowText, fg);
+        gpal.setColor(QPalette::Text, fg);
+        gpal.setColor(QPalette::ButtonText, fg);
+        gi_panel->setPalette(gpal);
+        gi_text->setPalette(gpal);
+        gi_text->viewport()->setPalette(gpal);
+        gi_text->viewport()->setAutoFillBackground(true);
+        for (QWidget* w : gi_panel->findChildren<QWidget*>()) {
+          w->setPalette(gpal);
+        }
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -4744,7 +4763,24 @@ int main(int argc, char** argv) {
     pick_panel->setStyleSheet(panel_ss);
     navwarn_panel->setStyleSheet(panel_ss);
     ur_panel->setStyleSheet(panel_ss);
-    gi_panel->setStyleSheet(panel_ss);
+    gi_panel->setStyleSheet(QStringLiteral("#gi_panel { background-color: %1; }").arg(bg.name()) + panel_ss);
+    {
+      QPalette gpal = gi_panel->palette();
+      gpal.setColor(QPalette::Window, bg);
+      gpal.setColor(QPalette::Base, bg);
+      gpal.setColor(QPalette::AlternateBase, bg);
+      gpal.setColor(QPalette::Button, bg);
+      gpal.setColor(QPalette::WindowText, fg);
+      gpal.setColor(QPalette::Text, fg);
+      gpal.setColor(QPalette::ButtonText, fg);
+      gi_panel->setPalette(gpal);
+      gi_text->setPalette(gpal);
+      gi_text->viewport()->setPalette(gpal);
+      gi_text->viewport()->setAutoFillBackground(true);
+      for (QWidget* w : gi_panel->findChildren<QWidget*>()) {
+        w->setPalette(gpal);
+      }
+    }
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
