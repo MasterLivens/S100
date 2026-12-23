@@ -74,6 +74,7 @@ add_library(s100_core
   src/core/update_review.cpp
   src/core/graphical_index.cpp
   src/core/alerts.cpp
+  src/core/display_calibration.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -222,6 +223,11 @@ add_executable(s100_alerts_route_check_tests tests/test_alerts_route_check.cpp)
 target_link_libraries(s100_alerts_route_check_tests PRIVATE s100_core)
 target_compile_definitions(s100_alerts_route_check_tests PRIVATE S100_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME s100_alerts_route_check COMMAND $<TARGET_FILE:s100_alerts_route_check_tests>)
+
+add_executable(s100_display_calibration_tests tests/test_display_calibration.cpp)
+target_link_libraries(s100_display_calibration_tests PRIVATE s100_core)
+target_compile_definitions(s100_display_calibration_tests PRIVATE S100_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_test(NAME s100_display_calibration COMMAND $<TARGET_FILE:s100_display_calibration_tests>)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -475,6 +481,15 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_alerts_route_check
     COMMAND $<TARGET_FILE:s100_viewer_alerts_route_check_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_alerts_route_check PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
+    TIMEOUT 120)
+
+  add_executable(s100_viewer_display_calibration_tests tests/test_viewer_display_calibration.cpp)
+  target_link_libraries(s100_viewer_display_calibration_tests PRIVATE Qt6::Widgets)
+  target_compile_definitions(s100_viewer_display_calibration_tests PRIVATE S100_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  add_test(NAME viewer_display_calibration
+    COMMAND $<TARGET_FILE:s100_viewer_display_calibration_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_display_calibration PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare

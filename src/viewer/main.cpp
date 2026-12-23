@@ -13,6 +13,7 @@
 #include "s100/update_review.hpp"
 #include "s100/graphical_index.hpp"
 #include "s100/alerts.hpp"
+#include "s100/display_calibration.hpp"
 #include <QShortcut>
 #include "s100/sysdb_pick_report.hpp"
 #include "s100/dataset_selection.hpp"
@@ -1053,6 +1054,34 @@ class MapWidget : public QWidget {
     return s100::format_alert_check_text(alert_result_);
   }
 
+  enum class CalibrationMode { Off, ColorTest, BlkAdj, Full };
+  void setCalibrationPcRoot(const std::filesystem::path& pc_root) {
+    cal_pc_root_ = pc_root;
+    rebuildCalibrationReport();
+  }
+  void setCalibrationPaletteName(const std::string& pal) {
+    cal_palette_name_ = pal;
+    rebuildCalibrationReport();
+    update();
+  }
+  void setCalibrationMode(CalibrationMode m) {
+    cal_mode_ = m;
+    rebuildCalibrationReport();
+    update();
+  }
+  CalibrationMode calibrationMode() const { return cal_mode_; }
+  void rebuildCalibrationReport() {
+    if (cal_pc_root_.empty()) return;
+    s100::LoadError err;
+    cal_report_ok_ = s100::build_display_calibration_report(
+        cal_pc_root_, cal_palette_name_.empty() ? "Day" : cal_palette_name_,
+        96.0, cal_report_, &err);
+  }
+  std::string formatDisplayCalibrationText() const {
+    if (!cal_report_ok_) return "Display Calibration: report unavailable\n";
+    return s100::format_display_calibration_text(cal_report_);
+  }
+
   s100::EcdisLegend buildEcdisLegend() {
     s100::LegendInput in;
     in.query_pos = legend_pos_override_.value_or(
@@ -1587,6 +1616,7 @@ protected:
     paintUpdateReviewOverlays(p, r);
     paintGraphicalIndexOverlays(p, r);
     paintAlertRouteOverlays(p, r);
+    paintDisplayCalibrationOverlays(p, r);
     paintImoElements(p, r, view_scale);
     paintNotRealTimeHud(p, r);
     if (!dump_text_boxes_path_.empty()) dump_text_boxes(texts);
@@ -1665,6 +1695,160 @@ protected:
       p.setPen(chblk);
       p.drawText(QPointF(r.right() - tb.width() - 6.0, ly), lbl);
     }
+    p.restore();
+  }
+
+  void paintDisplayCalibrationOverlays(QPainter& p, const QRectF& r) {
+    if (cal_mode_ == CalibrationMode::Off || !cal_report_ok_) return;
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, true);
+
+    const bool is_night = (cal_report_.palette_name == "Night");
+    const bool is_dusk = (cal_report_.palette_name == "Dusk");
+    const QColor frame_bg = is_night ? QColor(8, 10, 12, 235)
+                                     : (is_dusk ? QColor(28, 34, 40, 235)
+                                                : QColor(232, 238, 244, 238));
+    const QColor frame_border = is_night ? QColor(60, 72, 82)
+                                         : (is_dusk ? QColor(110, 125, 138)
+                                                    : QColor(70, 82, 94));
+    const QColor text_col = is_night ? QColor(120, 145, 160)
+                                     : (is_dusk ? QColor(195, 210, 220)
+                                                : QColor(15, 20, 26));
+
+    const bool show_color_test =
+        (cal_mode_ == CalibrationMode::ColorTest || cal_mode_ == CalibrationMode::Full);
+    const bool show_blkadj =
+        (cal_mode_ == CalibrationMode::BlkAdj || cal_mode_ == CalibrationMode::Full);
+
+    const double margin = 16.0;
+    const QRectF card(r.left() + margin, r.top() + margin,
+                      std::max(320.0, r.width() - 2.0 * margin),
+                      std::max(260.0, r.height() - 2.0 * margin));
+    p.fillRect(card, frame_bg);
+    p.setPen(QPen(frame_border, 1.5));
+    p.drawRect(card);
+
+    QFont title_font = p.font();
+    title_font.setPointSize(10);
+    title_font.setBold(true);
+    p.setFont(title_font);
+    p.setPen(text_col);
+    const QString hdr = QStringLiteral("S-98 §19 Display Calibration — %1 %2 (%3, 96 DPI)")
+                            .arg(QString::fromStdString(cal_report_.product_id),
+                                 QString::fromStdString(cal_report_.pc_version),
+                                 QString::fromStdString(cal_report_.palette_name));
+    p.drawText(QRectF(card.left() + 12.0, card.top() + 8.0, card.width() - 24.0, 22.0),
+               Qt::AlignLeft | Qt::AlignVCenter, hdr);
+
+    double cursor_y = card.top() + 36.0;
+
+    if (show_color_test) {
+      const double grid_h = show_blkadj ? std::min(360.0, card.height() * 0.56)
+                                        : std::max(220.0, card.height() - 56.0);
+      const double grid_w = card.width() - 24.0;
+      const double gap = 8.0;
+      const double sq_w = (grid_w - gap * 4.0) / 5.0;
+      const double sq_h = (grid_h - gap * 3.0) / 4.0;
+      const double diag_w = std::max(2.0, cal_report_.chksym.diagonal_px);
+
+      QFont sq_font = p.font();
+      sq_font.setPointSize(8);
+      sq_font.setBold(true);
+      p.setFont(sq_font);
+
+      for (const auto& sq : cal_report_.squares) {
+        const double x = card.left() + 12.0 + sq.spec.col * (sq_w + gap);
+        const double y = cursor_y + sq.spec.row * (sq_h + gap);
+        const QRectF sqr(x, y, sq_w, sq_h);
+        const QColor bg(sq.bg_rgb.r, sq.bg_rgb.g, sq.bg_rgb.b);
+        const QColor fg(sq.fg_rgb.r, sq.fg_rgb.g, sq.fg_rgb.b);
+        p.fillRect(sqr, bg);
+        p.setPen(QPen(fg, diag_w, Qt::SolidLine, Qt::FlatCap));
+        p.drawLine(QPointF(sqr.left() + 3.0, sqr.bottom() - 3.0),
+                   QPointF(sqr.right() - 3.0, sqr.top() + 3.0));
+        p.setPen(QPen(frame_border, 1.0));
+        p.drawRect(sqr);
+
+        const double bg_luma = 0.2126 * bg.red() + 0.7152 * bg.green() + 0.0722 * bg.blue();
+        p.setPen(bg_luma > 120.0 ? QColor(15, 18, 22) : QColor(170, 190, 205));
+        const QString lbl = QStringLiteral("#%1 %2/%3")
+                                .arg(sq.spec.number)
+                                .arg(QString::fromStdString(sq.spec.bg_token),
+                                     QString::fromStdString(sq.spec.fg_token));
+        p.drawText(QRectF(sqr.left() + 4.0, sqr.top() + 3.0, sqr.width() - 8.0, 16.0),
+                   Qt::AlignLeft | Qt::AlignTop, lbl);
+      }
+      cursor_y += grid_h + 14.0;
+    }
+
+    if (show_blkadj) {
+      const double box_h = std::max(120.0, card.bottom() - cursor_y - 12.0);
+      const QRectF blk_card(card.left() + 12.0, cursor_y, card.width() - 24.0, box_h);
+      p.setPen(QPen(frame_border, 1.0));
+      p.drawRect(blk_card);
+
+      QFont sub_font = p.font();
+      sub_font.setPointSize(9);
+      sub_font.setBold(true);
+      p.setFont(sub_font);
+
+      const double outer_px = std::max(40.0, cal_report_.blkadj.outer_px);
+      const double inner_px = std::max(24.0, cal_report_.blkadj.inner_px);
+      const double bx = blk_card.left() + 18.0;
+      const double by = blk_card.top() + std::max(26.0, (blk_card.height() - outer_px) * 0.5 + 8.0);
+      const QRectF outer_rect(bx, by, outer_px, outer_px);
+      const QRectF inner_rect(bx + (outer_px - inner_px) * 0.5,
+                              by + (outer_px - inner_px) * 0.5,
+                              inner_px, inner_px);
+      const QColor c_bkaj1(cal_report_.blkadj.bkaj1_rgb.r,
+                           cal_report_.blkadj.bkaj1_rgb.g,
+                           cal_report_.blkadj.bkaj1_rgb.b);
+      const QColor c_bkaj2(cal_report_.blkadj.bkaj2_rgb.r,
+                           cal_report_.blkadj.bkaj2_rgb.g,
+                           cal_report_.blkadj.bkaj2_rgb.b);
+      p.fillRect(outer_rect, c_bkaj1);
+      p.fillRect(inner_rect, c_bkaj2);
+      p.setPen(QPen(frame_border, 1.0));
+      p.drawRect(outer_rect);
+
+      p.setPen(text_col);
+      p.drawText(QRectF(bx, blk_card.top() + 5.0, 270.0, 18.0),
+                 Qt::AlignLeft | Qt::AlignVCenter,
+                 QStringLiteral("BLKADJ01 (20mm BKAJ1 / 12mm BKAJ2)"));
+
+      const double sx_base = blk_card.left() + std::max(280.0, blk_card.width() * 0.50);
+      const double sym_px = std::max(10.0, cal_report_.chksym.size_px);
+      const double sy = blk_card.top() + std::max(36.0, (blk_card.height() - sym_px) * 0.5);
+      const QRectF sym_rect(sx_base, sy, sym_px, sym_px);
+      const QColor c_chblk(cal_report_.chksym.chblk_rgb.r,
+                           cal_report_.chksym.chblk_rgb.g,
+                           cal_report_.chksym.chblk_rgb.b);
+      const QColor c_outlw(cal_report_.chksym.outlw_rgb.r,
+                           cal_report_.chksym.outlw_rgb.g,
+                           cal_report_.chksym.outlw_rgb.b);
+      p.fillRect(sym_rect, c_chblk);
+      p.setPen(QPen(c_outlw, 1.5));
+      p.drawRect(sym_rect);
+      p.setPen(QPen(text_col, 1.0));
+      p.drawLine(QPointF(sym_rect.left(), sym_rect.bottom() + 8.0),
+                 QPointF(sym_rect.right(), sym_rect.bottom() + 8.0));
+      p.drawLine(QPointF(sym_rect.left(), sym_rect.bottom() + 4.0),
+                 QPointF(sym_rect.left(), sym_rect.bottom() + 12.0));
+      p.drawLine(QPointF(sym_rect.right(), sym_rect.bottom() + 4.0),
+                 QPointF(sym_rect.right(), sym_rect.bottom() + 12.0));
+
+      p.drawText(QRectF(sx_base, blk_card.top() + 5.0, blk_card.right() - sx_base - 8.0, 18.0),
+                 Qt::AlignLeft | Qt::AlignVCenter,
+                 QStringLiteral("CHKSYM01 (5.0 x 5.0 mm, %1 px @ 96 DPI)")
+                     .arg(cal_report_.chksym.size_px, 0, 'f', 1));
+      p.drawText(QRectF(sym_rect.right() + 14.0, sy - 6.0,
+                        blk_card.right() - sym_rect.right() - 20.0, 42.0),
+                 Qt::AlignLeft | Qt::AlignVCenter,
+                 QStringLiteral("20/20 squares: %1\nBLKADJ01: %2")
+                     .arg(cal_report_.distinguishable_count == 20 ? "PASS" : "FAIL",
+                          cal_report_.blkadj.contrast_ok ? "OK" : "FAIL"));
+    }
+
     p.restore();
   }
 
@@ -3630,6 +3814,7 @@ public:
     paintUpdateReviewOverlays(p, r);
     paintGraphicalIndexOverlays(p, r);
     paintAlertRouteOverlays(p, r);
+    paintDisplayCalibrationOverlays(p, r);
     paintImoElements(p, r, view_scale);
     if (!dump_text_boxes_path_.empty()) dump_text_boxes(texts);
   }
@@ -3696,6 +3881,11 @@ public:
   bool alert_catalog_loaded_{false};
   s100::RouteAlertCheckRequest alert_request_{};
   s100::RouteAlertCheckResult alert_result_{};
+  std::filesystem::path cal_pc_root_;
+  std::string cal_palette_name_ = "Day";
+  CalibrationMode cal_mode_ = CalibrationMode::Off;
+  s100::DisplayCalibrationReport cal_report_;
+  bool cal_report_ok_ = false;
   std::string gi_palette_name_{"Day"};
   std::optional<s100::AutoUpdateDiffResult> auto_update_diff_;
   std::optional<s100::ManualUpdateStore> manual_update_store_;
@@ -3767,6 +3957,8 @@ int main(int argc, char** argv) {
   bool cli_alert_zoc_extend = false;
   QString cli_alert_hide_vg_arg;
   bool cli_dump_alerts = false;
+  MapWidget::CalibrationMode cli_cal_mode = MapWidget::CalibrationMode::Off;
+  bool cli_dump_calibration = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4102,6 +4294,28 @@ int main(int argc, char** argv) {
       cli_alert_hide_vg_arg = QString::fromLocal8Bit(argv[++i]);
     } else if (a == "--dump-alerts") {
       cli_dump_alerts = true;
+    } else if (a == "--calibration-mode") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --calibration-mode requires <off|color-test|blkadj|full>\n");
+        return 2;
+      }
+      const QString v = QString::fromLocal8Bit(argv[++i]).trimmed().toLower();
+      if (v == "off") {
+        cli_cal_mode = MapWidget::CalibrationMode::Off;
+      } else if (v == "color-test") {
+        cli_cal_mode = MapWidget::CalibrationMode::ColorTest;
+      } else if (v == "blkadj") {
+        cli_cal_mode = MapWidget::CalibrationMode::BlkAdj;
+      } else if (v == "full") {
+        cli_cal_mode = MapWidget::CalibrationMode::Full;
+      } else {
+        std::fprintf(stderr,
+                     "error: invalid --calibration-mode '%s' (expected off|color-test|blkadj|full)\n",
+                     v.toUtf8().constData());
+        return 2;
+      }
+    } else if (a == "--dump-calibration") {
+      cli_dump_calibration = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4743,6 +4957,36 @@ int main(int argc, char** argv) {
   }
   alert_panel->setVisible(false);
   split->addWidget(alert_panel);
+
+  auto* cal_panel = new QWidget;
+  cal_panel->setObjectName(QStringLiteral("cal_panel"));
+  cal_panel->setFixedWidth(320);
+  cal_panel->setAutoFillBackground(true);
+  cal_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* cal_layout = new QVBoxLayout(cal_panel);
+  cal_layout->setContentsMargins(6, 6, 6, 6);
+  cal_layout->setSpacing(4);
+  auto* cal_hdr = new QHBoxLayout;
+  auto* cal_title = new QLabel(QStringLiteral("Display Calibration"));
+  cal_title->setStyleSheet(QStringLiteral("font-weight: bold;"));
+  auto* cal_close = new QPushButton(QStringLiteral("×"));
+  cal_close->setFixedSize(22, 22);
+  cal_hdr->addWidget(cal_title);
+  cal_hdr->addStretch();
+  cal_hdr->addWidget(cal_close);
+  cal_layout->addLayout(cal_hdr);
+  auto* cal_text = new QPlainTextEdit;
+  cal_text->setReadOnly(true);
+  cal_text->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+  cal_layout->addWidget(cal_text, 1);
+  if (QStyle* cal_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    cal_panel->setStyle(cal_fusion);
+    for (QWidget* w : cal_panel->findChildren<QWidget*>()) {
+      w->setStyle(cal_fusion);
+    }
+  }
+  cal_panel->setVisible(false);
+  split->addWidget(cal_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -4906,6 +5150,40 @@ int main(int argc, char** argv) {
                      if (show) {
                        relayout_alert_split();
                        QTimer::singleShot(0, split, relayout_alert_split);
+                     }
+                   });
+  auto refresh_cal_panel = [map, cal_text]() {
+    map->rebuildCalibrationReport();
+    cal_text->setPlainText(QString::fromStdString(map->formatDisplayCalibrationText()));
+  };
+  auto relayout_cal_split = [split, layer_list, cal_panel]() {
+    if (!cal_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1262;
+    const int lw = std::max(220, layer_list->width() > 0 ? layer_list->width() : 256);
+    const int rw = cal_panel->maximumWidth() < 10000 ? cal_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (sizes.size() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+    }
+    const int c_idx = split->indexOf(cal_panel);
+    if (c_idx >= 0 && c_idx < sizes.size()) {
+      sizes[c_idx] = rw;
+    }
+    split->setSizes(sizes);
+  };
+  QObject::connect(cal_close, &QPushButton::clicked, cal_panel,
+                   [cal_panel]() { cal_panel->setVisible(false); });
+  auto* cal_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_K), &win);
+  QObject::connect(cal_shortcut, &QShortcut::activated, cal_panel,
+                   [cal_panel, refresh_cal_panel, relayout_cal_split, split]() {
+                     const bool show = !cal_panel->isVisible();
+                     if (show) refresh_cal_panel();
+                     cal_panel->setVisible(show);
+                     if (show) {
+                       relayout_cal_split();
+                       QTimer::singleShot(0, split, relayout_cal_split);
                      }
                    });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
@@ -5093,6 +5371,7 @@ int main(int argc, char** argv) {
     palette_name = name;
     map->setPalette(palette);  // remaps SVG/cache; does not re-portray
     map->setUpdateReviewPaletteName(palette_name.toStdString());
+    map->setCalibrationPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
     auto style_pick = [&](const ColorPalette& pal) {
       const QColor bg = pal.by_token.contains(QStringLiteral("UIBCK"))
@@ -5159,6 +5438,28 @@ int main(int argc, char** argv) {
         for (QWidget* w : alert_panel->findChildren<QWidget*>()) {
           w->setPalette(apal);
         }
+      }
+      cal_panel->setStyleSheet(QStringLiteral("#cal_panel { background-color: %1; }").arg(bg.name()) + ss);
+      {
+        QPalette cpal = cal_panel->palette();
+        cpal.setColor(QPalette::Window, bg);
+        cpal.setColor(QPalette::Base, bg);
+        cpal.setColor(QPalette::AlternateBase, bg);
+        cpal.setColor(QPalette::Button, bg);
+        cpal.setColor(QPalette::WindowText, fg);
+        cpal.setColor(QPalette::Text, fg);
+        cpal.setColor(QPalette::ButtonText, fg);
+        cal_panel->setPalette(cpal);
+        cal_text->setPalette(cpal);
+        cal_text->viewport()->setPalette(cpal);
+        cal_text->viewport()->setAutoFillBackground(true);
+        for (QWidget* w : cal_panel->findChildren<QWidget*>()) {
+          w->setPalette(cpal);
+        }
+      }
+      map->setCalibrationPaletteName(name.toStdString());
+      if (cal_panel->isVisible()) {
+        refresh_cal_panel();
       }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
@@ -5231,6 +5532,24 @@ int main(int argc, char** argv) {
       alert_text->viewport()->setAutoFillBackground(true);
       for (QWidget* w : alert_panel->findChildren<QWidget*>()) {
         w->setPalette(apal);
+      }
+    }
+    cal_panel->setStyleSheet(QStringLiteral("#cal_panel { background-color: %1; }").arg(bg.name()) + panel_ss);
+    {
+      QPalette cpal = cal_panel->palette();
+      cpal.setColor(QPalette::Window, bg);
+      cpal.setColor(QPalette::Base, bg);
+      cpal.setColor(QPalette::AlternateBase, bg);
+      cpal.setColor(QPalette::Button, bg);
+      cpal.setColor(QPalette::WindowText, fg);
+      cpal.setColor(QPalette::Text, fg);
+      cpal.setColor(QPalette::ButtonText, fg);
+      cal_panel->setPalette(cpal);
+      cal_text->setPalette(cpal);
+      cal_text->viewport()->setPalette(cpal);
+      cal_text->viewport()->setAutoFillBackground(true);
+      for (QWidget* w : cal_panel->findChildren<QWidget*>()) {
+        w->setPalette(cpal);
       }
     }
     usr_panel->setStyleSheet(panel_ss);
@@ -5994,6 +6313,29 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_alerts) {
     const std::string dump = map->formatAlertCheckText();
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  {
+    std::filesystem::path cal_pc_root = pc_path.isEmpty()
+                                            ? std::filesystem::path(catalogue_stdstring(S100_DEFAULT_PC))
+                                            : std::filesystem::path(pc_path.toStdString());
+    map->setCalibrationPcRoot(cal_pc_root);
+    map->setCalibrationPaletteName(palette_name.toStdString());
+  }
+  if (cli_cal_mode != MapWidget::CalibrationMode::Off) {
+    map->setCalibrationMode(cli_cal_mode);
+    refresh_cal_panel();
+    cal_panel->setVisible(true);
+    relayout_cal_split();
+    QTimer::singleShot(0, split, relayout_cal_split);
+  }
+  if (cli_dump_calibration) {
+    const std::string dump = map->formatDisplayCalibrationText();
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
