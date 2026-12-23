@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-ALERTS-ROUTE-CHECK` 已正式 Closed（`2d2a6b2` + CI [51287775321](https://github.com/MasterLivens/S100/actions/runs/51287775321) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-DISPLAY-CALIBRATION`**（S-98 §19.3–§19.6 ECDIS 显示校准、20 格色彩辨识测试图与 `BLKADJ01`/`CHKSYM01` 核验，含 4 场景截图门禁）。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-DISPLAY-CALIBRATION` 已正式 Closed（`09b91e7` + CI [51292987102](https://github.com/MasterLivens/S100/actions/runs/51292987102) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-SUPPORT-FILES`**（S-98 §21 & §15.2 / S-100 Part 17 数据集支持文件管理与夜视安全面板展示，含 4 场景截图门禁）。
 
 ## 1. 负责人与角色
 
@@ -10,7 +10,7 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **`IHO-S100-DISPLAY-CALIBRATION`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`display-calibration-contract.md`](display-calibration-contract.md)。CTest **`s100_display_calibration`** + **`viewer_display_calibration`**。 |
+| 当前 Active | **`IHO-S100-SUPPORT-FILES`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`support-files-contract.md`](support-files-contract.md)。CTest **`s100_support_files`** + **`viewer_support_files`**。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
@@ -18,20 +18,20 @@
 | 项 | 值 |
 |----|----|
 | 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2026-12-23 16:45（Asia/Shanghai） |
-| 分支 | 本地 `arch-docs`（`IHO-S100-DISPLAY-CALIBRATION` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
-| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-display-calibration/BRIEF.md` 冻结 `IHO-S100-DISPLAY-CALIBRATION` 合同并同步 3 份核心文档（同时补录 `IHO-S100-ALERTS-ROUTE-CHECK` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
+| 记录时间 | 2026-12-23 17:18（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（`IHO-S100-SUPPORT-FILES` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
+| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-support-files/BRIEF.md` 冻结 `IHO-S100-SUPPORT-FILES` 合同并同步 3 份核心文档（同时补录 `IHO-S100-DISPLAY-CALIBRATION` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-23 16:45（Asia/Shanghai）对账：远端 `main` 现为 `2d2a6b2`（`IHO-S100-ALERTS-ROUTE-CHECK` 正式 Closed，CI 双绿）。本 Open 合同基于 `2d2a6b2` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
+以下为 2026-12-23 17:18（Asia/Shanghai）对账：远端 `main` 现为 `09b91e7`（`IHO-S100-DISPLAY-CALIBRATION` 正式 Closed，CI 双绿）。本 Open 合同基于 `09b91e7` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `2d2a6b231f7d88835e950eb735860e235335368a`（`IHO-S100-ALERTS-ROUTE-CHECK` 合同+代码+测试+CI 合并交付）。CI [51287775321](https://github.com/MasterLivens/S100/actions/runs/51287775321) Ubuntu+Win 双绿（2026-12-23 16:38:57 / 16:39:50 Asia/Shanghai；Ubuntu 79/79，Windows 58/58 + 16 viewer tests = 74/74，均含 `s100_alerts_route_check` 与 `viewer_alerts_route_check` Passed）。 |
+| 远端 `origin/main` | `09b91e7c507d861e0d2033b2cc75363a7b246408`（`IHO-S100-DISPLAY-CALIBRATION` 合同+代码+测试+CI 合并交付）。CI [51292987102](https://github.com/MasterLivens/S100/actions/runs/51292987102) Ubuntu+Win 双绿（2026-12-23 17:07:40 / 17:11:09 Asia/Shanghai；Ubuntu 81/81，Windows 59/59 + 17 viewer tests = 76/76，均含 `s100_display_calibration` 与 `viewer_display_calibration` Passed）。 |
 | FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
-| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `2d2a6b2`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
+| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `09b91e7`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
 | 前序 Closed | **`IHO-S100-UPDATE-STATUS-REPORT`**（`9ef8aba`）。**`IHO-S100-IMO-LEGEND`**（`e79375d`）。**`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
 
 ## 4. 当前文档工作与实现进度
@@ -466,4 +466,15 @@
 - **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
 - **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 4 场景对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
 - **未决选择：** 再下一项 TBD（S-164 外部 Chart 1 多图幅 Exchange Set / S-57 Dual-Fuel Chart 1 / 硬件 DDC-CI·ICC 校准驱动不在本项，不提前起 case-id）。
+- **所有权确认：** 原团队继续（MIN YE 授权，2026-12-23）。
+
+### 2026-12-23 17:18（Asia/Shanghai）— `IHO-S100-DISPLAY-CALIBRATION` 正式 Closed + 冻结 `IHO-S100-SUPPORT-FILES` 合同（一刀一推本地交付）
+
+- **记录人：** SoftwareArchitecture
+- **已核实：** `origin/main` = `09b91e7c507d861e0d2033b2cc75363a7b246408`（`IHO-S100-DISPLAY-CALIBRATION` 正式 Closed，CI [51292987102](https://github.com/MasterLivens/S100/actions/runs/51292987102) 双绿：Ubuntu 17:07:40 81/81 / Windows 17:11:09 59/59 + 17 viewer tests = 76/76）。
+- **本轮产出（本地 `arch-docs`，不推送）：** 依据 Planner BRIEF `/workspace/research/iho-s100-support-files/BRIEF.md` 新增 `docs/support-files-contract.md`（rev 1，Open）并同步 `docs/testing/iho-ctest-case-ids.md`、`docs/PROJECT_STATUS.md`（同步补录 `IHO-S100-DISPLAY-CALIBRATION` Closed）。
+- **架构冻结：** case-id = `IHO-S100-SUPPORT-FILES`；纯 C++17 Qt-free 核心模块 `include/s100/support_files.hpp` + `src/core/support_files.cpp`（CTest `s100_support_files`）实现 `CATALOG.XML` `S100_SupportFileDiscoveryMetadata` 命名空间容错解析、S-98 §21.2 `new`/`replacement`/`deletion` 状态机与跨数据集/要素共享引用计数删除保护（`RetainedInUse`）、要素属性反查（`fileReference`/`pictorialRepresentation`/`textContent`/`supportFile`）、UTF-8 文本安全读取与控制字符清理、`TIFF`/`JPEG2000`/`PNG`/`JPEG` 魔数嗅探及 `PDF/AorUA` 夜视警告与确定性文本报告；Qt6 Viewer（CTest `viewer_support_files`，Windows CI 精确放开 `^viewer_support_files$`，双平台 MUST NOT SKIP）opt-in 接入 `--support-catalog`/`--support-file`/`--dump-support-files`（非法退码 `2`）与默认折叠 `Ctrl+Shift+S` 右侧 `320 px` Fusion 暗色面板 + `split->setSizes` 排布 + S-98 §15.2 Day/Dusk/Night 图像亮度衰减（Night 面板均值亮度 `< 60`，不向工具栏加宽控件，严格 `1280×800`）；截图导出变量 `S100_VIEWER_SUPPORT_FILES_OUT_DIR`（4 场景对比图）；不改 `catalogues/`、全局 `mm_to_px`、`pick.*`、`sysdb.*` 或 `exchange_set.hpp` 既有接口，既有 81 项 CTest 零回归。
+- **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
+- **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 4 场景对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
+- **未决选择：** 再下一项 TBD（Part 18 Language Packs / `VIDEO`·PDF·`XSLT` 执行 / S-57 双燃料支持文件 / 远程下载不在本项，不提前起 case-id）。
 - **所有权确认：** 原团队继续（MIN YE 授权，2026-12-23）。
