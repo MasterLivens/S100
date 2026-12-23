@@ -12,6 +12,7 @@
 #include "s100/update_status_report.hpp"
 #include "s100/update_review.hpp"
 #include "s100/graphical_index.hpp"
+#include "s100/alerts.hpp"
 #include <QShortcut>
 #include "s100/sysdb_pick_report.hpp"
 #include "s100/dataset_selection.hpp"
@@ -1023,6 +1024,35 @@ class MapWidget : public QWidget {
     return s100::format_graphical_index_text(graphical_index_, graphical_index_filter_);
   }
 
+  void setAlertCatalog(const s100::AlertCatalog& cat) {
+    alert_catalog_ = cat;
+    alert_catalog_loaded_ = true;
+    rebuildRouteAlerts();
+  }
+  void setAlertCheckRequest(const s100::RouteAlertCheckRequest& req) {
+    alert_request_ = req;
+    rebuildRouteAlerts();
+    update();
+  }
+  const s100::RouteAlertCheckRequest& alertCheckRequest() const { return alert_request_; }
+  const s100::RouteAlertCheckResult& alertCheckResult() const { return alert_result_; }
+  void setAlertZocExtend(bool on) {
+    alert_request_.zoc_extend = on;
+    rebuildRouteAlerts();
+    update();
+  }
+  void rebuildRouteAlerts() {
+    if (!alert_catalog_loaded_ || alert_request_.mode == s100::AlertCheckMode::Off || !dataset_) {
+      alert_result_ = s100::RouteAlertCheckResult{};
+      alert_result_.mode = alert_request_.mode;
+      return;
+    }
+    alert_result_ = s100::evaluate_route_alerts(alert_catalog_, *dataset_, instructions_, alert_request_);
+  }
+  std::string formatAlertCheckText() const {
+    return s100::format_alert_check_text(alert_result_);
+  }
+
   s100::EcdisLegend buildEcdisLegend() {
     s100::LegendInput in;
     in.query_pos = legend_pos_override_.value_or(
@@ -1556,6 +1586,7 @@ protected:
     paintGraticule(p, r);
     paintUpdateReviewOverlays(p, r);
     paintGraphicalIndexOverlays(p, r);
+    paintAlertRouteOverlays(p, r);
     paintImoElements(p, r, view_scale);
     paintNotRealTimeHud(p, r);
     if (!dump_text_boxes_path_.empty()) dump_text_boxes(texts);
@@ -1634,6 +1665,152 @@ protected:
       p.setPen(chblk);
       p.drawText(QPointF(r.right() - tb.width() - 6.0, ly), lbl);
     }
+    p.restore();
+  }
+
+  void paintAlertRouteOverlays(QPainter& p, const QRectF& r) {
+    if (alert_result_.mode == s100::AlertCheckMode::Off) return;
+
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, true);
+
+    const bool is_night = (gi_palette_name_ == "Night");
+    const bool is_dusk = (gi_palette_name_ == "Dusk");
+
+    auto draw_poly = [&](const std::vector<s100::Point>& pts, const QPen& pen, const QBrush& brush) {
+      if (pts.size() < 3) return;
+      QPolygonF qpoly;
+      qpoly.reserve(static_cast<int>(pts.size()));
+      for (const auto& pt : pts) {
+        qpoly.append(project(r, west_, south_, east_, north_, pt.lon, pt.lat));
+      }
+      p.setPen(pen);
+      p.setBrush(brush);
+      p.drawPolygon(qpoly);
+    };
+
+    // 1. ZOC extended outer envelope (if applied)
+    if (alert_result_.zoc.applied && alert_result_.check_polygon.size() >= 3) {
+      const QColor z_stroke = is_night ? QColor(180, 130, 30, 210)
+                                       : (is_dusk ? QColor(220, 165, 45, 220) : QColor(210, 120, 0, 230));
+      const QColor z_fill = is_night ? QColor(180, 130, 30, 35)
+                                     : (is_dusk ? QColor(220, 165, 45, 40) : QColor(255, 190, 40, 45));
+      QPen zpen(z_stroke, 2.0, Qt::DashLine);
+      zpen.setDashPattern({6.0, 4.0});
+      draw_poly(alert_result_.check_polygon, zpen, QBrush(z_fill));
+    }
+
+    // 2. Base corridor / look-ahead buffer
+    if (alert_result_.base_polygon.size() >= 3) {
+      const QColor b_stroke = is_night ? QColor(70, 145, 200, 220)
+                                       : (is_dusk ? QColor(90, 175, 230, 225) : QColor(25, 118, 210, 235));
+      const QColor b_fill = is_night ? QColor(50, 115, 170, 40)
+                                     : (is_dusk ? QColor(70, 150, 210, 45) : QColor(33, 150, 243, 50));
+      draw_poly(alert_result_.base_polygon, QPen(b_stroke, 2.0), QBrush(b_fill));
+    }
+
+    // 3. Centerline (route legs or own-ship heading vector)
+    if (alert_result_.check_centerline.size() >= 2) {
+      const QColor c_line = is_night ? QColor(120, 195, 235, 230)
+                                     : (is_dusk ? QColor(145, 215, 250, 235) : QColor(13, 71, 161, 240));
+      QPolygonF qline;
+      for (const auto& pt : alert_result_.check_centerline) {
+        qline.append(project(r, west_, south_, east_, north_, pt.lon, pt.lat));
+      }
+      p.setPen(QPen(c_line, 2.4));
+      p.setBrush(Qt::NoBrush);
+      p.drawPolyline(qline);
+      p.setBrush(c_line);
+      for (int i = 0; i < qline.size(); ++i) {
+        p.drawEllipse(qline[i], i == 0 ? 5.0 : 3.5, i == 0 ? 5.0 : 3.5);
+      }
+    }
+
+    // 4. S-98 §16 highlights (already ordered Alert before Indication)
+    for (const auto& hl : alert_result_.highlights) {
+      QColor stroke;
+      QColor fill;
+      Qt::PenStyle pstyle = Qt::SolidLine;
+      double width = 3.0;
+      switch (hl.priority) {
+        case s100::AlertPriority::Alarm:
+          stroke = is_night ? QColor(200, 40, 40, 240) : QColor(229, 57, 53, 245);
+          fill = is_night ? QColor(200, 40, 40, 75) : QColor(229, 57, 53, 85);
+          width = 3.4;
+          break;
+        case s100::AlertPriority::Warning:
+          stroke = is_night ? QColor(195, 105, 20, 235) : QColor(245, 124, 0, 245);
+          fill = is_night ? QColor(195, 105, 20, 70) : QColor(245, 124, 0, 80);
+          width = 3.0;
+          break;
+        case s100::AlertPriority::Caution:
+          stroke = is_night ? QColor(185, 160, 25, 230) : QColor(235, 195, 15, 240);
+          fill = is_night ? QColor(185, 160, 25, 65) : QColor(253, 216, 53, 75);
+          width = 2.8;
+          break;
+        case s100::AlertPriority::Indication:
+          stroke = is_night ? QColor(140, 65, 185, 225) : QColor(156, 39, 176, 235);
+          fill = is_night ? QColor(140, 65, 185, 55) : QColor(171, 71, 188, 65);
+          pstyle = Qt::DashLine;
+          width = 2.4;
+          break;
+      }
+      QPen hpen(stroke, width, pstyle);
+      for (const auto& g : hl.geometries) {
+        switch (g.kind) {
+          case s100::GeometryKind::Empty:
+            break;
+          case s100::GeometryKind::Point: {
+            const QPointF pt = project(r, west_, south_, east_, north_, g.point.lon, g.point.lat);
+            p.setPen(hpen);
+            p.setBrush(fill);
+            p.drawEllipse(pt, 9.0, 9.0);
+            break;
+          }
+          case s100::GeometryKind::MultiPoint: {
+            p.setPen(hpen);
+            p.setBrush(fill);
+            for (const auto& mp : g.multipoint) {
+              const QPointF pt = project(r, west_, south_, east_, north_, mp.lon, mp.lat);
+              p.drawEllipse(pt, 7.0, 7.0);
+            }
+            break;
+          }
+          case s100::GeometryKind::LineString: {
+            if (g.line.size() < 2) break;
+            QPolygonF ql;
+            ql.reserve(static_cast<int>(g.line.size()));
+            for (const auto& pt : g.line) {
+              ql.append(project(r, west_, south_, east_, north_, pt.lon, pt.lat));
+            }
+            p.setPen(hpen);
+            p.setBrush(Qt::NoBrush);
+            p.drawPolyline(ql);
+            break;
+          }
+          case s100::GeometryKind::Polygon: {
+            if (g.polygon.empty()) break;
+            QPainterPath path;
+            path.setFillRule(Qt::OddEvenFill);
+            for (const auto& ring : g.polygon) {
+              if (ring.points.size() < 3) continue;
+              QPolygonF qp;
+              qp.reserve(static_cast<int>(ring.points.size()));
+              for (const auto& pt : ring.points) {
+                qp.append(project(r, west_, south_, east_, north_, pt.lon, pt.lat));
+              }
+              path.addPolygon(qp);
+              path.closeSubpath();
+            }
+            p.setPen(hpen);
+            p.setBrush(fill);
+            p.drawPath(path);
+            break;
+          }
+        }
+      }
+    }
+
     p.restore();
   }
 
@@ -3452,6 +3629,7 @@ public:
     paintGraticule(p, r);
     paintUpdateReviewOverlays(p, r);
     paintGraphicalIndexOverlays(p, r);
+    paintAlertRouteOverlays(p, r);
     paintImoElements(p, r, view_scale);
     if (!dump_text_boxes_path_.empty()) dump_text_boxes(texts);
   }
@@ -3514,6 +3692,10 @@ public:
   s100::GraphicalIndexFilter graphical_index_filter_{};
   std::vector<s100::GraphicalIndexEntry> graphical_index_catalog_entries_{};
   s100::GraphicalIndex graphical_index_{};
+  s100::AlertCatalog alert_catalog_{};
+  bool alert_catalog_loaded_{false};
+  s100::RouteAlertCheckRequest alert_request_{};
+  s100::RouteAlertCheckResult alert_result_{};
   std::string gi_palette_name_{"Day"};
   std::optional<s100::AutoUpdateDiffResult> auto_update_diff_;
   std::optional<s100::ManualUpdateStore> manual_update_store_;
@@ -3576,6 +3758,15 @@ int main(int argc, char** argv) {
   QString cli_gi_products_arg;
   std::vector<QString> cli_gi_catalog_paths;
   bool cli_dump_gi = false;
+  s100::AlertCheckMode cli_alert_mode = s100::AlertCheckMode::Off;
+  bool cli_alert_mode_set = false;
+  QString cli_route_arg;
+  QString cli_own_ship_arg;
+  double cli_lookahead_min = 10.0;
+  double cli_cross_track_m = 200.0;
+  bool cli_alert_zoc_extend = false;
+  QString cli_alert_hide_vg_arg;
+  bool cli_dump_alerts = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -3853,6 +4044,64 @@ int main(int argc, char** argv) {
       cli_gi_catalog_paths.push_back(QString::fromLocal8Bit(argv[++i]));
     } else if (a == "--dump-graphical-index") {
       cli_dump_gi = true;
+    } else if (a == "--alert-mode") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --alert-mode requires <off|plan|monitor>\n");
+        return 2;
+      }
+      const std::string val = argv[++i];
+      if (!s100::parse_alert_check_mode(val, cli_alert_mode)) {
+        std::fprintf(stderr, "error: invalid --alert-mode '%s' (expected off|plan|monitor)\n",
+                     val.c_str());
+        return 2;
+      }
+      cli_alert_mode_set = true;
+    } else if (a == "--route") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --route requires <lon,lat;lon,lat;...>\n");
+        return 2;
+      }
+      cli_route_arg = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--own-ship") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --own-ship requires <lon,lat,course_deg,speed_kn>\n");
+        return 2;
+      }
+      cli_own_ship_arg = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--lookahead-min") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --lookahead-min requires <minutes>\n");
+        return 2;
+      }
+      bool ok = false;
+      const double v = QString::fromLocal8Bit(argv[++i]).toDouble(&ok);
+      if (!ok || !std::isfinite(v) || v <= 0.0) {
+        std::fprintf(stderr, "error: --lookahead-min must be a finite number > 0\n");
+        return 2;
+      }
+      cli_lookahead_min = v;
+    } else if (a == "--cross-track-m") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --cross-track-m requires <meters>\n");
+        return 2;
+      }
+      bool ok = false;
+      const double v = QString::fromLocal8Bit(argv[++i]).toDouble(&ok);
+      if (!ok || !std::isfinite(v) || v < 0.0) {
+        std::fprintf(stderr, "error: --cross-track-m must be a finite number >= 0\n");
+        return 2;
+      }
+      cli_cross_track_m = v;
+    } else if (a == "--alert-zoc-extend") {
+      cli_alert_zoc_extend = true;
+    } else if (a == "--alert-hide-vg") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --alert-hide-vg requires <csv>\n");
+        return 2;
+      }
+      cli_alert_hide_vg_arg = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--dump-alerts") {
+      cli_dump_alerts = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -3938,6 +4187,80 @@ int main(int argc, char** argv) {
       ignore_scamin = true;
     } else if (cell.isEmpty()) cell = a;
   }
+  // Validate Alerts & Route Check CLI arguments (S-98 §12.10.2-12.10.5 & §16).
+  s100::RouteAlertCheckRequest cli_alert_req;
+  cli_alert_req.mode = cli_alert_mode;
+  cli_alert_req.cross_track_m = cli_cross_track_m;
+  cli_alert_req.zoc_extend = cli_alert_zoc_extend;
+  if (!cli_route_arg.isEmpty()) {
+    const QStringList segs = cli_route_arg.split(';', Qt::SkipEmptyParts);
+    if (segs.size() < 2) {
+      std::fprintf(stderr, "error: --route requires at least 2 lon,lat waypoints separated by ';'\n");
+      return 2;
+    }
+    for (const QString& seg : segs) {
+      const QStringList xy = seg.trimmed().split(',');
+      if (xy.size() != 2) {
+        std::fprintf(stderr, "error: invalid --route waypoint '%s' (expected lon,lat)\n",
+                     seg.toUtf8().constData());
+        return 2;
+      }
+      bool ok1 = false, ok2 = false;
+      const double lon = xy[0].trimmed().toDouble(&ok1);
+      const double lat = xy[1].trimmed().toDouble(&ok2);
+      if (!ok1 || !ok2 || !std::isfinite(lon) || !std::isfinite(lat) ||
+          lon < -180.0 || lon > 180.0 || lat < -90.0 || lat > 90.0) {
+        std::fprintf(stderr, "error: invalid --route coordinates '%s'\n", seg.toUtf8().constData());
+        return 2;
+      }
+      cli_alert_req.route.push_back({lon, lat});
+    }
+  }
+  if (!cli_own_ship_arg.isEmpty()) {
+    const QStringList parts = cli_own_ship_arg.split(',');
+    if (parts.size() != 4) {
+      std::fprintf(stderr, "error: --own-ship requires <lon,lat,course_deg,speed_kn>\n");
+      return 2;
+    }
+    bool ok1 = false, ok2 = false, ok3 = false, ok4 = false;
+    const double lon = parts[0].trimmed().toDouble(&ok1);
+    const double lat = parts[1].trimmed().toDouble(&ok2);
+    const double cog = parts[2].trimmed().toDouble(&ok3);
+    const double sog = parts[3].trimmed().toDouble(&ok4);
+    if (!ok1 || !ok2 || !ok3 || !ok4 ||
+        !std::isfinite(lon) || !std::isfinite(lat) || !std::isfinite(cog) || !std::isfinite(sog) ||
+        lon < -180.0 || lon > 180.0 || lat < -90.0 || lat > 90.0 || sog < 0.0) {
+      std::fprintf(stderr, "error: invalid --own-ship '%s'\n", cli_own_ship_arg.toUtf8().constData());
+      return 2;
+    }
+    cli_alert_req.own_ship = {lon, lat, cog, sog, cli_lookahead_min, true};
+  }
+  if (!cli_alert_hide_vg_arg.isEmpty()) {
+    const QStringList items = cli_alert_hide_vg_arg.split(',', Qt::SkipEmptyParts);
+    if (items.isEmpty()) {
+      std::fprintf(stderr, "error: --alert-hide-vg requires comma-separated integer viewingGroups\n");
+      return 2;
+    }
+    for (const QString& it : items) {
+      bool ok = false;
+      const int vg = it.trimmed().toInt(&ok);
+      if (!ok || vg <= 0) {
+        std::fprintf(stderr, "error: invalid --alert-hide-vg token '%s'\n", it.toUtf8().constData());
+        return 2;
+      }
+      cli_alert_req.hidden_viewing_groups.insert(vg);
+    }
+  }
+  if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
+    std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
+    return 2;
+  }
+  if (cli_alert_mode == s100::AlertCheckMode::RouteMonitor && !cli_alert_req.own_ship.valid) {
+    std::fprintf(stderr, "error: --alert-mode monitor requires --own-ship <lon,lat,course_deg,speed_kn>\n");
+    return 2;
+  }
+  (void)cli_alert_mode_set;
+
   // Validate --graphical-index-products and load --graphical-index-catalog files (S-98 §12.5).
   if (!cli_gi_products_arg.isEmpty()) {
     std::string perr;
@@ -4386,6 +4709,40 @@ int main(int argc, char** argv) {
   }
   gi_panel->setVisible(false);
   split->addWidget(gi_panel);
+
+  auto* alert_panel = new QWidget;
+  alert_panel->setObjectName(QStringLiteral("alert_panel"));
+  alert_panel->setFixedWidth(320);
+  alert_panel->setAutoFillBackground(true);
+  alert_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* alert_layout = new QVBoxLayout(alert_panel);
+  alert_layout->setContentsMargins(6, 6, 6, 6);
+  alert_layout->setSpacing(4);
+  auto* alert_hdr = new QHBoxLayout;
+  auto* alert_title = new QLabel(QStringLiteral("Alerts & Route Check"));
+  auto* alert_close = new QPushButton(QStringLiteral("×"));
+  alert_close->setFixedSize(22, 22);
+  alert_hdr->addWidget(alert_title, 1);
+  alert_hdr->addWidget(alert_close);
+  alert_layout->addLayout(alert_hdr);
+
+  auto* alert_cb_zoc = new QCheckBox(QStringLiteral("ZOC Table 3 Extend"));
+  alert_cb_zoc->setChecked(cli_alert_zoc_extend);
+  alert_layout->addWidget(alert_cb_zoc);
+
+  auto* alert_text = new QPlainTextEdit;
+  alert_text->setReadOnly(true);
+  alert_text->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+  alert_layout->addWidget(alert_text, 1);
+  if (QStyle* alert_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    alert_fusion->setParent(&app);
+    alert_panel->setStyle(alert_fusion);
+    for (QWidget* w : alert_panel->findChildren<QWidget*>()) {
+      w->setStyle(alert_fusion);
+    }
+  }
+  alert_panel->setVisible(false);
+  split->addWidget(alert_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -4509,6 +4866,47 @@ int main(int argc, char** argv) {
                    [gi_panel, map]() {
                      gi_panel->setVisible(false);
                      map->setGraphicalIndexEnabled(false);
+                   });
+  auto refresh_alert_panel = [map, alert_text, alert_cb_zoc]() {
+    alert_cb_zoc->blockSignals(true);
+    alert_cb_zoc->setChecked(map->alertCheckRequest().zoc_extend);
+    alert_cb_zoc->blockSignals(false);
+    alert_text->setPlainText(QString::fromStdString(map->formatAlertCheckText()));
+  };
+  auto relayout_alert_split = [split, layer_list, alert_panel]() {
+    if (!alert_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1262;
+    const int lw = std::max(220, layer_list->width() > 0 ? layer_list->width() : 256);
+    const int rw = alert_panel->maximumWidth() < 10000 ? alert_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (sizes.size() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+    }
+    const int a_idx = split->indexOf(alert_panel);
+    if (a_idx >= 0 && a_idx < sizes.size()) {
+      sizes[a_idx] = rw;
+    }
+    split->setSizes(sizes);
+  };
+  QObject::connect(alert_cb_zoc, &QCheckBox::toggled, alert_panel,
+                   [map, refresh_alert_panel](bool checked) {
+                     map->setAlertZocExtend(checked);
+                     refresh_alert_panel();
+                   });
+  QObject::connect(alert_close, &QPushButton::clicked, alert_panel,
+                   [alert_panel]() { alert_panel->setVisible(false); });
+  auto* alert_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A), &win);
+  QObject::connect(alert_shortcut, &QShortcut::activated, alert_panel,
+                   [alert_panel, refresh_alert_panel, relayout_alert_split, split]() {
+                     const bool show = !alert_panel->isVisible();
+                     if (show) refresh_alert_panel();
+                     alert_panel->setVisible(show);
+                     if (show) {
+                       relayout_alert_split();
+                       QTimer::singleShot(0, split, relayout_alert_split);
+                     }
                    });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
@@ -4744,6 +5142,24 @@ int main(int argc, char** argv) {
           w->setPalette(gpal);
         }
       }
+      alert_panel->setStyleSheet(QStringLiteral("#alert_panel { background-color: %1; }").arg(bg.name()) + ss);
+      {
+        QPalette apal = alert_panel->palette();
+        apal.setColor(QPalette::Window, bg);
+        apal.setColor(QPalette::Base, bg);
+        apal.setColor(QPalette::AlternateBase, bg);
+        apal.setColor(QPalette::Button, bg);
+        apal.setColor(QPalette::WindowText, fg);
+        apal.setColor(QPalette::Text, fg);
+        apal.setColor(QPalette::ButtonText, fg);
+        alert_panel->setPalette(apal);
+        alert_text->setPalette(apal);
+        alert_text->viewport()->setPalette(apal);
+        alert_text->viewport()->setAutoFillBackground(true);
+        for (QWidget* w : alert_panel->findChildren<QWidget*>()) {
+          w->setPalette(apal);
+        }
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -4797,6 +5213,24 @@ int main(int argc, char** argv) {
       gi_text->viewport()->setAutoFillBackground(true);
       for (QWidget* w : gi_panel->findChildren<QWidget*>()) {
         w->setPalette(gpal);
+      }
+    }
+    alert_panel->setStyleSheet(QStringLiteral("#alert_panel { background-color: %1; }").arg(bg.name()) + panel_ss);
+    {
+      QPalette apal = alert_panel->palette();
+      apal.setColor(QPalette::Window, bg);
+      apal.setColor(QPalette::Base, bg);
+      apal.setColor(QPalette::AlternateBase, bg);
+      apal.setColor(QPalette::Button, bg);
+      apal.setColor(QPalette::WindowText, fg);
+      apal.setColor(QPalette::Text, fg);
+      apal.setColor(QPalette::ButtonText, fg);
+      alert_panel->setPalette(apal);
+      alert_text->setPalette(apal);
+      alert_text->viewport()->setPalette(apal);
+      alert_text->viewport()->setAutoFillBackground(true);
+      for (QWidget* w : alert_panel->findChildren<QWidget*>()) {
+        w->setPalette(apal);
       }
     }
     usr_panel->setStyleSheet(panel_ss);
@@ -5534,6 +5968,32 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_gi) {
     const std::string dump = map->formatGraphicalIndexText();
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  {
+    s100::AlertCatalog ac;
+    s100::LoadError ac_err;
+    std::filesystem::path ac_pc_root = pc_path.isEmpty()
+                                           ? std::filesystem::path(catalogue_stdstring(S100_DEFAULT_PC))
+                                           : std::filesystem::path(pc_path.toStdString());
+    if (s100::load_alert_catalog_for_pc(ac_pc_root, ac, &ac_err)) {
+      map->setAlertCatalog(ac);
+    }
+  }
+  if (cli_alert_mode != s100::AlertCheckMode::Off) {
+    map->setAlertCheckRequest(cli_alert_req);
+    refresh_alert_panel();
+    alert_panel->setVisible(true);
+    relayout_alert_split();
+    QTimer::singleShot(0, split, relayout_alert_split);
+  }
+  if (cli_dump_alerts) {
+    const std::string dump = map->formatAlertCheckText();
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
