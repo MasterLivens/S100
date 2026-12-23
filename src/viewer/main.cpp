@@ -10,6 +10,7 @@
 #include "s100/navwarn_manager.hpp"
 #include "s100/imo_legend.hpp"
 #include "s100/update_status_report.hpp"
+#include "s100/update_review.hpp"
 #include <QShortcut>
 #include "s100/sysdb_pick_report.hpp"
 #include "s100/dataset_selection.hpp"
@@ -934,6 +935,39 @@ class MapWidget : public QWidget {
   }
   bool legendExpanded() const { return legend_expanded_; }
 
+  void setUpdateReviewEnabled(bool on) {
+    if (update_review_enabled_ == on) return;
+    update_review_enabled_ = on;
+    update();
+  }
+  bool updateReviewEnabled() const { return update_review_enabled_; }
+  void setAutoUpdateDiff(std::optional<s100::AutoUpdateDiffResult> diff) {
+    auto_update_diff_ = std::move(diff);
+    update();
+  }
+  const std::optional<s100::AutoUpdateDiffResult>& autoUpdateDiff() const {
+    return auto_update_diff_;
+  }
+  void setManualUpdateStore(std::optional<s100::ManualUpdateStore> store) {
+    manual_update_store_ = std::move(store);
+    update();
+  }
+  const std::optional<s100::ManualUpdateStore>& manualUpdateStore() const {
+    return manual_update_store_;
+  }
+  void setShowArchivedUpdates(bool on) { show_archived_updates_ = on; }
+  bool showArchivedUpdates() const { return show_archived_updates_; }
+  void setUpdateReviewPaletteName(std::string pal) {
+    ur_palette_name_ = std::move(pal);
+    update();
+  }
+  std::string formatUpdateReviewText() const {
+    return s100::format_update_review_text(
+        auto_update_diff_ ? &(*auto_update_diff_) : nullptr,
+        manual_update_store_ ? &(*manual_update_store_) : nullptr,
+        show_archived_updates_);
+  }
+
   s100::EcdisLegend buildEcdisLegend() {
     s100::LegendInput in;
     in.query_pos = legend_pos_override_.value_or(
@@ -1465,6 +1499,7 @@ protected:
       p.drawText(job.box, job.align, job.text);
     }
     paintGraticule(p, r);
+    paintUpdateReviewOverlays(p, r);
     paintImoElements(p, r, view_scale);
     paintNotRealTimeHud(p, r);
     if (!dump_text_boxes_path_.empty()) dump_text_boxes(texts);
@@ -1543,6 +1578,168 @@ protected:
       p.setPen(chblk);
       p.drawText(QPointF(r.right() - tb.width() - 6.0, ly), lbl);
     }
+    p.restore();
+  }
+
+  void paintUpdateReviewOverlays(QPainter& p, const QRectF& r) {
+    const bool draw_auto = update_review_enabled_ && auto_update_diff_.has_value();
+    const bool draw_manual = manual_update_store_.has_value();
+    if (!draw_auto && !draw_manual) return;
+
+    const bool is_night = (ur_palette_name_ == "Night");
+    const bool is_dusk = (ur_palette_name_ == "Dusk");
+    const QColor c_add = is_night ? QColor(185, 110, 20)
+                                  : (is_dusk ? QColor(225, 130, 20) : QColor(245, 130, 0));
+    const QColor c_del = is_night ? QColor(185, 45, 120)
+                                  : (is_dusk ? QColor(215, 50, 140) : QColor(220, 25, 125));
+    const QColor c_man_add = is_night ? QColor(195, 95, 25)
+                                      : (is_dusk ? QColor(230, 110, 20) : QColor(235, 90, 0));
+    const QColor c_man_del = is_night ? QColor(190, 40, 60)
+                                      : (is_dusk ? QColor(215, 45, 65) : QColor(210, 25, 45));
+    const QColor c_text_bg = is_night ? QColor(12, 12, 14, 210)
+                                      : (is_dusk ? QColor(40, 44, 52, 205) : QColor(255, 255, 255, 215));
+    const QColor c_text_fg = is_night ? QColor(195, 195, 200)
+                                      : (is_dusk ? QColor(230, 232, 236) : QColor(25, 25, 28));
+
+    auto draw_poly_or_line = [&](const std::vector<s100::Point>& pts, bool closed, const QPen& pen) {
+      if (pts.size() < 2) return;
+      QPainterPath path;
+      const QPointF p0 = project(r, west_, south_, east_, north_, pts[0].lon, pts[0].lat);
+      path.moveTo(p0);
+      for (std::size_t i = 1; i < pts.size(); ++i) {
+        path.lineTo(project(r, west_, south_, east_, north_, pts[i].lon, pts[i].lat));
+      }
+      if (closed) path.closeSubpath();
+      p.setPen(pen);
+      p.setBrush(Qt::NoBrush);
+      p.drawPath(path);
+    };
+
+    auto draw_geom = [&](const s100::Geometry& g, const QPen& pen) {
+      if (g.kind == s100::GeometryKind::LineString) {
+        draw_poly_or_line(g.line, false, pen);
+      } else if (g.kind == s100::GeometryKind::Polygon) {
+        for (const auto& ring : g.polygon) {
+          draw_poly_or_line(ring.points, true, pen);
+        }
+      }
+    };
+
+    auto draw_badge = [&](const QPointF& pt, const QString& label, const QColor& border) {
+      QFont bf = p.font();
+      bf.setPointSizeF(7.5);
+      bf.setBold(true);
+      p.setFont(bf);
+      const QFontMetrics fm(bf);
+      const QRect tr = fm.boundingRect(label);
+      const QRectF box(pt.x() + 9.0, pt.y() - tr.height() * 0.5 - 2.0,
+                       tr.width() + 8.0, tr.height() + 4.0);
+      p.setPen(QPen(border, 1.2));
+      p.setBrush(c_text_bg);
+      p.drawRoundedRect(box, 2.5, 2.5);
+      p.setPen(c_text_fg);
+      p.drawText(box, Qt::AlignCenter, label);
+    };
+
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setClipRect(r);
+
+    // 1. Automatic Update Review highlights (§12.12.3.1: CHRVID01/02, CHRVDEL1/2)
+    if (draw_auto) {
+      for (const auto& it : auto_update_diff_->items) {
+        const QPointF anc = project(r, west_, south_, east_, north_, it.anchor.lon, it.anchor.lat);
+        const bool is_add = (it.change == s100::AutoUpdateChangeKind::Added);
+        const bool is_del = (it.change == s100::AutoUpdateChangeKind::Deleted);
+        const bool is_mod = (it.change == s100::AutoUpdateChangeKind::Modified);
+
+        if (is_add || is_mod) {
+          QPen pen(c_add, 2.4, Qt::SolidLine);
+          draw_geom(it.geometry, pen);
+          p.setPen(QPen(c_add, 2.2));
+          p.setBrush(Qt::NoBrush);
+          p.drawEllipse(anc, 8.0, 8.0);
+          p.setBrush(c_add);
+          p.drawEllipse(anc, 2.2, 2.2);
+        }
+        if (is_del || is_mod) {
+          QPen pen(c_del, 2.2, Qt::DashLine);
+          draw_geom(it.geometry, pen);
+          const qreal rad = is_mod ? 10.5 : 8.0;
+          p.setPen(QPen(c_del, 2.2));
+          p.setBrush(Qt::NoBrush);
+          p.drawEllipse(anc, rad, rad);
+          p.drawLine(QPointF(anc.x() - rad * 0.72, anc.y() - rad * 0.72),
+                     QPointF(anc.x() + rad * 0.72, anc.y() + rad * 0.72));
+        }
+        const QString tag = is_add ? QStringLiteral("+ADD")
+                                   : (is_del ? QStringLiteral("-DEL") : QStringLiteral("~MOD"));
+        draw_badge(anc, tag, is_del ? c_del : c_add);
+      }
+    }
+
+    // 2. Manual Updates & Mariner/Manufacturer Notes (§12.12.1, §12.12.2, §12.12.4)
+    // Archived records are strictly excluded from active chart display.
+    if (draw_manual) {
+      for (const auto* u : manual_update_store_->active_updates()) {
+        const s100::Point ap = u->anchor();
+        const QPointF anc = project(r, west_, south_, east_, north_, ap.lon, ap.lat);
+        const bool is_add = (u->action == s100::ManualUpdateAction::Add || u->is_non_official);
+        const bool is_del = (!u->is_non_official && u->action == s100::ManualUpdateAction::Delete);
+        const bool is_mod = (!u->is_non_official && u->action == s100::ManualUpdateAction::Modify);
+        const bool closed = (u->geometry_type == s100::UpdateGeometryKind::Surface);
+
+        if (is_add || is_mod) {
+          QPen pen(c_man_add, 2.2, Qt::DashDotLine);
+          draw_poly_or_line(u->coordinates, closed, pen);
+          p.setPen(QPen(c_man_add, 2.2));
+          p.setBrush(Qt::NoBrush);
+          p.drawRect(QRectF(anc.x() - 7.0, anc.y() - 7.0, 14.0, 14.0));
+        }
+        if (is_del || is_mod) {
+          QPen pen(c_man_del, 2.2, Qt::DashLine);
+          draw_poly_or_line(u->coordinates, closed, pen);
+          p.setPen(QPen(c_man_del, 2.2));
+          p.drawLine(QPointF(anc.x() - 8.0, anc.y() - 8.0), QPointF(anc.x() + 8.0, anc.y() + 8.0));
+          p.drawLine(QPointF(anc.x() + 8.0, anc.y() - 8.0), QPointF(anc.x() - 8.0, anc.y() + 8.0));
+        }
+        const QString tag = u->is_non_official
+                                ? QStringLiteral("[NO] %1").arg(QString::fromStdString(u->id))
+                                : QStringLiteral("[%1] %2")
+                                      .arg(is_del ? QStringLiteral("M-")
+                                                  : (is_mod ? QStringLiteral("M~") : QStringLiteral("M+")),
+                                           QString::fromStdString(u->id));
+        draw_badge(anc, tag, is_del ? c_man_del : c_man_add);
+      }
+
+      for (const auto* n : manual_update_store_->active_notes()) {
+        const QPointF pt = project(r, west_, south_, east_, north_, n->lon, n->lat);
+        const s100::NoteRgb rgb = s100::mariner_note_colour(n->origin, ur_palette_name_);
+        const QColor nc(rgb.r, rgb.g, rgb.b);
+        p.setPen(QPen(nc, 2.2));
+        p.setBrush(QColor(rgb.r, rgb.g, rgb.b, is_night ? 90 : 140));
+        if (n->kind == s100::MarinerNoteKind::CautionNote) {
+          QPolygonF tri;
+          tri << QPointF(pt.x(), pt.y() - 9.0)
+              << QPointF(pt.x() + 8.5, pt.y() + 7.0)
+              << QPointF(pt.x() - 8.5, pt.y() + 7.0);
+          p.drawPolygon(tri);
+        } else {
+          p.drawRoundedRect(QRectF(pt.x() - 7.5, pt.y() - 7.5, 15.0, 15.0), 3.0, 3.0);
+        }
+        const QString glyph = (n->kind == s100::MarinerNoteKind::CautionNote)
+                                  ? QStringLiteral("!")
+                                  : QStringLiteral("i");
+        QFont gf = p.font();
+        gf.setPointSizeF(8.0);
+        gf.setBold(true);
+        p.setFont(gf);
+        p.setPen(is_night ? QColor(235, 235, 240) : QColor(20, 20, 20));
+        p.drawText(QRectF(pt.x() - 7.0, pt.y() - 7.0, 14.0, 14.0), Qt::AlignCenter, glyph);
+        draw_badge(pt, QString::fromStdString(n->id), nc);
+      }
+    }
+
     p.restore();
   }
 
@@ -3115,6 +3312,7 @@ public:
       p.restore();
     }
     paintGraticule(p, r);
+    paintUpdateReviewOverlays(p, r);
     paintImoElements(p, r, view_scale);
     if (!dump_text_boxes_path_.empty()) dump_text_boxes(texts);
   }
@@ -3172,6 +3370,11 @@ public:
   bool graticule_enabled_{false};
   std::optional<s100::Point> legend_pos_override_;
   bool legend_expanded_{false};
+  bool update_review_enabled_{false};
+  std::optional<s100::AutoUpdateDiffResult> auto_update_diff_;
+  std::optional<s100::ManualUpdateStore> manual_update_store_;
+  bool show_archived_updates_{false};
+  std::string ur_palette_name_{"Day"};
   s100::CalendarDate ref_date_{s100::today_utc()};
   double west_{-0.05}, south_{-0.05}, east_{0.05}, north_{0.05};
   std::function<void(const QString&)> status_cb_;
@@ -3225,9 +3428,16 @@ int main(int argc, char** argv) {
   bool cli_legend_expand = false;
   std::optional<s100::Point> cli_legend_pos;
   QString cli_dump_legend;
+  bool cli_ur_enabled = false;
+  QString cli_ur_base_path;
+  QString cli_ur_manual_path;
+  bool cli_ur_show_archived = false;
+  bool cli_dump_ur = false;
   bool cli_usr_enabled = false;
   s100::UpdateReportType cli_usr_type = s100::UpdateReportType::ENC;
   std::vector<std::filesystem::path> cli_s128_refs;
+  std::optional<s100::Dataset> loaded_ur_base_ds;
+  std::optional<s100::ManualUpdateStore> loaded_ur_manual_store;
   std::vector<s100::S128CatalogueRef> loaded_s128_refs;
   s100::CalendarDate cli_usr_report_date;
   bool cli_usr_check_completeness = false;
@@ -3477,6 +3687,24 @@ int main(int argc, char** argv) {
         return 2;
       }
       cli_dump_legend = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--update-review") {
+      cli_ur_enabled = true;
+    } else if (a == "--update-base") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --update-base requires <path>\n");
+        return 2;
+      }
+      cli_ur_base_path = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--manual-updates") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --manual-updates requires <path>\n");
+        return 2;
+      }
+      cli_ur_manual_path = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--show-archived-updates") {
+      cli_ur_show_archived = true;
+    } else if (a == "--dump-update-review") {
+      cli_dump_ur = true;
     } else if (a == "--update-status-report") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --update-status-report requires <enc|enp>\n");
@@ -3543,6 +3771,27 @@ int main(int argc, char** argv) {
     } else if (a == "--ignore-scamin") {
       ignore_scamin = true;
     } else if (cell.isEmpty()) cell = a;
+  }
+  // Load and validate --update-base and --manual-updates files (S-98 §12.12).
+  if (!cli_ur_base_path.isEmpty()) {
+    s100::Dataset base_ds;
+    s100::LoadError berr;
+    if (!s100::open_dataset(fs::path(cli_ur_base_path.toStdString()), base_ds, &berr)) {
+      std::fprintf(stderr, "error: failed to load --update-base '%s': %s\n",
+                   cli_ur_base_path.toUtf8().constData(), berr.message.c_str());
+      return 2;
+    }
+    loaded_ur_base_ds = std::move(base_ds);
+  }
+  if (!cli_ur_manual_path.isEmpty()) {
+    s100::ManualUpdateStore store;
+    std::string merr;
+    if (!s100::load_manual_updates_file(fs::path(cli_ur_manual_path.toStdString()), store, &merr)) {
+      std::fprintf(stderr, "error: failed to load --manual-updates '%s': %s\n",
+                   cli_ur_manual_path.toUtf8().constData(), merr.c_str());
+      return 2;
+    }
+    loaded_ur_manual_store = std::move(store);
   }
   // Load and validate --s128-ref files (S-98 Appendix C).
   for (const auto& rp : cli_s128_refs) {
@@ -3871,6 +4120,29 @@ int main(int argc, char** argv) {
   usr_layout->addWidget(usr_text, 1);
   usr_panel->setVisible(false);
 
+  auto* ur_panel = new QWidget;
+  ur_panel->setFixedWidth(320);
+  auto* ur_layout = new QVBoxLayout(ur_panel);
+  ur_layout->setContentsMargins(6, 6, 6, 6);
+  ur_layout->setSpacing(4);
+  auto* ur_hdr = new QHBoxLayout;
+  auto* ur_title = new QLabel(QStringLiteral("Update Review"));
+  ur_title->setStyleSheet(QStringLiteral("font-weight: bold;"));
+  auto* ur_arch_btn = new QPushButton(
+      cli_ur_show_archived ? QStringLiteral("Hide Arch") : QStringLiteral("Show Arch"));
+  auto* ur_close = new QPushButton(QStringLiteral("×"));
+  ur_close->setFixedWidth(24);
+  ur_hdr->addWidget(ur_title, 1);
+  ur_hdr->addWidget(ur_arch_btn);
+  ur_hdr->addWidget(ur_close);
+  auto* ur_text = new QPlainTextEdit;
+  ur_text->setReadOnly(true);
+  ur_text->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+  ur_layout->addLayout(ur_hdr);
+  ur_layout->addWidget(ur_text, 1);
+  ur_panel->setVisible(false);
+
+  split->addWidget(ur_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -3936,6 +4208,27 @@ int main(int argc, char** argv) {
                      const bool show = !usr_panel->isVisible();
                      if (show) refresh_usr_panel();
                      usr_panel->setVisible(show);
+                   });
+
+  auto refresh_ur_panel = [map, ur_text]() {
+    ur_text->setPlainText(QString::fromStdString(map->formatUpdateReviewText()));
+  };
+  QObject::connect(ur_close, &QPushButton::clicked, ur_panel,
+                   [ur_panel]() { ur_panel->setVisible(false); });
+  QObject::connect(ur_arch_btn, &QPushButton::clicked, ur_panel,
+                   [map, ur_arch_btn, refresh_ur_panel]() {
+                     const bool next = !map->showArchivedUpdates();
+                     map->setShowArchivedUpdates(next);
+                     ur_arch_btn->setText(next ? QStringLiteral("Hide Arch")
+                                               : QStringLiteral("Show Arch"));
+                     refresh_ur_panel();
+                   });
+  auto* ur_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_R), &win);
+  QObject::connect(ur_shortcut, &QShortcut::activated, ur_panel,
+                   [ur_panel, refresh_ur_panel]() {
+                     const bool show = !ur_panel->isVisible();
+                     if (show) refresh_ur_panel();
+                     ur_panel->setVisible(show);
                    });
 
   QObject::connect(navwarn_close, &QPushButton::clicked, navwarn_panel,
@@ -4110,6 +4403,7 @@ int main(int argc, char** argv) {
     palette = std::move(next);
     palette_name = name;
     map->setPalette(palette);  // remaps SVG/cache; does not re-portray
+    map->setUpdateReviewPaletteName(palette_name.toStdString());
     auto style_pick = [&](const ColorPalette& pal) {
       const QColor bg = pal.by_token.contains(QStringLiteral("UIBCK"))
                             ? pal.get("UIBCK")
@@ -4128,6 +4422,7 @@ int main(int argc, char** argv) {
           .arg(bg.name(), fg.name(), bd.name());
       pick_panel->setStyleSheet(ss);
       navwarn_panel->setStyleSheet(ss);
+      ur_panel->setStyleSheet(ss);
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
     };
@@ -4152,7 +4447,9 @@ int main(int argc, char** argv) {
         .arg(bg.name(), fg.name(), bd.name());
     pick_panel->setStyleSheet(panel_ss);
     navwarn_panel->setStyleSheet(panel_ss);
+    ur_panel->setStyleSheet(panel_ss);
     usr_panel->setStyleSheet(panel_ss);
+    map->setUpdateReviewPaletteName(palette_name.toStdString());
     legend_panel->setStyleSheet(panel_ss);
   }
   QObject::connect(palette_combo, &QComboBox::currentTextChanged, map, [&](const QString& name) {
@@ -4826,6 +5123,32 @@ int main(int argc, char** argv) {
   if (cli_usr_enabled) {
     refresh_usr_panel();
     usr_panel->setVisible(true);
+  }
+  map->setShowArchivedUpdates(cli_ur_show_archived);
+  if (loaded_ur_base_ds && map->dataset()) {
+    map->setAutoUpdateDiff(s100::diff_enc_datasets(*loaded_ur_base_ds, *map->dataset()));
+  } else if (cli_ur_enabled && map->dataset()) {
+    // Diff against self if no --update-base given (shows UpdateInformation features if any).
+    map->setAutoUpdateDiff(s100::diff_enc_datasets(*map->dataset(), *map->dataset()));
+  }
+  if (loaded_ur_manual_store) {
+    map->setManualUpdateStore(*loaded_ur_manual_store);
+  }
+  if (cli_ur_enabled) {
+    map->setUpdateReviewEnabled(true);
+  }
+  if (cli_ur_enabled || loaded_ur_manual_store.has_value()) {
+    refresh_ur_panel();
+    ur_panel->setVisible(true);
+  }
+  if (cli_dump_ur) {
+    const std::string dump = map->formatUpdateReviewText();
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
   }
   if (!cli_dump_usr.isEmpty()) {
     std::ofstream out(cli_dump_usr.toStdString(), std::ios::binary);
