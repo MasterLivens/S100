@@ -50,6 +50,8 @@
 #include <QPlainTextEdit>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QStyle>
+#include <QStyleFactory>
 #include <QTextStream>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -4373,7 +4375,15 @@ int main(int argc, char** argv) {
 
   auto* gi_text = new QPlainTextEdit;
   gi_text->setReadOnly(true);
+  gi_text->setLineWrapMode(QPlainTextEdit::WidgetWidth);
   gi_layout->addWidget(gi_text, 1);
+  if (QStyle* gi_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    gi_fusion->setParent(&app);
+    gi_panel->setStyle(gi_fusion);
+    for (QWidget* w : gi_panel->findChildren<QWidget*>()) {
+      w->setStyle(gi_fusion);
+    }
+  }
   gi_panel->setVisible(false);
   split->addWidget(gi_panel);
   split->addWidget(usr_panel);
@@ -4707,7 +4717,11 @@ int main(int argc, char** argv) {
           "QScrollBar:vertical { background-color: %1; width: 10px; margin: 0px; border: 1px solid %3; }"
           "QScrollBar::handle:vertical { background-color: %3; min-height: 20px; }"
           "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; background: none; border: none; }"
-          "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background-color: %1; }")
+          "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background-color: %1; }"
+          "QScrollBar:horizontal { background-color: %1; height: 10px; margin: 0px; border: 1px solid %3; }"
+          "QScrollBar::handle:horizontal { background-color: %3; min-width: 20px; }"
+          "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0px; background: none; border: none; }"
+          "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background-color: %1; }")
           .arg(bg.name(), fg.name(), bd.name());
       pick_panel->setStyleSheet(ss);
       navwarn_panel->setStyleSheet(ss);
@@ -4758,7 +4772,11 @@ int main(int argc, char** argv) {
         "QScrollBar:vertical { background-color: %1; width: 10px; margin: 0px; border: 1px solid %3; }"
         "QScrollBar::handle:vertical { background-color: %3; min-height: 20px; }"
         "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; background: none; border: none; }"
-        "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background-color: %1; }")
+        "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background-color: %1; }"
+        "QScrollBar:horizontal { background-color: %1; height: 10px; margin: 0px; border: 1px solid %3; }"
+        "QScrollBar::handle:horizontal { background-color: %3; min-width: 20px; }"
+        "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0px; background: none; border: none; }"
+        "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background-color: %1; }")
         .arg(bg.name(), fg.name(), bd.name());
     pick_panel->setStyleSheet(panel_ss);
     navwarn_panel->setStyleSheet(panel_ss);

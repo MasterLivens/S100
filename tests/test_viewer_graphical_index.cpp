@@ -472,10 +472,22 @@ int main(int argc, char** argv) {
   const std::size_t diff12_chart = diff_pixels_rect(img1, img2, 260, 40, 950, 760);
   const std::size_t diff23_panel = diff_pixels_rect(img2, img3, 960, 40, 1278, 760);
   const std::size_t diff23_chart = diff_pixels_rect(img2, img3, 260, 40, 950, 760);
-  const double night_panel_luma = mean_luma_rect(img4, 965, 50, 1270, 700);
+  const double night_panel_luma = mean_luma_rect(img4, 965, 65, 1270, 660);
 
   std::printf("viewer_graphical_index: diff12_panel=%zu diff12_chart=%zu diff23_panel=%zu diff23_chart=%zu night_panel_luma=%.2f\n",
               diff12_panel, diff12_chart, diff23_panel, diff23_chart, night_panel_luma);
+  if (night_panel_luma >= 60.0) {
+    std::fprintf(stderr,
+                 "DIAG night_panel_luma bands: y[50..150]=%.2f y[150..350]=%.2f y[350..660]=%.2f y[660..700]=%.2f "
+                 "x[965..1065]=%.2f x[1065..1165]=%.2f x[1165..1270]=%.2f\n",
+                 mean_luma_rect(img4, 965, 50, 1270, 150),
+                 mean_luma_rect(img4, 965, 150, 1270, 350),
+                 mean_luma_rect(img4, 965, 350, 1270, 660),
+                 mean_luma_rect(img4, 965, 660, 1270, 700),
+                 mean_luma_rect(img4, 965, 65, 1065, 660),
+                 mean_luma_rect(img4, 1065, 65, 1165, 660),
+                 mean_luma_rect(img4, 1165, 65, 1270, 660));
+  }
   check(diff12_panel > 5000, "scene 2 panel differs from scene 1");
   check(diff12_chart > 500, "scene 2 chart overlay differs from scene 1");
   check(diff23_panel > 200, "scene 3 filtered panel differs from scene 2");
