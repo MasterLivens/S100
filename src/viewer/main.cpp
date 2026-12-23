@@ -5508,10 +5508,29 @@ int main(int argc, char** argv) {
   } else {
     map->rebuildGraphicalIndex();
   }
+  auto relayout_gi_split = [split, layer_list, gi_panel]() {
+    if (!gi_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1262;
+    const int lw = std::max(220, layer_list->width() > 0 ? layer_list->width() : 256);
+    const int rw = gi_panel->maximumWidth() < 10000 ? gi_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (sizes.size() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+    }
+    const int gi_idx = split->indexOf(gi_panel);
+    if (gi_idx >= 0 && gi_idx < sizes.size()) {
+      sizes[gi_idx] = rw;
+    }
+    split->setSizes(sizes);
+  };
   if (cli_gi_enabled) {
     map->setGraphicalIndexEnabled(true);
     refresh_gi_panel();
     gi_panel->setVisible(true);
+    relayout_gi_split();
+    QTimer::singleShot(0, split, relayout_gi_split);
   }
   if (cli_dump_gi) {
     const std::string dump = map->formatGraphicalIndexText();
