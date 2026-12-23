@@ -18,6 +18,7 @@
 #include "s100/tidal_stream_panel.hpp"
 #include "s100/catalogue_registry.hpp"
 #include "s100/context_parameters.hpp"
+#include "s100/dataset_overlaps.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -3979,6 +3980,8 @@ int main(int argc, char** argv) {
   QStringList cli_context_pc_roots;
   QStringList cli_set_context_params;
   bool cli_dump_context_params = false;
+  QString cli_overlap_spec;
+  bool cli_dump_overlaps = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4392,6 +4395,14 @@ int main(int argc, char** argv) {
       cli_set_context_params.push_back(QString::fromLocal8Bit(argv[++i]));
     } else if (a == "--dump-context-params") {
       cli_dump_context_params = true;
+    } else if (a == "--overlap-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --overlap-spec requires <file>\n");
+        return 2;
+      }
+      cli_overlap_spec = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--dump-overlaps") {
+      cli_dump_overlaps = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4620,6 +4631,18 @@ int main(int argc, char** argv) {
                    kv_arg.toUtf8().constData(), verr.code.c_str(), verr.message.c_str());
       return 2;
     }
+  }
+  s100::OverlapAnalysisReport ovl_report;
+  if (!cli_overlap_spec.isEmpty()) {
+    std::vector<s100::OverlapDatasetEntry> ovl_entries;
+    std::string ovl_err;
+    if (!s100::load_overlap_spec_file(std::filesystem::path(cli_overlap_spec.toStdString()),
+                                      &ovl_entries, &ovl_err)) {
+      std::fprintf(stderr, "error: --overlap-spec '%s': %s\n",
+                   cli_overlap_spec.toUtf8().constData(), ovl_err.c_str());
+      return 2;
+    }
+    ovl_report = s100::analyze_dataset_overlaps(ovl_entries);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -5297,6 +5320,45 @@ int main(int argc, char** argv) {
   }
   ctx_panel->setVisible(false);
   split->addWidget(ctx_panel);
+
+  // Right-side collapsible Dataset Overlaps panel (S-98 §20.3, default collapsed, Ctrl+Shift+O)
+  auto* ovl_panel = new QWidget;
+  ovl_panel->setObjectName(QStringLiteral("ovl_panel"));
+  ovl_panel->setFixedWidth(320);
+  ovl_panel->setAutoFillBackground(true);
+  ovl_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* ovl_layout = new QVBoxLayout(ovl_panel);
+  ovl_layout->setContentsMargins(6, 6, 6, 6);
+  ovl_layout->setSpacing(6);
+  auto* ovl_header = new QHBoxLayout;
+  auto* ovl_title = new QLabel(QStringLiteral("<b>Dataset Overlaps</b>"));
+  auto* ovl_close = new QPushButton(QStringLiteral("×"));
+  ovl_close->setFixedSize(22, 22);
+  ovl_header->addWidget(ovl_title);
+  ovl_header->addStretch();
+  ovl_header->addWidget(ovl_close);
+  ovl_layout->addLayout(ovl_header);
+  auto* ovl_summary = new QLabel(QStringLiteral("Datasets: 0 | Overlaps: 0"));
+  ovl_summary->setWordWrap(true);
+  ovl_layout->addWidget(ovl_summary);
+  auto* ovl_scroll = new QScrollArea;
+  ovl_scroll->setWidgetResizable(true);
+  ovl_scroll->setFrameShape(QFrame::NoFrame);
+  auto* ovl_container = new QWidget;
+  auto* ovl_cards_layout = new QVBoxLayout(ovl_container);
+  ovl_cards_layout->setContentsMargins(2, 2, 2, 2);
+  ovl_cards_layout->setSpacing(8);
+  ovl_cards_layout->addStretch();
+  ovl_scroll->setWidget(ovl_container);
+  ovl_layout->addWidget(ovl_scroll, 1);
+  if (QStyle* ovl_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    ovl_panel->setStyle(ovl_fusion);
+    for (QWidget* w : ovl_panel->findChildren<QWidget*>()) {
+      w->setStyle(ovl_fusion);
+    }
+  }
+  ovl_panel->setVisible(false);
+  split->addWidget(ovl_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -6231,6 +6293,227 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_ctx_split);
                      }
                    });
+
+  auto style_ovl_panel = [&palette_name, ovl_panel, ovl_scroll, ovl_container]() {
+    QColor bg, card_bg, table_bg, hdr_bg, fg, border;
+    if (palette_name == QStringLiteral("Night")) {
+      bg = QColor(14, 18, 24);
+      card_bg = QColor(20, 26, 34);
+      table_bg = QColor(16, 20, 28);
+      hdr_bg = QColor(26, 34, 44);
+      fg = QColor(205, 218, 232);
+      border = QColor(48, 60, 76);
+    } else if (palette_name == QStringLiteral("Dusk")) {
+      bg = QColor(46, 56, 70);
+      card_bg = QColor(56, 68, 84);
+      table_bg = QColor(50, 62, 76);
+      hdr_bg = QColor(64, 78, 96);
+      fg = QColor(228, 236, 246);
+      border = QColor(88, 104, 124);
+    } else {
+      bg = QColor(232, 240, 248);
+      card_bg = QColor(246, 250, 254);
+      table_bg = QColor(255, 255, 255);
+      hdr_bg = QColor(214, 228, 244);
+      fg = QColor(20, 30, 42);
+      border = QColor(168, 186, 206);
+    }
+    const QString qss = QStringLiteral(
+        "#ovl_panel { background-color: %1; color: %5; }"
+        "#ovl_panel QLabel { color: %5; background: transparent; }"
+        "#ovl_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#ovl_panel QScrollArea, #ovl_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#ovl_panel QFrame#ovl_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#ovl_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#ovl_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+                            .arg(bg.name(), card_bg.name(), table_bg.name(), hdr_bg.name(), fg.name(), border.name());
+    ovl_panel->setStyleSheet(qss);
+    QPalette opal = ovl_panel->palette();
+    opal.setColor(QPalette::Window, bg);
+    opal.setColor(QPalette::Base, table_bg);
+    opal.setColor(QPalette::AlternateBase, card_bg);
+    opal.setColor(QPalette::Button, card_bg);
+    opal.setColor(QPalette::WindowText, fg);
+    opal.setColor(QPalette::Text, fg);
+    opal.setColor(QPalette::ButtonText, fg);
+    ovl_panel->setPalette(opal);
+    ovl_scroll->setPalette(opal);
+    if (ovl_scroll->viewport()) {
+      ovl_scroll->viewport()->setAutoFillBackground(true);
+      ovl_scroll->viewport()->setPalette(opal);
+    }
+    ovl_container->setAutoFillBackground(true);
+    ovl_container->setPalette(opal);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) ovl_panel->setStyle(fusion);
+    for (QWidget* w : ovl_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(opal);
+    }
+  };
+  auto refresh_ovl_panel = [&ovl_report, ovl_summary, ovl_cards_layout, style_ovl_panel]() {
+    while (ovl_cards_layout->count() > 0) {
+      QLayoutItem* item = ovl_cards_layout->takeAt(0);
+      if (item->widget()) delete item->widget();
+      delete item;
+    }
+    ovl_summary->setText(
+        QStringLiteral("Datasets: %1 | Overlaps: %2 | Perm: %3 | On-Dem: %4")
+            .arg(ovl_report.datasets.size())
+            .arg(ovl_report.overlaps.size())
+            .arg(ovl_report.permanent_indications.size())
+            .arg(ovl_report.on_demand_indications.size()));
+
+    // Section 1: Indications (Permanent / On-Demand)
+    auto* ind_card = new QFrame;
+    ind_card->setObjectName(QStringLiteral("ovl_card"));
+    ind_card->setFrameShape(QFrame::StyledPanel);
+    ind_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* ind_lay = new QVBoxLayout(ind_card);
+    ind_lay->setContentsMargins(6, 6, 6, 6);
+    ind_lay->setSpacing(4);
+    ind_lay->addWidget(new QLabel(QStringLiteral("<b>Indications (S-98 §20.3)</b>")));
+    QStringList ind_lines;
+    if (ovl_report.permanent_indications.empty()) {
+      ind_lines << QStringLiteral("Permanent: (none)");
+    } else {
+      QStringList pitems;
+      for (const auto& s_ind : ovl_report.permanent_indications) {
+        pitems << QString::fromStdString(s_ind);
+      }
+      ind_lines << QStringLiteral("<b>Permanent:</b> %1").arg(pitems.join(QStringLiteral(", ")));
+      for (const auto& p : ovl_report.overlaps) {
+        if (p.status == s100::OverlapStatus::PermanentOverlap) {
+          ind_lines << QStringLiteral("• %1%2: win %3 (drop %4)")
+                           .arg(QString::fromStdString(p.product))
+                           .arg(p.wla_exception ? QStringLiteral(" [WLA]") : QString())
+                           .arg(QString::fromStdString(p.selected_dataset_id))
+                           .arg(QString::fromStdString(p.suppressed_dataset_id));
+        }
+      }
+    }
+    if (ovl_report.on_demand_indications.empty()) {
+      ind_lines << QStringLiteral("On-Demand: (none)");
+    } else {
+      QStringList oitems;
+      for (const auto& s_ind : ovl_report.on_demand_indications) {
+        oitems << QString::fromStdString(s_ind);
+      }
+      ind_lines << QStringLiteral("<b>On-Demand:</b> %1").arg(oitems.join(QStringLiteral("; ")));
+    }
+    auto* ind_lbl = new QLabel(ind_lines.join(QStringLiteral("<br/>")));
+    ind_lbl->setWordWrap(true);
+    ind_lay->addWidget(ind_lbl);
+    ovl_cards_layout->addWidget(ind_card);
+
+    // Section 2: Overlap Analysis (table + non-indication suppressions)
+    auto* ana_card = new QFrame;
+    ana_card->setObjectName(QStringLiteral("ovl_card"));
+    ana_card->setFrameShape(QFrame::StyledPanel);
+    ana_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* ana_lay = new QVBoxLayout(ana_card);
+    ana_lay->setContentsMargins(6, 6, 6, 6);
+    ana_lay->setSpacing(4);
+    ana_lay->addWidget(new QLabel(QStringLiteral("<b>Overlap Analysis</b>")));
+    if (ovl_report.overlaps.empty()) {
+      auto* empty_lbl = new QLabel(QStringLiteral("No same-product same-scale overlaps evaluated."));
+      empty_lbl->setWordWrap(true);
+      ana_lay->addWidget(empty_lbl);
+    } else {
+      auto* tbl = new QTableWidget(static_cast<int>(ovl_report.overlaps.size()), 5);
+      tbl->setHorizontalHeaderLabels(
+          {QStringLiteral("Prod"), QStringLiteral("Pair"),
+           QStringLiteral("Depth"), QStringLiteral("Status"), QStringLiteral("Winner")});
+      tbl->verticalHeader()->setVisible(false);
+      tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+      tbl->setSelectionMode(QAbstractItemView::NoSelection);
+      tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+      tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+      tbl->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+      tbl->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+      tbl->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+      tbl->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+      tbl->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
+      for (int r = 0; r < static_cast<int>(ovl_report.overlaps.size()); ++r) {
+        const auto& p = ovl_report.overlaps[static_cast<std::size_t>(r)];
+        QString st;
+        switch (p.status) {
+          case s100::OverlapStatus::BufferAllowed:
+            st = QStringLiteral("BUF_OK");
+            break;
+          case s100::OverlapStatus::PermanentOverlap:
+            st = p.wla_exception ? QStringLiteral("PERM_WLA") : QStringLiteral("PERM");
+            break;
+          case s100::OverlapStatus::OnDemandOverlap:
+            st = QStringLiteral("ON_DEM");
+            break;
+        }
+        auto* i0 = new QTableWidgetItem(QString::fromStdString(p.product));
+        auto* i1 = new QTableWidgetItem(
+            QStringLiteral("%1 / %2")
+                .arg(QString::fromStdString(p.dataset_a), QString::fromStdString(p.dataset_b)));
+        auto* i2 = new QTableWidgetItem(QStringLiteral("%1m").arg(p.penetration_depth_m, 0, 'f', 1));
+        auto* i3 = new QTableWidgetItem(st);
+        auto* i4 = new QTableWidgetItem(
+            p.selected_dataset_id.empty() ? QStringLiteral("-")
+                                          : QString::fromStdString(p.selected_dataset_id));
+        i0->setTextAlignment(Qt::AlignCenter);
+        i2->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        i3->setTextAlignment(Qt::AlignCenter);
+        i4->setTextAlignment(Qt::AlignCenter);
+        tbl->setItem(r, 0, i0);
+        tbl->setItem(r, 1, i1);
+        tbl->setItem(r, 2, i2);
+        tbl->setItem(r, 3, i3);
+        tbl->setItem(r, 4, i4);
+        tbl->setRowHeight(r, 22);
+      }
+      const int tbl_h = std::max(30, tbl->horizontalHeader()->sizeHint().height()) +
+                        23 * static_cast<int>(ovl_report.overlaps.size()) + 14;
+      tbl->setFixedHeight(std::max(60, tbl_h));
+      ana_lay->addWidget(tbl);
+    }
+    auto* sup_lbl = new QLabel(
+        QStringLiteral("<b>Suppressed (Zero Indication):</b><br/>"
+                       "Non-ENC Gaps: %1 | Cross-Product: %2 | Cross-Scale: %3")
+            .arg(ovl_report.suppressed_non_enc_gaps)
+            .arg(ovl_report.suppressed_cross_product_overlaps)
+            .arg(ovl_report.suppressed_cross_scale_overlaps));
+    sup_lbl->setWordWrap(true);
+    ana_lay->addWidget(sup_lbl);
+    ovl_cards_layout->addWidget(ana_card);
+    ovl_cards_layout->addStretch();
+    style_ovl_panel();
+  };
+  auto relayout_ovl_split = [split, layer_list, ovl_panel]() {
+    if (!ovl_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = ovl_panel->maximumWidth() < 10000 ? ovl_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes;
+    for (int k = 0; k < split->count(); ++k) sizes.append(0);
+    if (sizes.size() >= 3) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int o_idx = split->indexOf(ovl_panel);
+      if (o_idx >= 0 && o_idx < sizes.size()) sizes[o_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(ovl_close, &QPushButton::clicked, ovl_panel,
+                   [ovl_panel]() { ovl_panel->setVisible(false); });
+  auto* ovl_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+O")), &win);
+  QObject::connect(ovl_shortcut, &QShortcut::activated, ovl_panel,
+                   [ovl_panel, refresh_ovl_panel, relayout_ovl_split, split]() {
+                     const bool show = !ovl_panel->isVisible();
+                     if (show) refresh_ovl_panel();
+                     ovl_panel->setVisible(show);
+                     if (show) {
+                       relayout_ovl_split();
+                       QTimer::singleShot(0, split, relayout_ovl_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -6539,6 +6822,10 @@ int main(int argc, char** argv) {
       if (ctx_panel->isVisible()) {
         refresh_ctx_panel();
       }
+      style_ovl_panel();
+      if (ovl_panel->isVisible()) {
+        refresh_ovl_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -6651,6 +6938,7 @@ int main(int argc, char** argv) {
     style_ts_panel();
     style_cat_panel();
     style_ctx_panel();
+    style_ovl_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -7500,6 +7788,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_context_params) {
     const std::string dump = s100::format_context_parameters_text(ctx_store);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (!cli_overlap_spec.isEmpty()) {
+    refresh_ovl_panel();
+    ovl_panel->setVisible(true);
+    relayout_ovl_split();
+    QTimer::singleShot(0, split, relayout_ovl_split);
+  }
+  if (cli_dump_overlaps) {
+    const std::string dump = s100::format_dataset_overlaps_text(ovl_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
