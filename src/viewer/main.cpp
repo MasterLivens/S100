@@ -23,6 +23,7 @@
 #include "s100/dual_fuel.hpp"
 #include "s100/language_selection.hpp"
 #include "s100/official_priority.hpp"
+#include "s100/data_limits.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -3998,6 +3999,8 @@ int main(int argc, char** argv) {
   bool cli_remove_non_official = false;
   bool cli_radar_overlay = false;
   bool cli_dump_official_priority = false;
+  QString cli_data_limits_spec;
+  bool cli_dump_data_limits = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4462,6 +4465,14 @@ int main(int argc, char** argv) {
       cli_radar_overlay = true;
     } else if (a == "--dump-official-priority") {
       cli_dump_official_priority = true;
+    } else if (a == "--data-limits-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --data-limits-spec requires <file>\n");
+        return 2;
+      }
+      cli_data_limits_spec = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--dump-data-limits") {
+      cli_dump_data_limits = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4764,6 +4775,24 @@ int main(int argc, char** argv) {
     op_loaded = true;
   } else if (cli_dump_official_priority) {
     std::fprintf(stderr, "error: --dump-official-priority requires --official-priority-spec <file>\n");
+    return 2;
+  }
+  s100::DataLimitsReport dl_report;
+  bool dl_loaded = false;
+  if (!cli_data_limits_spec.isEmpty()) {
+    s100::DataLimitsScenario dl_scenario;
+    std::string dl_err;
+    if (!s100::load_data_limits_spec_file(
+            std::filesystem::path(cli_data_limits_spec.toStdString()),
+            &dl_scenario, &dl_err)) {
+      std::fprintf(stderr, "error: --data-limits-spec '%s': %s\n",
+                   cli_data_limits_spec.toUtf8().constData(), dl_err.c_str());
+      return 2;
+    }
+    dl_report = s100::evaluate_data_limits(dl_scenario);
+    dl_loaded = true;
+  } else if (cli_dump_data_limits) {
+    std::fprintf(stderr, "error: --dump-data-limits requires --data-limits-spec <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -5637,6 +5666,45 @@ int main(int argc, char** argv) {
   }
   op_panel->setVisible(false);
   split->addWidget(op_panel);
+
+  // S-98 §12.5 Data Limits panel (opt-in, collapsed by default, Ctrl+Shift+B)
+  auto* dl_panel = new QWidget;
+  dl_panel->setObjectName(QStringLiteral("dl_panel"));
+  dl_panel->setFixedWidth(320);
+  dl_panel->setAutoFillBackground(true);
+  dl_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* dl_layout = new QVBoxLayout(dl_panel);
+  dl_layout->setContentsMargins(6, 6, 6, 6);
+  dl_layout->setSpacing(6);
+  auto* dl_header = new QHBoxLayout;
+  auto* dl_title = new QLabel(QStringLiteral("<b>Data Limits</b>"));
+  auto* dl_close = new QPushButton(QStringLiteral("×"));
+  dl_close->setFixedSize(22, 22);
+  dl_header->addWidget(dl_title);
+  dl_header->addStretch();
+  dl_header->addWidget(dl_close);
+  dl_layout->addLayout(dl_header);
+  auto* dl_summary = new QLabel(QStringLiteral("ENC: 0% | NONHODAT: 0 | Non-ENC: 0"));
+  dl_summary->setWordWrap(true);
+  dl_layout->addWidget(dl_summary);
+  auto* dl_scroll = new QScrollArea;
+  dl_scroll->setWidgetResizable(true);
+  dl_scroll->setFrameShape(QFrame::NoFrame);
+  auto* dl_container = new QWidget;
+  auto* dl_cards_layout = new QVBoxLayout(dl_container);
+  dl_cards_layout->setContentsMargins(2, 2, 2, 2);
+  dl_cards_layout->setSpacing(8);
+  dl_cards_layout->addStretch();
+  dl_scroll->setWidget(dl_container);
+  dl_layout->addWidget(dl_scroll, 1);
+  if (QStyle* dl_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    dl_panel->setStyle(dl_fusion);
+    for (QWidget* w : dl_panel->findChildren<QWidget*>()) {
+      w->setStyle(dl_fusion);
+    }
+  }
+  dl_panel->setVisible(false);
+  split->addWidget(dl_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -7572,6 +7640,189 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_op_split);
                      }
                    });
+  auto style_dl_panel = [&palette_name, dl_panel, dl_scroll, dl_container]() {
+    QColor bg, card_bg, table_bg, hdr_bg, fg, border;
+    if (palette_name == QStringLiteral("Night")) {
+      bg = QColor(14, 18, 24);
+      card_bg = QColor(20, 26, 34);
+      table_bg = QColor(16, 20, 28);
+      hdr_bg = QColor(26, 34, 44);
+      fg = QColor(205, 218, 232);
+      border = QColor(48, 60, 76);
+    } else if (palette_name == QStringLiteral("Dusk")) {
+      bg = QColor(46, 56, 70);
+      card_bg = QColor(56, 68, 84);
+      table_bg = QColor(50, 62, 76);
+      hdr_bg = QColor(64, 78, 96);
+      fg = QColor(228, 236, 246);
+      border = QColor(88, 104, 124);
+    } else {
+      bg = QColor(232, 240, 248);
+      card_bg = QColor(246, 250, 254);
+      table_bg = QColor(255, 255, 255);
+      hdr_bg = QColor(214, 228, 244);
+      fg = QColor(20, 30, 42);
+      border = QColor(168, 186, 206);
+    }
+    const QString qss = QStringLiteral(
+        "#dl_panel { background-color: %1; color: %5; }"
+        "#dl_panel QLabel { color: %5; background: transparent; }"
+        "#dl_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#dl_panel QScrollArea, #dl_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#dl_panel QFrame#dl_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#dl_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#dl_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+                            .arg(bg.name(), card_bg.name(), table_bg.name(), hdr_bg.name(), fg.name(), border.name());
+    dl_panel->setStyleSheet(qss);
+    QPalette dpal = dl_panel->palette();
+    dpal.setColor(QPalette::Window, bg);
+    dpal.setColor(QPalette::Base, table_bg);
+    dpal.setColor(QPalette::AlternateBase, card_bg);
+    dpal.setColor(QPalette::Button, card_bg);
+    dpal.setColor(QPalette::WindowText, fg);
+    dpal.setColor(QPalette::Text, fg);
+    dpal.setColor(QPalette::ButtonText, fg);
+    dl_panel->setPalette(dpal);
+    dl_scroll->setPalette(dpal);
+    if (dl_scroll->viewport()) {
+      dl_scroll->viewport()->setAutoFillBackground(true);
+      dl_scroll->viewport()->setPalette(dpal);
+    }
+    dl_container->setAutoFillBackground(true);
+    dl_container->setPalette(dpal);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) dl_panel->setStyle(fusion);
+    for (QWidget* w : dl_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(dpal);
+    }
+  };
+  auto refresh_dl_panel = [&dl_report, dl_summary, dl_cards_layout, style_dl_panel]() {
+    while (dl_cards_layout->count() > 0) {
+      QLayoutItem* item = dl_cards_layout->takeAt(0);
+      if (item->widget()) delete item->widget();
+      delete item;
+    }
+    const QString pct = QString::number(dl_report.enc_coverage_ratio * 100.0, 'f', 1);
+    dl_summary->setText(
+        QStringLiteral("ENC: %1% | NONHODAT: %2 | Non-ENC: %3")
+            .arg(pct)
+            .arg(dl_report.nonhodat_boundaries.size())
+            .arg(dl_report.non_enc_assessments.size()));
+
+    // Section 1: ENC Coverage & Indications Summary
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("dl_card"));
+    sum_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 6, 6, 6);
+    sum_lay->setSpacing(4);
+    sum_lay->addWidget(new QLabel(QStringLiteral("<b>ENC Coverage &amp; Indications Summary</b>")));
+    auto* sum_lbl = new QLabel(
+        QStringLiteral("ENC Coverage: %1% | NODATA03/NODTA: %2<br>"
+                       "No ENC Available: %3<br>"
+                       "Refer to official chart: %4<br>"
+                       "NONHODAT: %5 (Reversed: %6)<br>"
+                       "§12.5.3 All-or-None: %7 (Collisions: %8)")
+            .arg(pct)
+            .arg(dl_report.nodata_fill_active ? QStringLiteral("ACTIVE") : QStringLiteral("OFF"))
+            .arg(dl_report.indication_no_enc_available ? QStringLiteral("ACTIVE") : QStringLiteral("OFF"))
+            .arg(dl_report.indication_refer_to_official ? QStringLiteral("ACTIVE") : QStringLiteral("OFF"))
+            .arg(dl_report.nonhodat_boundaries.size())
+            .arg(dl_report.reversed_boundary_count)
+            .arg(dl_report.all_or_none_consistent ? QStringLiteral("CONSISTENT") : QStringLiteral("CONFLICT"))
+            .arg(dl_report.visual_style_collisions));
+    sum_lbl->setWordWrap(true);
+    sum_lay->addWidget(sum_lbl);
+    dl_cards_layout->addWidget(sum_card);
+
+    // Section 2: Product Limits & Toggles Table
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("dl_card"));
+    tbl_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 6, 6, 6);
+    tbl_lay->setSpacing(4);
+    tbl_lay->addWidget(new QLabel(QStringLiteral("<b>Product Limits &amp; Toggles Table</b>")));
+
+    struct Row { QString prod; QString style; QString nd; QString no; QString fill; };
+    std::vector<Row> rows;
+    rows.push_back({QStringLiteral("S-101"),
+                    dl_report.nodata_fill_active ? QStringLiteral("NODATA03") : QStringLiteral("FULL"),
+                    dl_report.nodata_fill_active ? QStringLiteral("ON") : QStringLiteral("OFF"),
+                    dl_report.nonhodat_boundaries.empty() ? QStringLiteral("OFF") : QStringLiteral("NONHO"),
+                    QStringLiteral("-")});
+    for (const auto& a : dl_report.non_enc_assessments) {
+      QString short_tok = QString::fromUtf8(a.visual_style_token.c_str());
+      if (short_tok.startsWith(QStringLiteral("LIM_"))) short_tok = short_tok.mid(4);
+      rows.push_back({QString::fromUtf8(a.spec.product.c_str()),
+                      short_tok,
+                      a.emit_no_data_limit ? QStringLiteral("ON") : QStringLiteral("OFF"),
+                      a.emit_non_official_boundary ? QStringLiteral("ON") : QStringLiteral("OFF"),
+                      a.interior_fill_ignored ? QStringLiteral("EXEMPT") : QStringLiteral("-")});
+    }
+
+    const int n = static_cast<int>(rows.size());
+    auto* tbl = new QTableWidget(n, 5);
+    tbl->setHorizontalHeaderLabels({QStringLiteral("Prod"), QStringLiteral("Style"),
+                                    QStringLiteral("NoData"), QStringLiteral("NonOff"),
+                                    QStringLiteral("FillEx")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setWordWrap(false);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    tbl->horizontalHeader()->setStretchLastSection(true);
+    tbl->setColumnWidth(0, 44);
+    tbl->setColumnWidth(1, 96);
+    tbl->setColumnWidth(2, 42);
+    tbl->setColumnWidth(3, 42);
+    tbl->setColumnWidth(4, 42);
+    for (int r = 0; r < n; ++r) {
+      const auto& row = rows[static_cast<std::size_t>(r)];
+      tbl->setItem(r, 0, new QTableWidgetItem(row.prod));
+      tbl->setItem(r, 1, new QTableWidgetItem(row.style));
+      tbl->setItem(r, 2, new QTableWidgetItem(row.nd));
+      tbl->setItem(r, 3, new QTableWidgetItem(row.no));
+      tbl->setItem(r, 4, new QTableWidgetItem(row.fill));
+      tbl->setRowHeight(r, 22);
+    }
+    const int tbl_h = tbl->horizontalHeader()->sizeHint().height() + 23 * n + 16;
+    tbl->setFixedHeight(std::min(360, std::max(72, tbl_h)));
+    tbl_lay->addWidget(tbl);
+    dl_cards_layout->addWidget(tbl_card);
+    dl_cards_layout->addStretch();
+    style_dl_panel();
+  };
+  auto relayout_dl_split = [split, layer_list, dl_panel]() {
+    if (!dl_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = dl_panel->maximumWidth() < 10000 ? dl_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes;
+    for (int k = 0; k < split->count(); ++k) sizes.append(0);
+    if (sizes.size() >= 3) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int d_idx = split->indexOf(dl_panel);
+      if (d_idx >= 0 && d_idx < sizes.size()) sizes[d_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(dl_close, &QPushButton::clicked, dl_panel,
+                   [dl_panel]() { dl_panel->setVisible(false); });
+  auto* dl_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+B")), &win);
+  QObject::connect(dl_shortcut, &QShortcut::activated, dl_panel,
+                   [dl_panel, refresh_dl_panel, relayout_dl_split, split]() {
+                     const bool show = !dl_panel->isVisible();
+                     if (show) refresh_dl_panel();
+                     dl_panel->setVisible(show);
+                     if (show) {
+                       relayout_dl_split();
+                       QTimer::singleShot(0, split, relayout_dl_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -7900,6 +8151,10 @@ int main(int argc, char** argv) {
       if (op_panel->isVisible()) {
         refresh_op_panel();
       }
+      style_dl_panel();
+      if (dl_panel->isVisible()) {
+        refresh_dl_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -8017,6 +8272,7 @@ int main(int argc, char** argv) {
     style_df_panel();
     style_lang_panel();
     style_op_panel();
+    style_dl_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -8941,6 +9197,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_official_priority) {
     const std::string dump = s100::format_official_priority_text(op_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (dl_loaded) {
+    refresh_dl_panel();
+    dl_panel->setVisible(true);
+    relayout_dl_split();
+    QTimer::singleShot(0, split, relayout_dl_split);
+  }
+  if (cli_dump_data_limits) {
+    const std::string dump = s100::format_data_limits_text(dl_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&

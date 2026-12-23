@@ -147,6 +147,7 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_dual_fuel$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_language_selection$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_official_priority$"
+          ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_data_limits$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen
