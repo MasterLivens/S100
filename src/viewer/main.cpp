@@ -14,6 +14,7 @@
 #include "s100/graphical_index.hpp"
 #include "s100/alerts.hpp"
 #include "s100/display_calibration.hpp"
+#include "s100/support_files.hpp"
 #include <QShortcut>
 #include "s100/sysdb_pick_report.hpp"
 #include "s100/dataset_selection.hpp"
@@ -3959,6 +3960,9 @@ int main(int argc, char** argv) {
   bool cli_dump_alerts = false;
   MapWidget::CalibrationMode cli_cal_mode = MapWidget::CalibrationMode::Off;
   bool cli_dump_calibration = false;
+  QStringList cli_support_catalogs;
+  QString cli_support_file;
+  bool cli_dump_support_files = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4316,6 +4320,20 @@ int main(int argc, char** argv) {
       }
     } else if (a == "--dump-calibration") {
       cli_dump_calibration = true;
+    } else if (a == "--support-catalog") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --support-catalog requires <path>\n");
+        return 2;
+      }
+      cli_support_catalogs.push_back(QString::fromLocal8Bit(argv[++i]));
+    } else if (a == "--support-file") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --support-file requires <filename>\n");
+        return 2;
+      }
+      cli_support_file = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--dump-support-files") {
+      cli_dump_support_files = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4464,6 +4482,21 @@ int main(int argc, char** argv) {
       }
       cli_alert_req.hidden_viewing_groups.insert(vg);
     }
+  }
+  s100::SupportFileStore sf_store;
+  for (const QString& cat_path : cli_support_catalogs) {
+    s100::LoadError sf_err;
+    if (!sf_store.apply_catalog(std::filesystem::path(cat_path.toStdString()), &sf_err)) {
+      std::fprintf(stderr, "error: --support-catalog '%s': %s\n",
+                   cat_path.toUtf8().constData(), sf_err.message.c_str());
+      return 2;
+    }
+  }
+  if (!cli_support_file.isEmpty() && !cli_support_catalogs.isEmpty() &&
+      sf_store.find(cli_support_file.toStdString()) == nullptr) {
+    std::fprintf(stderr, "error: --support-file '%s' not found in loaded catalog(s)\n",
+                 cli_support_file.toUtf8().constData());
+    return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -4987,6 +5020,42 @@ int main(int argc, char** argv) {
   }
   cal_panel->setVisible(false);
   split->addWidget(cal_panel);
+
+  auto* sf_panel = new QWidget;
+  sf_panel->setObjectName(QStringLiteral("sf_panel"));
+  sf_panel->setFixedWidth(320);
+  sf_panel->setAutoFillBackground(true);
+  sf_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* sf_layout = new QVBoxLayout(sf_panel);
+  sf_layout->setContentsMargins(6, 6, 6, 6);
+  sf_layout->setSpacing(4);
+  auto* sf_hdr = new QHBoxLayout;
+  auto* sf_title = new QLabel(QStringLiteral("Support Files"));
+  sf_title->setStyleSheet(QStringLiteral("font-weight: bold;"));
+  auto* sf_close = new QPushButton(QStringLiteral("×"));
+  sf_close->setFixedSize(22, 22);
+  sf_hdr->addWidget(sf_title);
+  sf_hdr->addStretch();
+  sf_hdr->addWidget(sf_close);
+  sf_layout->addLayout(sf_hdr);
+  auto* sf_preview = new QLabel;
+  sf_preview->setObjectName(QStringLiteral("sf_preview"));
+  sf_preview->setAlignment(Qt::AlignCenter);
+  sf_preview->setFixedHeight(200);
+  sf_preview->setVisible(false);
+  sf_layout->addWidget(sf_preview);
+  auto* sf_text = new QPlainTextEdit;
+  sf_text->setReadOnly(true);
+  sf_text->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+  sf_layout->addWidget(sf_text, 1);
+  if (QStyle* sf_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    sf_panel->setStyle(sf_fusion);
+    for (QWidget* w : sf_panel->findChildren<QWidget*>()) {
+      w->setStyle(sf_fusion);
+    }
+  }
+  sf_panel->setVisible(false);
+  split->addWidget(sf_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -5184,6 +5253,94 @@ int main(int argc, char** argv) {
                      if (show) {
                        relayout_cal_split();
                        QTimer::singleShot(0, split, relayout_cal_split);
+                     }
+                   });
+  auto attenuate_support_image = [](const QImage& src, const QString& pal_name) -> QImage {
+    QImage img = src.convertToFormat(QImage::Format_ARGB32);
+    const QString low = pal_name.trimmed().toLower();
+    if (low == "day") return img;
+    const double factor = (low == "night") ? 0.10 : 0.48;
+    const int cap = (low == "night") ? 35 : 140;
+    for (int y = 0; y < img.height(); ++y) {
+      QRgb* row = reinterpret_cast<QRgb*>(img.scanLine(y));
+      for (int x = 0; x < img.width(); ++x) {
+        const QRgb px = row[x];
+        const int r = std::min(cap, static_cast<int>(std::round(qRed(px) * factor)));
+        const int g = std::min(cap, static_cast<int>(std::round(qGreen(px) * factor)));
+        const int b = std::min(cap, static_cast<int>(std::round(qBlue(px) * factor)));
+        row[x] = qRgba(r, g, b, qAlpha(px));
+      }
+    }
+    return img;
+  };
+  auto refresh_sf_panel = [&sf_store, &palette_name, cli_support_file, sf_preview, sf_text,
+                           attenuate_support_image]() {
+    std::string body = s100::format_support_files_text(sf_store);
+    const s100::SupportFileRecord* sel = nullptr;
+    if (!cli_support_file.isEmpty()) {
+      sel = sf_store.find(cli_support_file.toStdString());
+    }
+    if (!sel) {
+      const auto act = sf_store.active_records();
+      if (!act.empty()) sel = act.front();
+    }
+    bool showed_img = false;
+    if (sel) {
+      const auto insp = s100::inspect_support_file_content(*sel);
+      body += "\n--- Selected: " + sel->file_name + " ---\n";
+      body += "Palette luminance mode (S-98 §15.2): " + palette_name.toStdString() + "\n";
+      body += insp.summary + "\n";
+      if (!insp.sanitized_text.empty()) {
+        body += "\n" + insp.sanitized_text + "\n";
+      }
+      if (insp.exists &&
+          (insp.sniffed_format == "PNG" || insp.sniffed_format == "TIFF" ||
+           insp.sniffed_format == "JPEG")) {
+        QImage raw_img(QString::fromStdString(sel->resolved_path.string()));
+        if (!raw_img.isNull()) {
+          QImage adapted = attenuate_support_image(raw_img, palette_name);
+          QPixmap pm = QPixmap::fromImage(adapted).scaled(
+              304, 196, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+          sf_preview->setPixmap(pm);
+          sf_preview->setVisible(true);
+          showed_img = true;
+        }
+      }
+    }
+    if (!showed_img) {
+      sf_preview->clear();
+      sf_preview->setVisible(false);
+    }
+    sf_text->setPlainText(QString::fromStdString(body));
+  };
+  auto relayout_sf_split = [split, layer_list, sf_panel]() {
+    if (!sf_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1262;
+    const int lw = std::max(220, layer_list->width() > 0 ? layer_list->width() : 256);
+    const int rw = sf_panel->maximumWidth() < 10000 ? sf_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (sizes.size() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+    }
+    const int s_idx = split->indexOf(sf_panel);
+    if (s_idx >= 0 && s_idx < sizes.size()) {
+      sizes[s_idx] = rw;
+    }
+    split->setSizes(sizes);
+  };
+  QObject::connect(sf_close, &QPushButton::clicked, sf_panel,
+                   [sf_panel]() { sf_panel->setVisible(false); });
+  auto* sf_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S), &win);
+  QObject::connect(sf_shortcut, &QShortcut::activated, sf_panel,
+                   [sf_panel, refresh_sf_panel, relayout_sf_split, split]() {
+                     const bool show = !sf_panel->isVisible();
+                     if (show) refresh_sf_panel();
+                     sf_panel->setVisible(show);
+                     if (show) {
+                       relayout_sf_split();
+                       QTimer::singleShot(0, split, relayout_sf_split);
                      }
                    });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
@@ -5461,6 +5618,27 @@ int main(int argc, char** argv) {
       if (cal_panel->isVisible()) {
         refresh_cal_panel();
       }
+      sf_panel->setStyleSheet(QStringLiteral("#sf_panel { background-color: %1; }").arg(bg.name()) + ss);
+      {
+        QPalette spal = sf_panel->palette();
+        spal.setColor(QPalette::Window, bg);
+        spal.setColor(QPalette::Base, bg);
+        spal.setColor(QPalette::AlternateBase, bg);
+        spal.setColor(QPalette::Button, bg);
+        spal.setColor(QPalette::WindowText, fg);
+        spal.setColor(QPalette::Text, fg);
+        spal.setColor(QPalette::ButtonText, fg);
+        sf_panel->setPalette(spal);
+        sf_text->setPalette(spal);
+        sf_text->viewport()->setPalette(spal);
+        sf_text->viewport()->setAutoFillBackground(true);
+        for (QWidget* w : sf_panel->findChildren<QWidget*>()) {
+          w->setPalette(spal);
+        }
+      }
+      if (sf_panel->isVisible()) {
+        refresh_sf_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -5550,6 +5728,24 @@ int main(int argc, char** argv) {
       cal_text->viewport()->setAutoFillBackground(true);
       for (QWidget* w : cal_panel->findChildren<QWidget*>()) {
         w->setPalette(cpal);
+      }
+    }
+    sf_panel->setStyleSheet(QStringLiteral("#sf_panel { background-color: %1; }").arg(bg.name()) + panel_ss);
+    {
+      QPalette spal = sf_panel->palette();
+      spal.setColor(QPalette::Window, bg);
+      spal.setColor(QPalette::Base, bg);
+      spal.setColor(QPalette::AlternateBase, bg);
+      spal.setColor(QPalette::Button, bg);
+      spal.setColor(QPalette::WindowText, fg);
+      spal.setColor(QPalette::Text, fg);
+      spal.setColor(QPalette::ButtonText, fg);
+      sf_panel->setPalette(spal);
+      sf_text->setPalette(spal);
+      sf_text->viewport()->setPalette(spal);
+      sf_text->viewport()->setAutoFillBackground(true);
+      for (QWidget* w : sf_panel->findChildren<QWidget*>()) {
+        w->setPalette(spal);
       }
     }
     usr_panel->setStyleSheet(panel_ss);
@@ -6336,6 +6532,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_calibration) {
     const std::string dump = map->formatDisplayCalibrationText();
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (!cli_support_catalogs.isEmpty()) {
+    refresh_sf_panel();
+    sf_panel->setVisible(true);
+    relayout_sf_split();
+    QTimer::singleShot(0, split, relayout_sf_split);
+  }
+  if (cli_dump_support_files) {
+    const std::string dump = s100::format_support_files_text(sf_store);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
