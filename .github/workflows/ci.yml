@@ -132,6 +132,7 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_date_dependent$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_gridded_temporal_thinning$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_navwarn_mgmt$"
+          ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_imo_legend$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen

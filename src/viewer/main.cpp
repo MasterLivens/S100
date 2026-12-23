@@ -8,6 +8,7 @@
 #include "s100/date_dependent.hpp"
 #include "s100/gridded_temporal_thinning.hpp"
 #include "s100/navwarn_manager.hpp"
+#include "s100/imo_legend.hpp"
 #include <QShortcut>
 #include "s100/sysdb_pick_report.hpp"
 #include "s100/dataset_selection.hpp"
@@ -907,6 +908,182 @@ class MapWidget : public QWidget {
     const auto entries = navwarn_mgr_.list_warnings(navwarn_sort_key_, true, display_time_iso_);
     return s100::format_navwarn_list_text(entries, navwarn_sort_key_, display_time_iso_);
   }
+
+  void setImoElementsEnabled(bool on) {
+    if (imo_elements_enabled_ == on) return;
+    imo_elements_enabled_ = on;
+    update();
+  }
+  bool imoElementsEnabled() const { return imo_elements_enabled_; }
+
+  void setGraticuleEnabled(bool on) {
+    if (graticule_enabled_ == on) return;
+    graticule_enabled_ = on;
+    update();
+  }
+  bool graticuleEnabled() const { return graticule_enabled_; }
+
+  void setLegendPositionOverride(std::optional<s100::Point> pos) {
+    legend_pos_override_ = pos;
+  }
+
+  void setLegendExpanded(bool expand) {
+    legend_expanded_ = expand;
+  }
+  bool legendExpanded() const { return legend_expanded_; }
+
+  s100::EcdisLegend buildEcdisLegend() {
+    s100::LegendInput in;
+    in.query_pos = legend_pos_override_.value_or(
+        s100::Point{(west_ + east_) * 0.5, (south_ + north_) * 0.5});
+    const int eff_w = std::max(width(), 1280);
+    in.display_scale_denom =
+        view_scale_override_ > 0
+            ? view_scale_override_
+            : compute_view_scale_denom(west_, south_, east_, north_, eff_w);
+    in.display_mode_label = "Standard";
+    in.display_projection = "Equirectangular (WGS84)";
+    in.safety_depth_m = esc_safety_contour_m_;
+    in.selected_safety_contour_m = esc_safety_contour_m_;
+    in.viewing_date = viewing_date_;
+    in.wla_mode = wla_mode_;
+    if (wla_mode_ == s100::WlaMode::Option1SingleTime) {
+      in.wla_time_summary = wla_time_iso_;
+    } else if (wla_mode_ == s100::WlaMode::Option2Period) {
+      in.wla_time_summary = wla_from_iso_ + " .. " + wla_to_iso_;
+    }
+
+    auto collect_contour_displayed = [&](const s100::Dataset& ds, std::optional<double>& best_next) {
+      for (const auto& f : ds.features) {
+        if (f.feature_type != "DepthContour") continue;
+        const std::string* v = f.attribute("valueOfDepthContour");
+        if (!v || v->empty()) continue;
+        char* end = nullptr;
+        const double d = std::strtod(v->c_str(), &end);
+        if (!end || *end != '\0' || !std::isfinite(d)) continue;
+        if (d + 1e-6 >= in.selected_safety_contour_m) {
+          if (!best_next.has_value() || d < *best_next) best_next = d;
+        }
+      }
+    };
+
+    bool esc_or_wla_active = false;
+    std::optional<double> enc_next_contour;
+
+    if (sysdb_) {
+      s100::Bounds vp{west_, south_, east_, north_, true};
+      const auto msvs = in.display_scale_denom > 0
+                            ? static_cast<std::uint64_t>(in.display_scale_denom)
+                            : 50000ULL;
+      const auto sel = s100::select_datasets_for_viewport(*sysdb_, vp, msvs);
+      const auto os_nd = s100::evaluate_overscale_nodata(sel, vp, msvs, in.query_pos);
+      if (os_nd.overscale.is_overscale) {
+        in.overscale = true;
+        in.overscale_factor = os_nd.overscale.raw_factor;
+      }
+      for (const auto& dk : sel.dataset_keys) {
+        CachedDataset* cd = ensure_sysdb_dataset_loaded(dk);
+        if (!cd) continue;
+        s100::LegendEncDatasetInfo ei;
+        ei.dataset = &cd->ds;
+        ei.dataset_name = cd->ds.dataset_name.empty() ? dk : cd->ds.dataset_name;
+        ei.edition_number = cd->ds.edition_number;
+        ei.update_number = cd->ds.update_number;
+        if (const auto* rec = sysdb_->current_series(dk)) {
+          if (ei.edition_number <= 0) ei.edition_number = rec->edition;
+          if (ei.update_number <= 0) ei.update_number = rec->applied_update;
+        }
+        collect_contour_displayed(cd->ds, enc_next_contour);
+        in.enc_datasets.push_back(std::move(ei));
+      }
+
+      const auto ov_sel = s100::select_sysdb_overlays(*sysdb_, vp, msvs, overlay_visibility_);
+      for (const auto& ov : ov_sel.overlays) {
+        CachedDataset* cd = ensure_sysdb_overlay_loaded(ov);
+        if (!cd) continue;
+        s100::LegendNonEncProductInfo ne;
+        ne.product = ov.product;
+        ne.dataset_name = cd->ds.dataset_name.empty() ? ov.dataset_key : cd->ds.dataset_name;
+        ne.edition_number = cd->ds.edition_number;
+        ne.update_number = cd->ds.update_number;
+        if (const auto* rec = sysdb_->current_series(ov.dataset_key)) {
+          if (ne.edition_number <= 0) ne.edition_number = rec->edition;
+          if (ne.update_number <= 0) ne.update_number = rec->applied_update;
+        }
+        if (ov.product == s100::ProductId::S102 && cd->ds.coverage) {
+          ne.vertical_datum = cd->ds.coverage->vertical_datum;
+          if (!in.active_s102_vertical_datum.has_value() && cd->ds.coverage->vertical_datum.has_value()) {
+            in.active_s102_vertical_datum = cd->ds.coverage->vertical_datum;
+          }
+          if (esc_enabled_) esc_or_wla_active = true;
+        } else if (ov.product == s100::ProductId::S104 && cd->ds.water_level) {
+          ne.vertical_datum = cd->ds.water_level->vertical_datum;
+          if (!in.active_s104_vertical_datum.has_value() && cd->ds.water_level->vertical_datum.has_value()) {
+            in.active_s104_vertical_datum = cd->ds.water_level->vertical_datum;
+          }
+          if (const auto* fr = cd->ds.water_level->active()) ne.time_info = fr->time_iso;
+          if (wla_mode_ != s100::WlaMode::Off) esc_or_wla_active = true;
+        } else if (ov.product == s100::ProductId::S111 && cd->ds.current) {
+          if (const auto* fr = cd->ds.current->active()) ne.time_info = fr->time_iso;
+        }
+        in.non_enc_products.push_back(std::move(ne));
+      }
+    } else if (dataset_) {
+      if (dataset_->product == s100::ProductId::S101) {
+        s100::LegendEncDatasetInfo ei;
+        ei.dataset = &*dataset_;
+        ei.dataset_name = dataset_->dataset_name;
+        ei.edition_number = dataset_->edition_number;
+        ei.update_number = dataset_->update_number;
+        collect_contour_displayed(*dataset_, enc_next_contour);
+        in.enc_datasets.push_back(std::move(ei));
+      }
+      if (dataset_->coverage) {
+        s100::LegendNonEncProductInfo ne;
+        ne.product = s100::ProductId::S102;
+        ne.dataset_name = dataset_->dataset_name;
+        ne.vertical_datum = dataset_->coverage->vertical_datum;
+        in.active_s102_vertical_datum = dataset_->coverage->vertical_datum;
+        in.non_enc_products.push_back(std::move(ne));
+      }
+      if (dataset_->water_level) {
+        s100::LegendNonEncProductInfo ne;
+        ne.product = s100::ProductId::S104;
+        ne.dataset_name = dataset_->dataset_name;
+        ne.vertical_datum = dataset_->water_level->vertical_datum;
+        in.active_s104_vertical_datum = dataset_->water_level->vertical_datum;
+        if (const auto* fr = dataset_->water_level->active()) ne.time_info = fr->time_iso;
+        in.non_enc_products.push_back(std::move(ne));
+      }
+      if (dataset_->current) {
+        s100::LegendNonEncProductInfo ne;
+        ne.product = s100::ProductId::S111;
+        ne.dataset_name = dataset_->dataset_name;
+        if (const auto* fr = dataset_->current->active()) ne.time_info = fr->time_iso;
+        in.non_enc_products.push_back(std::move(ne));
+      }
+      if (dataset_->nav_warnings) {
+        s100::LegendNonEncProductInfo ne;
+        ne.product = s100::ProductId::S124;
+        ne.dataset_name = dataset_->dataset_name;
+        in.non_enc_products.push_back(std::move(ne));
+      }
+    }
+
+    if (esc_or_wla_active) {
+      in.displayed_safety_contour_m = in.selected_safety_contour_m;
+    } else if (enc_next_contour.has_value()) {
+      in.displayed_safety_contour_m = *enc_next_contour;
+    } else {
+      in.displayed_safety_contour_m = in.selected_safety_contour_m;
+    }
+
+    return s100::build_ecdis_legend(in);
+  }
+
+  std::string formatEcdisLegendText() {
+    return s100::format_ecdis_legend_text(buildEcdisLegend(), legend_expanded_);
+  }
   const s100::ViewingDateSpec& viewingDate() const { return viewing_date_; }
   const s100::CalendarDate& referenceDate() const { return ref_date_; }
   bool highlightDateDependent() const { return hidden_viewing_groups_.count("90022") == 0; }
@@ -1285,6 +1462,8 @@ protected:
       p.setPen(job.color);
       p.drawText(job.box, job.align, job.text);
     }
+    paintGraticule(p, r);
+    paintImoElements(p, r, view_scale);
     paintNotRealTimeHud(p, r);
     if (!dump_text_boxes_path_.empty()) dump_text_boxes(texts);
   }
@@ -1316,6 +1495,141 @@ protected:
     p.drawRoundedRect(box, 4.0, 4.0);
     p.setPen(fg);
     p.drawText(box, Qt::AlignCenter, msg);
+    p.restore();
+  }
+
+  void paintGraticule(QPainter& p, const QRectF& r) const {
+    if (!graticule_enabled_) return;
+    const s100::Bounds vp{west_, south_, east_, north_, true};
+    const s100::GraticuleGrid grid = s100::compute_graticule_grid(vp, 6);
+    if (grid.meridians.empty() && grid.parallels.empty()) return;
+
+    p.save();
+    p.setClipping(false);
+    QColor chblk = palette_.get("CHBLK", QColor(20, 20, 20));
+    QColor line_col = chblk;
+    line_col.setAlpha(150);
+    QPen gpen(line_col, 1.0, Qt::DashLine);
+    p.setPen(gpen);
+    p.setBrush(Qt::NoBrush);
+
+    QFont gf = p.font();
+    gf.setPointSizeF(8.0);
+    p.setFont(gf);
+    const QFontMetrics fm(gf);
+
+    for (const auto& m : grid.meridians) {
+      const QPointF top = project(r, west_, south_, east_, north_, m.coord_deg, north_);
+      const QPointF bot = project(r, west_, south_, east_, north_, m.coord_deg, south_);
+      p.setPen(gpen);
+      p.drawLine(QPointF(top.x(), r.top()), QPointF(bot.x(), r.bottom()));
+      const QString lbl = QString::fromStdString(m.label);
+      const QRect tb = fm.boundingRect(lbl);
+      const qreal lx = std::clamp(top.x() + 3.0, r.left() + 4.0, r.right() - tb.width() - 4.0);
+      p.setPen(chblk);
+      p.drawText(QPointF(lx, r.bottom() - 6.0), lbl);
+    }
+
+    for (const auto& par : grid.parallels) {
+      const QPointF left = project(r, west_, south_, east_, north_, west_, par.coord_deg);
+      const QPointF right = project(r, west_, south_, east_, north_, east_, par.coord_deg);
+      p.setPen(gpen);
+      p.drawLine(QPointF(r.left(), left.y()), QPointF(r.right(), right.y()));
+      const QString lbl = QString::fromStdString(par.label);
+      const QRect tb = fm.boundingRect(lbl);
+      const qreal ly = std::clamp(left.y() - 3.0, r.top() + tb.height() + 4.0, r.bottom() - 18.0);
+      p.setPen(chblk);
+      p.drawText(QPointF(r.right() - tb.width() - 6.0, ly), lbl);
+    }
+    p.restore();
+  }
+
+  void paintImoElements(QPainter& p, const QRectF& r, long view_scale) {
+    if (!imo_elements_enabled_) return;
+    const s100::Bounds vp{west_, south_, east_, north_, true};
+    const double ppm = mm_to_px(this, 1.0);
+    const s100::ImoElementsLayout lay = s100::compute_imo_elements_layout(
+        view_scale, vp, r.width(), r.height(), ppm, 0.0, "Standard");
+
+    p.save();
+    p.setClipping(false);
+
+    // 1. Scale bar (SCALEB10: 10 alternating CHGRD/SCLBR; SCALEB11: 5 alternating SNDG2/SNDG1)
+    const int segs = (lay.scale_bar_kind == s100::ScaleBarKind::ScaleB10) ? 10 : 5;
+    const QColor c_even = (lay.scale_bar_kind == s100::ScaleBarKind::ScaleB10)
+                              ? palette_.get("SCLBR", QColor(210, 90, 20))
+                              : palette_.get("SNDG2", QColor(40, 40, 40));
+    const QColor c_odd = (lay.scale_bar_kind == s100::ScaleBarKind::ScaleB10)
+                             ? palette_.get("CHGRD", QColor(120, 130, 140))
+                             : palette_.get("SNDG1", QColor(150, 155, 160));
+    const qreal bar_w = std::max<qreal>(4.0, lay.scale_bar_half_width_px * 2.0);
+    const qreal bar_x = r.left() + lay.scale_bar_x_px - bar_w * 0.5;
+    const qreal seg_h = lay.scale_bar_height_px / static_cast<qreal>(segs);
+    p.setPen(Qt::NoPen);
+    for (int i = 0; i < segs; ++i) {
+      const qreal y1 = r.top() + lay.scale_bar_bottom_y_px - (i + 1) * seg_h;
+      p.setBrush((i % 2 == 0) ? c_even : c_odd);
+      p.drawRect(QRectF(bar_x, y1, bar_w, seg_h));
+    }
+    const QColor chblk = palette_.get("CHBLK", QColor(20, 20, 20));
+    p.setPen(QPen(chblk, 1.0));
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(QRectF(bar_x, r.top() + lay.scale_bar_top_y_px, bar_w, lay.scale_bar_height_px));
+
+    QFont sf = p.font();
+    sf.setPointSizeF(8.0);
+    sf.setBold(true);
+    p.setFont(sf);
+    const QString bar_lbl = (lay.scale_bar_kind == s100::ScaleBarKind::ScaleB10)
+                                ? QStringLiteral("1 NM (SCALEB10)")
+                                : QStringLiteral("10 NM (SCALEB11)");
+    p.setPen(chblk);
+    p.drawText(QPointF(bar_x + bar_w + 4.0, r.top() + lay.scale_bar_bottom_y_px - 2.0), bar_lbl);
+
+    // 2. North arrow (NORTHAR1) top-left, strictly clear of scale bar
+    const QPointF na_center(r.left() + lay.north_arrow_x_px, r.top() + lay.north_arrow_y_px);
+    if (QSvgRenderer* na_svg = symbol_cache_.get("NORTHAR1")) {
+      p.save();
+      p.translate(na_center);
+      if (lay.north_arrow_rotation_deg != 0.0) p.rotate(lay.north_arrow_rotation_deg);
+      const qreal sc = mm_to_px(this, 1.0);
+      const QRectF vb = na_svg->viewBoxF();
+      na_svg->render(&p, QRectF(vb.x() * sc, vb.y() * sc, vb.width() * sc, vb.height() * sc));
+      p.restore();
+    } else {
+      const QColor sclbr = palette_.get("SCLBR", QColor(210, 90, 20));
+      p.save();
+      p.translate(na_center);
+      if (lay.north_arrow_rotation_deg != 0.0) p.rotate(lay.north_arrow_rotation_deg);
+      p.setPen(QPen(sclbr, 2.0));
+      p.drawLine(QPointF(0, 14), QPointF(0, -14));
+      QPolygonF tip;
+      tip << QPointF(-5, -6) << QPointF(5, -6) << QPointF(0, -16);
+      p.setBrush(sclbr);
+      p.drawPolygon(tip);
+      p.restore();
+    }
+
+    // 3. Display Mode indication (S-98 §12.10.4) top-left next to north arrow
+    const QString mode_msg = QString("Mode: %1 | 1:%2")
+                                 .arg(QString::fromStdString(lay.display_mode_label))
+                                 .arg(view_scale > 0 ? view_scale : 0);
+    const QFontMetrics fm(sf);
+    const QRect tb = fm.boundingRect(mode_msg);
+    const QRectF mbox(na_center.x() + 18.0, r.top() + 8.0, tb.width() + 14.0, tb.height() + 8.0);
+    QColor mbg = palette_.by_token.contains(QStringLiteral("UIBCK"))
+                     ? palette_.get("UIBCK")
+                     : palette_.get("NODTA", QColor(235, 240, 245));
+    mbg.setAlpha(220);
+    const QColor mbd = palette_.by_token.contains(QStringLiteral("UIBDR"))
+                           ? palette_.get("UIBDR")
+                           : palette_.get("CHGRD", QColor(120, 130, 140));
+    p.setBrush(mbg);
+    p.setPen(QPen(mbd, 1.0));
+    p.drawRoundedRect(mbox, 3.0, 3.0);
+    p.setPen(chblk);
+    p.drawText(mbox, Qt::AlignCenter, mode_msg);
+
     p.restore();
   }
 
@@ -2798,6 +3112,8 @@ public:
       paintNotRealTimeHud(p, r);
       p.restore();
     }
+    paintGraticule(p, r);
+    paintImoElements(p, r, view_scale);
     if (!dump_text_boxes_path_.empty()) dump_text_boxes(texts);
   }
 
@@ -2850,6 +3166,10 @@ public:
   s100::NavWarnSortKey navwarn_sort_key_{s100::NavWarnSortKey::IssueTime};
   std::string selected_navwarn_id_;
   std::function<void(const std::string&)> navwarn_list_cb_;
+  bool imo_elements_enabled_{false};
+  bool graticule_enabled_{false};
+  std::optional<s100::Point> legend_pos_override_;
+  bool legend_expanded_{false};
   s100::CalendarDate ref_date_{s100::today_utc()};
   double west_{-0.05}, south_{-0.05}, east_{0.05}, north_{0.05};
   std::function<void(const QString&)> status_cb_;
@@ -2897,6 +3217,12 @@ int main(int argc, char** argv) {
   bool cli_navwarn_list = false;
   QString cli_navwarn_select;
   QString cli_dump_navwarn_list;
+  bool cli_imo_elements = false;
+  bool cli_graticule = false;
+  bool cli_legend = false;
+  bool cli_legend_expand = false;
+  std::optional<s100::Point> cli_legend_pos;
+  QString cli_dump_legend;
   bool seen_s111_rmax = false;
   double cli_s111_rmax = s100::kDefaultS111Rmax;
   QString cli_wla_time;
@@ -3112,6 +3438,33 @@ int main(int argc, char** argv) {
         return 2;
       }
       cli_dump_navwarn_list = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--imo-elements") {
+      cli_imo_elements = true;
+    } else if (a == "--graticule") {
+      cli_graticule = true;
+    } else if (a == "--legend") {
+      cli_legend = true;
+    } else if (a == "--legend-expand") {
+      cli_legend_expand = true;
+    } else if (a == "--legend-pos") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --legend-pos requires <lat>,<lon>\n");
+        return 2;
+      }
+      const std::string raw = QString::fromLocal8Bit(argv[++i]).toStdString();
+      double lat = 0.0, lon = 0.0;
+      std::string lerr;
+      if (!s100::parse_legend_pos(raw, lat, lon, &lerr)) {
+        std::fprintf(stderr, "error: invalid --legend-pos '%s': %s\n", raw.c_str(), lerr.c_str());
+        return 2;
+      }
+      cli_legend_pos = s100::Point{lon, lat};
+    } else if (a == "--dump-legend") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --dump-legend requires a file path\n");
+        return 2;
+      }
+      cli_dump_legend = QString::fromLocal8Bit(argv[++i]);
     } else if (a == "--ignore-scamin") {
       ignore_scamin = true;
     } else if (cell.isEmpty()) cell = a;
@@ -3386,11 +3739,54 @@ int main(int argc, char** argv) {
   navwarn_layout->addWidget(navwarn_text, 1);
   navwarn_panel->setVisible(false);
 
+  auto* legend_panel = new QWidget;
+  legend_panel->setFixedWidth(320);
+  auto* legend_layout = new QVBoxLayout(legend_panel);
+  legend_layout->setContentsMargins(6, 6, 6, 6);
+  legend_layout->setSpacing(4);
+  auto* legend_hdr = new QHBoxLayout;
+  auto* legend_title = new QLabel(QStringLiteral("ECDIS Legend"));
+  auto* legend_expand_btn = new QPushButton(cli_legend_expand ? QStringLiteral("Compact") : QStringLiteral("Expand"));
+  legend_expand_btn->setFixedHeight(22);
+  auto* legend_close = new QPushButton(QStringLiteral("×"));
+  legend_close->setFixedSize(22, 22);
+  legend_hdr->addWidget(legend_title);
+  legend_hdr->addStretch();
+  legend_hdr->addWidget(legend_expand_btn);
+  legend_hdr->addWidget(legend_close);
+  auto* legend_text = new QPlainTextEdit;
+  legend_text->setReadOnly(true);
+  legend_text->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+  legend_layout->addLayout(legend_hdr);
+  legend_layout->addWidget(legend_text, 1);
+  legend_panel->setVisible(false);
+
   split->addWidget(layer_list);
   split->addWidget(map);
+  split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
   split->addWidget(pick_panel);
   split->setStretchFactor(1, 1);
+
+  auto refresh_legend_panel = [map, legend_text]() {
+    legend_text->setPlainText(QString::fromStdString(map->formatEcdisLegendText()));
+  };
+  QObject::connect(legend_close, &QPushButton::clicked, legend_panel,
+                   [legend_panel]() { legend_panel->setVisible(false); });
+  QObject::connect(legend_expand_btn, &QPushButton::clicked, legend_panel,
+                   [map, legend_expand_btn, refresh_legend_panel]() {
+                     const bool next = !map->legendExpanded();
+                     map->setLegendExpanded(next);
+                     legend_expand_btn->setText(next ? QStringLiteral("Compact") : QStringLiteral("Expand"));
+                     refresh_legend_panel();
+                   });
+  auto* legend_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_L), &win);
+  QObject::connect(legend_shortcut, &QShortcut::activated, legend_panel,
+                   [legend_panel, refresh_legend_panel]() {
+                     const bool show = !legend_panel->isVisible();
+                     if (show) refresh_legend_panel();
+                     legend_panel->setVisible(show);
+                   });
 
   QObject::connect(navwarn_close, &QPushButton::clicked, navwarn_panel,
                    [navwarn_panel]() { navwarn_panel->setVisible(false); });
@@ -3420,6 +3816,10 @@ int main(int argc, char** argv) {
   map->setOverlayVisibility(cli_overlay_vis);
   map->setEscEnabled(cli_esc_enabled);
   map->setEscSafetyContourMeters(cli_safety_contour_m);
+  map->setImoElementsEnabled(cli_imo_elements);
+  map->setGraticuleEnabled(cli_graticule);
+  map->setLegendPositionOverride(cli_legend_pos);
+  map->setLegendExpanded(cli_legend_expand);
   if (cli_wla_mode == s100::WlaMode::Option1SingleTime) {
     map->setWlaSingleTime(cli_wla_time.toStdString());
   } else if (cli_wla_mode == s100::WlaMode::Option2Period) {
@@ -3578,6 +3978,7 @@ int main(int argc, char** argv) {
           .arg(bg.name(), fg.name(), bd.name());
       pick_panel->setStyleSheet(ss);
       navwarn_panel->setStyleSheet(ss);
+      legend_panel->setStyleSheet(ss);
     };
     style_pick(palette);
   };
@@ -3600,6 +4001,7 @@ int main(int argc, char** argv) {
         .arg(bg.name(), fg.name(), bd.name());
     pick_panel->setStyleSheet(panel_ss);
     navwarn_panel->setStyleSheet(panel_ss);
+    legend_panel->setStyleSheet(panel_ss);
   }
   QObject::connect(palette_combo, &QComboBox::currentTextChanged, map, [&](const QString& name) {
     apply_palette(name);
@@ -4265,9 +4667,18 @@ int main(int argc, char** argv) {
     }
   }
 
-  // Headless: --snapshot / --dump-text-boxes / --dump-layers / --dump-pick-report (QT_QPA_PLATFORM=offscreen)
-  if (!snapshot.isEmpty() || !dump_text_boxes.isEmpty() || !dump_layers.isEmpty() || !dump_pick_report.isEmpty()) {
-    QTimer::singleShot(200, [&win, map, snapshot, dump_layers, dump_pick_report]() {
+  if (cli_legend) {
+    refresh_legend_panel();
+    legend_panel->setVisible(true);
+  }
+  if (!cli_dump_legend.isEmpty()) {
+    std::ofstream out(cli_dump_legend.toStdString(), std::ios::binary);
+    out << map->formatEcdisLegendText();
+  }
+
+  // Headless: --snapshot / --dump-text-boxes / --dump-layers / --dump-pick-report / --dump-legend (QT_QPA_PLATFORM=offscreen)
+  if (!snapshot.isEmpty() || !dump_text_boxes.isEmpty() || !dump_layers.isEmpty() || !dump_pick_report.isEmpty() || !cli_dump_legend.isEmpty()) {
+    QTimer::singleShot(200, [&win, map, snapshot, dump_layers, dump_pick_report, cli_dump_legend]() {
       bool ok = true;
       if (!snapshot.isEmpty()) {
         ok = win.grab().save(snapshot);
@@ -4303,6 +4714,18 @@ int main(int argc, char** argv) {
           pout << QString::fromStdString(map->lastSysdbPickReport().format_plain_text());
           pf.close();
           std::fprintf(stdout, "dump-pick-report saved %s\n", dump_pick_report.toUtf8().constData());
+        }
+      }
+      if (ok && !cli_dump_legend.isEmpty()) {
+        QFile lf(cli_dump_legend);
+        if (!lf.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+          std::fprintf(stderr, "dump-legend FAILED %s\n", cli_dump_legend.toUtf8().constData());
+          ok = false;
+        } else {
+          QTextStream lout(&lf);
+          lout << QString::fromStdString(map->formatEcdisLegendText());
+          lf.close();
+          std::fprintf(stdout, "dump-legend saved %s\n", cli_dump_legend.toUtf8().constData());
         }
       }
       QApplication::exit(ok ? 0 : 1);
