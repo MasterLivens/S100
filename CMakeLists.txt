@@ -78,6 +78,7 @@ add_library(s100_core
   src/core/support_files.cpp
   src/core/tidal_stream_panel.cpp
   src/core/catalogue_registry.cpp
+  src/core/context_parameters.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -246,6 +247,11 @@ add_executable(s100_catalogue_registry_tests tests/test_catalogue_registry.cpp)
 target_link_libraries(s100_catalogue_registry_tests PRIVATE s100_core)
 target_compile_definitions(s100_catalogue_registry_tests PRIVATE S100_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME s100_catalogue_registry COMMAND $<TARGET_FILE:s100_catalogue_registry_tests>)
+
+add_executable(s100_context_parameters_tests tests/test_context_parameters.cpp)
+target_link_libraries(s100_context_parameters_tests PRIVATE s100_core)
+target_compile_definitions(s100_context_parameters_tests PRIVATE S100_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_test(NAME s100_context_parameters COMMAND $<TARGET_FILE:s100_context_parameters_tests>)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -535,6 +541,15 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_catalogue_registry
     COMMAND $<TARGET_FILE:s100_viewer_catalogue_registry_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_catalogue_registry PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
+    TIMEOUT 120)
+
+  add_executable(s100_viewer_context_parameters_tests tests/test_viewer_context_parameters.cpp)
+  target_link_libraries(s100_viewer_context_parameters_tests PRIVATE Qt6::Widgets)
+  target_compile_definitions(s100_viewer_context_parameters_tests PRIVATE S100_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  add_test(NAME viewer_context_parameters
+    COMMAND $<TARGET_FILE:s100_viewer_context_parameters_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_context_parameters PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare

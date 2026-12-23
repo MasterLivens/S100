@@ -17,6 +17,7 @@
 #include "s100/support_files.hpp"
 #include "s100/tidal_stream_panel.hpp"
 #include "s100/catalogue_registry.hpp"
+#include "s100/context_parameters.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -3975,6 +3976,9 @@ int main(int argc, char** argv) {
   QStringList cli_catalogue_roots;
   QStringList cli_check_dataset_specs;
   bool cli_dump_catalogues = false;
+  QStringList cli_context_pc_roots;
+  QStringList cli_set_context_params;
+  bool cli_dump_context_params = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4374,6 +4378,20 @@ int main(int argc, char** argv) {
       cli_check_dataset_specs.push_back(QString::fromLocal8Bit(argv[++i]));
     } else if (a == "--dump-catalogues") {
       cli_dump_catalogues = true;
+    } else if (a == "--context-pc-root") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --context-pc-root requires <dir>\n");
+        return 2;
+      }
+      cli_context_pc_roots.push_back(QString::fromLocal8Bit(argv[++i]));
+    } else if (a == "--set-context-param") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --set-context-param requires <product>:<id>=<value>\n");
+        return 2;
+      }
+      cli_set_context_params.push_back(QString::fromLocal8Bit(argv[++i]));
+    } else if (a == "--dump-context-params") {
+      cli_dump_context_params = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4575,6 +4593,33 @@ int main(int argc, char** argv) {
       return 2;
     }
     cat_checks.push_back(cat_registry.evaluate_compatibility(*parsed));
+  }
+  s100::ContextParameterStore ctx_store;
+  for (const QString& root_arg : cli_context_pc_roots) {
+    std::string ctx_err;
+    if (!ctx_store.scan_directory(std::filesystem::path(root_arg.toStdString()), &ctx_err)) {
+      std::fprintf(stderr, "error: --context-pc-root '%s': %s\n",
+                   root_arg.toUtf8().constData(), ctx_err.c_str());
+      return 2;
+    }
+  }
+  for (const QString& kv_arg : cli_set_context_params) {
+    const int colon = kv_arg.indexOf(QLatin1Char(':'));
+    const int eq = kv_arg.indexOf(QLatin1Char('='), colon + 1);
+    if (colon <= 0 || eq <= colon + 1) {
+      std::fprintf(stderr, "error: --set-context-param '%s': expected <product>:<id>=<value>\n",
+                   kv_arg.toUtf8().constData());
+      return 2;
+    }
+    const std::string prod = kv_arg.left(colon).toStdString();
+    const std::string pid = kv_arg.mid(colon + 1, eq - colon - 1).toStdString();
+    const std::string val = kv_arg.mid(eq + 1).toStdString();
+    s100::ContextParamValidationError verr;
+    if (!ctx_store.set_value(prod, pid, val, &verr)) {
+      std::fprintf(stderr, "error: --set-context-param '%s': [%s] %s\n",
+                   kv_arg.toUtf8().constData(), verr.code.c_str(), verr.message.c_str());
+      return 2;
+    }
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -5213,6 +5258,45 @@ int main(int argc, char** argv) {
   }
   cat_panel->setVisible(false);
   split->addWidget(cat_panel);
+
+  auto* ctx_panel = new QWidget;
+  ctx_panel->setObjectName(QStringLiteral("ctx_panel"));
+  ctx_panel->setFixedWidth(320);
+  ctx_panel->setAutoFillBackground(true);
+  ctx_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* ctx_layout = new QVBoxLayout(ctx_panel);
+  ctx_layout->setContentsMargins(6, 6, 6, 6);
+  ctx_layout->setSpacing(4);
+  auto* ctx_hdr = new QHBoxLayout;
+  auto* ctx_title = new QLabel(QStringLiteral("Context Parameters"));
+  ctx_title->setStyleSheet(QStringLiteral("font-weight: bold;"));
+  auto* ctx_close = new QPushButton(QStringLiteral("×"));
+  ctx_close->setFixedSize(22, 22);
+  ctx_hdr->addWidget(ctx_title);
+  ctx_hdr->addStretch();
+  ctx_hdr->addWidget(ctx_close);
+  ctx_layout->addLayout(ctx_hdr);
+  auto* ctx_summary = new QLabel(QStringLiteral("Products: 0 | Params: 0 | Overrides: 0"));
+  ctx_summary->setWordWrap(true);
+  ctx_layout->addWidget(ctx_summary);
+  auto* ctx_scroll = new QScrollArea;
+  ctx_scroll->setWidgetResizable(true);
+  ctx_scroll->setFrameShape(QFrame::NoFrame);
+  auto* ctx_container = new QWidget;
+  auto* ctx_cards_layout = new QVBoxLayout(ctx_container);
+  ctx_cards_layout->setContentsMargins(2, 2, 2, 2);
+  ctx_cards_layout->setSpacing(8);
+  ctx_cards_layout->addStretch();
+  ctx_scroll->setWidget(ctx_container);
+  ctx_layout->addWidget(ctx_scroll, 1);
+  if (QStyle* ctx_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    ctx_panel->setStyle(ctx_fusion);
+    for (QWidget* w : ctx_panel->findChildren<QWidget*>()) {
+      w->setStyle(ctx_fusion);
+    }
+  }
+  ctx_panel->setVisible(false);
+  split->addWidget(ctx_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -5945,6 +6029,208 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_cat_split);
                      }
                    });
+
+  auto style_ctx_panel = [&palette_name, ctx_panel, ctx_scroll, ctx_container]() {
+    const QString pn = palette_name.toLower();
+    QString bg = QStringLiteral("#DCEEFB");
+    QString card_bg = QStringLiteral("#EDF6FD");
+    QString tbl_bg = QStringLiteral("#F7FBFF");
+    QString hdr_bg = QStringLiteral("#C5E1F6");
+    QString fg = QStringLiteral("#102030");
+    QString border = QStringLiteral("#8FB6D4");
+    if (pn == QStringLiteral("dusk")) {
+      bg = QStringLiteral("#2B3642");
+      card_bg = QStringLiteral("#323F4D");
+      tbl_bg = QStringLiteral("#384656");
+      hdr_bg = QStringLiteral("#232C36");
+      fg = QStringLiteral("#D4DEE8");
+      border = QStringLiteral("#4C5F73");
+    } else if (pn == QStringLiteral("night")) {
+      bg = QStringLiteral("#0A0E12");
+      card_bg = QStringLiteral("#0F151C");
+      tbl_bg = QStringLiteral("#121820");
+      hdr_bg = QStringLiteral("#080B0F");
+      fg = QStringLiteral("#9FB4C8");
+      border = QStringLiteral("#253140");
+    }
+    const QString qss = QStringLiteral(
+        "#ctx_panel { background-color: %1; color: %5; }"
+        "#ctx_panel QLabel { color: %5; background: transparent; }"
+        "#ctx_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#ctx_panel QScrollArea, #ctx_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#ctx_panel QFrame#ctx_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#ctx_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#ctx_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    ctx_panel->setStyleSheet(qss);
+    QPalette cpal = ctx_panel->palette();
+    cpal.setColor(QPalette::Window, QColor(bg));
+    cpal.setColor(QPalette::Base, QColor(tbl_bg));
+    cpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    cpal.setColor(QPalette::Button, QColor(card_bg));
+    cpal.setColor(QPalette::WindowText, QColor(fg));
+    cpal.setColor(QPalette::Text, QColor(fg));
+    cpal.setColor(QPalette::ButtonText, QColor(fg));
+    ctx_panel->setPalette(cpal);
+    ctx_scroll->setPalette(cpal);
+    ctx_scroll->setAutoFillBackground(true);
+    if (ctx_scroll->viewport()) {
+      ctx_scroll->viewport()->setPalette(cpal);
+      ctx_scroll->viewport()->setAutoFillBackground(true);
+    }
+    ctx_container->setPalette(cpal);
+    ctx_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) ctx_panel->setStyle(fusion);
+    for (QWidget* w : ctx_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(cpal);
+    }
+  };
+  auto refresh_ctx_panel = [&ctx_store, ctx_summary, ctx_cards_layout, style_ctx_panel]() {
+    while (ctx_cards_layout->count() > 0) {
+      QLayoutItem* item = ctx_cards_layout->takeAt(0);
+      if (item->widget()) item->widget()->deleteLater();
+      delete item;
+    }
+    const auto& prods = ctx_store.products();
+    const auto effs = ctx_store.effective_parameters();
+    const auto errs = ctx_store.validate_all();
+    int mariner_cnt = 0;
+    int ovr_cnt = 0;
+    QStringList mariner_names;
+    for (const auto& ep : effs) {
+      if (ep.definition.exposure == s100::ContextParamExposure::MarinerExposed) {
+        ++mariner_cnt;
+        mariner_names.push_back(QString::fromStdString(
+            ep.product_id + ":" + ep.definition.id + "=" + ep.effective_value));
+      }
+      if (ep.is_overridden) ++ovr_cnt;
+    }
+    ctx_summary->setText(
+        QStringLiteral("PCs: %1 | Params: %2 | Mariner: %3 | Ovr: %4")
+            .arg(static_cast<int>(prods.size()))
+            .arg(static_cast<int>(effs.size()))
+            .arg(mariner_cnt)
+            .arg(ovr_cnt));
+
+    // Section 1: Context Parameters table
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("ctx_card"));
+    tbl_card->setFrameShape(QFrame::StyledPanel);
+    tbl_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 6, 6, 6);
+    tbl_lay->setSpacing(4);
+    tbl_lay->addWidget(new QLabel(QStringLiteral("<b>Context Parameters</b>")));
+    if (effs.empty()) {
+      auto* empty_lbl = new QLabel(QStringLiteral("No context parameters loaded. Use --context-pc-root <dir>."));
+      empty_lbl->setWordWrap(true);
+      tbl_lay->addWidget(empty_lbl);
+    } else {
+      auto* tbl = new QTableWidget(static_cast<int>(effs.size()), 5);
+      tbl->setHorizontalHeaderLabels(
+          {QStringLiteral("Prod"), QStringLiteral("Parameter"),
+           QStringLiteral("Val"), QStringLiteral("State"), QStringLiteral("Exp")});
+      tbl->verticalHeader()->setVisible(false);
+      tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+      tbl->setSelectionMode(QAbstractItemView::NoSelection);
+      tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+      tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+      tbl->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+      tbl->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+      tbl->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+      tbl->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+      tbl->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
+      for (int r = 0; r < static_cast<int>(effs.size()); ++r) {
+        const auto& ep = effs[static_cast<std::size_t>(r)];
+        QString val_s = QString::fromStdString(ep.effective_value);
+        if (ep.is_overridden) val_s += QStringLiteral("*");
+        auto* i0 = new QTableWidgetItem(QString::fromStdString(ep.product_id));
+        auto* i1 = new QTableWidgetItem(QString::fromStdString(ep.definition.id));
+        auto* i2 = new QTableWidgetItem(val_s);
+        auto* i3 = new QTableWidgetItem(ep.enabled ? QStringLiteral("ON") : QStringLiteral("OFF"));
+        auto* i4 = new QTableWidgetItem(
+            ep.definition.exposure == s100::ContextParamExposure::EcdisBound
+                ? QStringLiteral("ECDIS")
+                : QStringLiteral("MARINER"));
+        i0->setTextAlignment(Qt::AlignCenter);
+        i2->setTextAlignment(Qt::AlignCenter);
+        i3->setTextAlignment(Qt::AlignCenter);
+        i4->setTextAlignment(Qt::AlignCenter);
+        tbl->setItem(r, 0, i0);
+        tbl->setItem(r, 1, i1);
+        tbl->setItem(r, 2, i2);
+        tbl->setItem(r, 3, i3);
+        tbl->setItem(r, 4, i4);
+        tbl->setRowHeight(r, 20);
+      }
+      const int tbl_h = std::max(30, tbl->horizontalHeader()->sizeHint().height()) +
+                        21 * static_cast<int>(effs.size()) + 16;
+      tbl->setFixedHeight(std::max(60, tbl_h));
+      tbl_lay->addWidget(tbl);
+    }
+    ctx_cards_layout->addWidget(tbl_card);
+
+    // Section 2: Summary & Validation
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("ctx_card"));
+    sum_card->setFrameShape(QFrame::StyledPanel);
+    sum_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 6, 6, 6);
+    sum_lay->setSpacing(4);
+    sum_lay->addWidget(new QLabel(QStringLiteral("<b>Summary &amp; Validation</b>")));
+    QStringList pc_lines;
+    for (const auto& p : prods) {
+      pc_lines.push_back(QStringLiteral("%1 (%2)").arg(
+          QString::fromStdString(p.product_id),
+          QString::number(static_cast<int>(p.parameters.size()))));
+    }
+    const QString status_str = errs.empty()
+                                   ? QStringLiteral("OK (0 errors)")
+                                   : QStringLiteral("FAILED (%1)").arg(static_cast<int>(errs.size()));
+    auto* sum_lbl = new QLabel(
+        QStringLiteral("PCs: %1<br>Mariner-Exposed: %2<br>Overrides: %3<br>Validation: <b>%4</b>")
+            .arg(pc_lines.isEmpty() ? QStringLiteral("none") : pc_lines.join(QStringLiteral(", ")),
+                 mariner_names.isEmpty() ? QStringLiteral("none") : mariner_names.join(QStringLiteral(", ")),
+                 QString::number(ovr_cnt),
+                 status_str));
+    sum_lbl->setWordWrap(true);
+    sum_lay->addWidget(sum_lbl);
+    ctx_cards_layout->addWidget(sum_card);
+    ctx_cards_layout->addStretch();
+    style_ctx_panel();
+  };
+  auto relayout_ctx_split = [split, layer_list, ctx_panel]() {
+    if (!ctx_panel->isVisible()) return;
+    const int total_w = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->isVisible() ? 220 : 0;
+    const int rw = ctx_panel->maximumWidth() < 10000 ? ctx_panel->maximumWidth() : 320;
+    QList<int> sizes;
+    sizes.reserve(split->count());
+    for (int i = 0; i < split->count(); ++i) sizes.push_back(0);
+    if (sizes.size() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = std::max(320, total_w - lw - rw);
+      const int c_idx = split->indexOf(ctx_panel);
+      if (c_idx >= 0 && c_idx < sizes.size()) sizes[c_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(ctx_close, &QPushButton::clicked, ctx_panel,
+                   [ctx_panel]() { ctx_panel->setVisible(false); });
+  auto* ctx_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+P")), &win);
+  QObject::connect(ctx_shortcut, &QShortcut::activated, ctx_panel,
+                   [ctx_panel, refresh_ctx_panel, relayout_ctx_split, split]() {
+                     const bool show = !ctx_panel->isVisible();
+                     if (show) refresh_ctx_panel();
+                     ctx_panel->setVisible(show);
+                     if (show) {
+                       relayout_ctx_split();
+                       QTimer::singleShot(0, split, relayout_ctx_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -6249,6 +6535,10 @@ int main(int argc, char** argv) {
       if (cat_panel->isVisible()) {
         refresh_cat_panel();
       }
+      style_ctx_panel();
+      if (ctx_panel->isVisible()) {
+        refresh_ctx_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -6360,6 +6650,7 @@ int main(int argc, char** argv) {
     }
     style_ts_panel();
     style_cat_panel();
+    style_ctx_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -7194,6 +7485,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_catalogues) {
     const std::string dump = s100::format_catalogue_registry_text(cat_registry, cat_checks);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (!cli_context_pc_roots.isEmpty() || !cli_set_context_params.isEmpty()) {
+    refresh_ctx_panel();
+    ctx_panel->setVisible(true);
+    relayout_ctx_split();
+    QTimer::singleShot(0, split, relayout_ctx_split);
+  }
+  if (cli_dump_context_params) {
+    const std::string dump = s100::format_context_parameters_text(ctx_store);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
