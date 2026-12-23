@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-CATALOGUE-REGISTRY` 已正式 Closed（`e23f742` + CI [51310468103](https://github.com/MasterLivens/S100/actions/runs/51310468103) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-CONTEXT-PARAMETERS`**（S-98 §17 多产品 Portrayal Context Parameters 治理、校验与按需展示面板，含 4 场景截图门禁）。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-CONTEXT-PARAMETERS` 已正式 Closed（`8308478` + CI [51321216216](https://github.com/MasterLivens/S100/actions/runs/51321216216) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-DATASET-OVERLAPS`**（S-98 §20.3 数据集重叠与缝隙判定、单数据集选择与按需展示面板，含 4 场景截图门禁）。
 
 ## 1. 负责人与角色
 
@@ -10,7 +10,7 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **`IHO-S100-CONTEXT-PARAMETERS`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`context-parameters-contract.md`](context-parameters-contract.md)。CTest **`s100_context_parameters`** + **`viewer_context_parameters`**。 |
+| 当前 Active | **`IHO-S100-DATASET-OVERLAPS`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`dataset-overlaps-contract.md`](dataset-overlaps-contract.md)。CTest **`s100_dataset_overlaps`** + **`viewer_dataset_overlaps`**。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
@@ -18,21 +18,21 @@
 | 项 | 值 |
 |----|----|
 | 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2026-12-23 18:49（Asia/Shanghai） |
-| 分支 | 本地 `arch-docs`（`IHO-S100-CONTEXT-PARAMETERS` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
-| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-context-parameters/BRIEF.md` 冻结 `IHO-S100-CONTEXT-PARAMETERS` 合同并同步 3 份核心文档（同时补录 `IHO-S100-CATALOGUE-REGISTRY` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
+| 记录时间 | 2026-12-23 19:44（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（`IHO-S100-DATASET-OVERLAPS` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
+| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-dataset-overlaps/BRIEF.md` 冻结 `IHO-S100-DATASET-OVERLAPS` 合同并同步 3 份核心文档（同时补录 `IHO-S100-CONTEXT-PARAMETERS` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-23 18:49（Asia/Shanghai）对账：远端 `main` 现为 `e23f742`（`IHO-S100-CATALOGUE-REGISTRY` 正式 Closed，CI 双绿）。本 Open 合同基于 `e23f742` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
+以下为 2026-12-23 19:44（Asia/Shanghai）对账：远端 `main` 现为 `8308478`（`IHO-S100-CONTEXT-PARAMETERS` 正式 Closed，CI 双绿）。本 Open 合同基于 `8308478` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `e23f742611d00bd26a6f14dc56d1f38aed0fe9c3`（`IHO-S100-CATALOGUE-REGISTRY` 合同+代码+测试+CI 合并交付）。CI [51310468103](https://github.com/MasterLivens/S100/actions/runs/51310468103) Ubuntu+Win 双绿（2026-12-23 18:40:28 / 18:42:48 Asia/Shanghai；Ubuntu 87/87，Windows 62/62 + 20 viewer tests = 82/82，均含 `s100_catalogue_registry` 与 `viewer_catalogue_registry` Passed）。 |
+| 远端 `origin/main` | `83084788228b9dd11bca5d90b4d1dda5c1e28fe3`（`IHO-S100-CONTEXT-PARAMETERS` 合同+代码+测试+CI 合并交付）。CI [51321216216](https://github.com/MasterLivens/S100/actions/runs/51321216216) Ubuntu+Win 双绿（2026-12-23 19:36:06 / 19:39:40 Asia/Shanghai；Ubuntu 89/89，Windows 63/63 + 21 viewer tests = 84/84，均含 `s100_context_parameters` 与 `viewer_context_parameters` Passed）。 |
 | FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
-| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `e23f742`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
-| 前序 Closed | **`IHO-S100-CATALOGUE-REGISTRY`**（`e23f742`）。**`IHO-S100-TIDAL-STREAM-PANEL`**（`7270fc4`）。**`IHO-S100-SUPPORT-FILES`**（`f1626a5`）。**`IHO-S100-DISPLAY-CALIBRATION`**（`09b91e7`）。**`IHO-S100-ALERTS-ROUTE-CHECK`**（`2d2a6b2`）。**`IHO-S100-GRAPHICAL-INDEX`**（`24dcc5f`）。**`IHO-S100-UPDATE-REVIEW`**（`aa0f756`）。**`IHO-S100-UPDATE-STATUS-REPORT`**（`9ef8aba`）。**`IHO-S100-IMO-LEGEND`**（`e79375d`）。**`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
+| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `8308478`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
+| 前序 Closed | **`IHO-S100-CONTEXT-PARAMETERS`**（`8308478`）。**`IHO-S100-CATALOGUE-REGISTRY`**（`e23f742`）。**`IHO-S100-TIDAL-STREAM-PANEL`**（`7270fc4`）。**`IHO-S100-SUPPORT-FILES`**（`f1626a5`）。**`IHO-S100-DISPLAY-CALIBRATION`**（`09b91e7`）。**`IHO-S100-ALERTS-ROUTE-CHECK`**（`2d2a6b2`）。**`IHO-S100-GRAPHICAL-INDEX`**（`24dcc5f`）。**`IHO-S100-UPDATE-REVIEW`**（`aa0f756`）。**`IHO-S100-UPDATE-STATUS-REPORT`**（`9ef8aba`）。**`IHO-S100-IMO-LEGEND`**（`e79375d`）。**`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
 
 ## 4. 当前文档工作与实现进度
 
@@ -51,14 +51,15 @@
 - **已完成（正式 Closed）：** `IHO-S100-UPDATE-REVIEW`（`aa0f756` + CI 51252150039）、`IHO-S100-GRAPHICAL-INDEX`（`24dcc5f` + CI 51269174589）、`IHO-S100-ALERTS-ROUTE-CHECK`（`2d2a6b2` + CI 51287775321）、`IHO-S100-DISPLAY-CALIBRATION`（`09b91e7` + CI 51292987102）、`IHO-S100-SUPPORT-FILES`（`f1626a5` + CI 51298145802 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-TIDAL-STREAM-PANEL`（合并交付 `7270fc4` + CI 51303371547 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-CATALOGUE-REGISTRY`（合并交付 `e23f742` + CI 51310468103 双绿）。
-- **进行中：** `IHO-S100-CONTEXT-PARAMETERS`（S-98 §17 多产品 Portrayal Context Parameters 治理、校验与按需展示面板；合同 `docs/context-parameters-contract.md`，CTest `s100_context_parameters` + `viewer_context_parameters`）。
+- **已完成（正式 Closed）：** `IHO-S100-CONTEXT-PARAMETERS`（合并交付 `8308478` + CI 51321216216 双绿）。
+- **进行中：** `IHO-S100-DATASET-OVERLAPS`（S-98 §20.3 数据集重叠与缝隙判定、单数据集选择与按需展示面板；合同 `docs/dataset-overlaps-contract.md`，CTest `s100_dataset_overlaps` + `viewer_dataset_overlaps`）。
 - **不在进行：** WLA Option 3 航线联动；Pick Report `[S-102]`/`[WLA ...]` 格式化；航行记录/报警；WMO S-411/S-412；SECOM 在线下载；Part 16 IC XML；改官方 `catalogues/` XML、单图幅路径或 `mm_to_px`；重开已 Closed 项；发明再下一项 case-id。
 
 ## 5. 安排与未指派项
 
 | 项 | 状态 |
 |----|------|
-| Active | **`IHO-S100-CONTEXT-PARAMETERS`**（本地 `arch-docs` 合同已冻结，交 Eng 合并实现代码+测试后送 Tester 全量审核与 4 场景截图验收） |
+| Active | **`IHO-S100-DATASET-OVERLAPS`**（本地 `arch-docs` 合同已冻结，交 Eng 合并实现代码+测试后送 Tester 全量审核与 4 场景截图验收） |
 | 登记的再下一项 | **TBD**（候选：Pick Report `[S-102]`/`[WLA ...]`、航线/报警或 SECOM 在线同步，均未起 case-id） |
 | 交付流程 | 一刀一推 + 截图门禁：Eng 合并实现后交 Tester 一次性审核 + Release CTest + 对比截图 + `APPROVE_PUSH` |
 
@@ -66,7 +67,7 @@
 
 | 项 | 类别 | 说明 |
 |----|------|------|
-| 无阻碍 | **已核实（本快照）** | `IHO-S100-CONTEXT-PARAMETERS` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具 4 场景对比截图）。 |
+| 无阻碍 | **已核实（本快照）** | `IHO-S100-DATASET-OVERLAPS` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具 4 场景对比截图）。 |
 
 ## 7. 移交、暂停、回到本团队的规程
 
@@ -513,4 +514,15 @@
 - **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
 - **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 4 场景对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
 - **未决选择：** 再下一项 TBD（实时 Lua portrayal 重绘管线接入、参数持久化写盘、S-57/S-52 遗留参数不在本项，不提前起 case-id）。
+- **所有权确认：** 原团队继续（MIN YE 授权，2026-12-23）。
+
+### 2026-12-23 19:44（Asia/Shanghai）— `IHO-S100-CONTEXT-PARAMETERS` 正式 Closed + 冻结 `IHO-S100-DATASET-OVERLAPS` 合同（一刀一推本地交付）
+
+- **记录人：** SoftwareArchitecture
+- **已核实：** `origin/main` = `83084788228b9dd11bca5d90b4d1dda5c1e28fe3`（`IHO-S100-CONTEXT-PARAMETERS` 正式 Closed，CI [51321216216](https://github.com/MasterLivens/S100/actions/runs/51321216216) 双绿：Ubuntu 19:36:06 89/89 / Windows 19:39:40 63/63 + 21 viewer tests = 84/84）。
+- **本轮产出（本地 `arch-docs`，不推送）：** 依据 Planner BRIEF `/workspace/research/iho-s100-dataset-overlaps/BRIEF.md` 新增 `docs/dataset-overlaps-contract.md`（rev 1，Open）并同步 `docs/testing/iho-ctest-case-ids.md`、`docs/PROJECT_STATUS.md`（同步补录 `IHO-S100-CONTEXT-PARAMETERS` Closed）。
+- **架构冻结：** case-id = `IHO-S100-DATASET-OVERLAPS`；纯 C++17 Qt-free 核心模块 `include/s100/dataset_overlaps.hpp` + `src/core/dataset_overlaps.cpp`（CTest `s100_dataset_overlaps`）只读复用 `s100::scale_bands` 实现 Annex E 同比例尺波段判定、WGS84 中点纬度米制侵入深度计算、ENC 5 米缓冲带容差（`<= 5.0 m` `BufferAllowed`、`> 5.0 m` 永久 `"overlap"` + 确定性单数据集胜出/抑制）、S-102/S-104 WLA 例外升级永久 `"overlap"` + 单选、非 ENC 按需 `"Overlap in <PRODUCT> data"`、非 ENC 覆盖缝隙/跨产品重叠/跨比例尺免报计数、零外部依赖 INI 场景加载器与确定性文本报告；Qt6 Viewer（CTest `viewer_dataset_overlaps`，Windows CI 精确放开 `^viewer_dataset_overlaps$`，双平台 MUST NOT SKIP）opt-in 接入 `--overlap-spec`/`--dump-overlaps`（非法退码 `2`）与默认折叠 `Ctrl+Shift+O` 右侧 `<= 320 px` Fusion 暗色面板 + `split->setSizes` 即时/延后排布 + Day/Dusk/Night 亮度分级（`dusk < day - 20`、`night < dusk`、`night < 60`，顶栏零增宽，严格 `1280×800`）；截图导出变量 `S100_VIEWER_OVERLAPS_OUT_DIR`（4 场景对比图：`ovl_default_off.png`、`ovl_day_panel.png`、`ovl_dusk_panel.png`、`ovl_night_panel.png`）；不改 `catalogues/`、全局 `mm_to_px`、`pick.*`、`sysdb.*`、`dataset_selection.hpp`、`dataset_masks.hpp`、`overscale_nodata.hpp`、`enhanced_safety_contour.hpp`、`water_level_adjustment.hpp`、`catalogue_registry.hpp`、`context_parameters.hpp`，既有 89 项 CTest 零回归。
+- **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
+- **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 4 场景对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
+- **未决选择：** 再下一项 TBD（主海图实时裁剪/遮罩改写、ENC 自动裁剪、S-57 双燃料重叠不在本项，不提前起 case-id）。
 - **所有权确认：** 原团队继续（MIN YE 授权，2026-12-23）。
