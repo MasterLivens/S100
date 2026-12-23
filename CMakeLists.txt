@@ -70,6 +70,7 @@ add_library(s100_core
   src/core/gridded_temporal_thinning.cpp
   src/core/navwarn_manager.cpp
   src/core/imo_legend.cpp
+  src/core/update_status_report.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -199,6 +200,10 @@ add_executable(s100_imo_legend_tests tests/test_imo_legend.cpp)
 target_link_libraries(s100_imo_legend_tests PRIVATE s100_core)
 target_compile_definitions(s100_imo_legend_tests PRIVATE S100_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME s100_imo_legend COMMAND $<TARGET_FILE:s100_imo_legend_tests>)
+add_executable(s100_update_status_report_tests tests/test_update_status_report.cpp)
+target_link_libraries(s100_update_status_report_tests PRIVATE s100_core)
+target_compile_definitions(s100_update_status_report_tests PRIVATE S100_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_test(NAME s100_update_status_report COMMAND $<TARGET_FILE:s100_update_status_report_tests>)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -416,6 +421,15 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_imo_legend
     COMMAND $<TARGET_FILE:s100_viewer_imo_legend_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_imo_legend PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata/s101"
+    TIMEOUT 120)
+
+  add_executable(s100_viewer_update_status_report_tests tests/test_viewer_update_status_report.cpp)
+  target_link_libraries(s100_viewer_update_status_report_tests PRIVATE s100_core s100_security OpenSSL::Crypto Qt6::Widgets)
+  target_compile_definitions(s100_viewer_update_status_report_tests PRIVATE S100_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  add_test(NAME viewer_update_status_report
+    COMMAND $<TARGET_FILE:s100_viewer_update_status_report_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_update_status_report PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata/s101"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare

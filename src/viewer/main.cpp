@@ -9,6 +9,7 @@
 #include "s100/gridded_temporal_thinning.hpp"
 #include "s100/navwarn_manager.hpp"
 #include "s100/imo_legend.hpp"
+#include "s100/update_status_report.hpp"
 #include <QShortcut>
 #include "s100/sysdb_pick_report.hpp"
 #include "s100/dataset_selection.hpp"
@@ -914,6 +915,7 @@ class MapWidget : public QWidget {
     imo_elements_enabled_ = on;
     update();
   }
+  const s100::SystemDatabase* sysdb() const { return sysdb_ ? &(*sysdb_) : nullptr; }
   bool imoElementsEnabled() const { return imo_elements_enabled_; }
 
   void setGraticuleEnabled(bool on) {
@@ -3223,6 +3225,16 @@ int main(int argc, char** argv) {
   bool cli_legend_expand = false;
   std::optional<s100::Point> cli_legend_pos;
   QString cli_dump_legend;
+  bool cli_usr_enabled = false;
+  s100::UpdateReportType cli_usr_type = s100::UpdateReportType::ENC;
+  std::vector<std::filesystem::path> cli_s128_refs;
+  std::vector<s100::S128CatalogueRef> loaded_s128_refs;
+  s100::CalendarDate cli_usr_report_date;
+  bool cli_usr_check_completeness = false;
+  std::optional<s100::ProductId> cli_usr_completeness_product;
+  std::string cli_usr_vessel_name = "S-100 ECDIS";
+  std::string cli_usr_vessel_id = "IMO-0000000";
+  QString cli_dump_usr;
   bool seen_s111_rmax = false;
   double cli_s111_rmax = s100::kDefaultS111Rmax;
   QString cli_wla_time;
@@ -3465,10 +3477,84 @@ int main(int argc, char** argv) {
         return 2;
       }
       cli_dump_legend = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--update-status-report") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --update-status-report requires <enc|enp>\n");
+        return 2;
+      }
+      const QString val = QString::fromLocal8Bit(argv[++i]).toLower();
+      if (val == "enc") {
+        cli_usr_type = s100::UpdateReportType::ENC;
+        cli_usr_enabled = true;
+      } else if (val == "enp") {
+        cli_usr_type = s100::UpdateReportType::ENP;
+        cli_usr_enabled = true;
+      } else {
+        std::fprintf(stderr, "error: invalid --update-status-report value '%s' (expected enc|enp)\n",
+                     val.toUtf8().constData());
+        return 2;
+      }
+    } else if (a == "--s128-ref") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --s128-ref requires a file path\n");
+        return 2;
+      }
+      cli_s128_refs.emplace_back(argv[++i]);
+    } else if (a == "--report-date") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --report-date requires <YYYY-MM-DD>\n");
+        return 2;
+      }
+      std::string derr;
+      if (!s100::parse_iso_date_strict(argv[++i], cli_usr_report_date, &derr)) {
+        std::fprintf(stderr, "error: invalid --report-date: %s\n", derr.c_str());
+        return 2;
+      }
+    } else if (a == "--completeness-product") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --completeness-product requires <S-101|S-102|S-104|S-111|S-124|all>\n");
+        return 2;
+      }
+      bool is_all = false;
+      std::string perr;
+      if (!s100::parse_completeness_product(argv[++i], cli_usr_completeness_product, is_all, &perr)) {
+        std::fprintf(stderr, "error: %s\n", perr.c_str());
+        return 2;
+      }
+      cli_usr_check_completeness = true;
+    } else if (a == "--vessel-name") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --vessel-name requires a value\n");
+        return 2;
+      }
+      cli_usr_vessel_name = argv[++i];
+    } else if (a == "--vessel-id") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --vessel-id requires a value\n");
+        return 2;
+      }
+      cli_usr_vessel_id = argv[++i];
+    } else if (a == "--dump-update-status-report") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --dump-update-status-report requires a file path\n");
+        return 2;
+      }
+      cli_dump_usr = QString::fromLocal8Bit(argv[++i]);
     } else if (a == "--ignore-scamin") {
       ignore_scamin = true;
     } else if (cell.isEmpty()) cell = a;
   }
+  // Load and validate --s128-ref files (S-98 Appendix C).
+  for (const auto& rp : cli_s128_refs) {
+    s100::S128CatalogueRef ref;
+    std::string rerr;
+    if (!s100::load_s128_catalogue_ref(rp, ref, &rerr)) {
+      std::fprintf(stderr, "error: %s\n", rerr.c_str());
+      return 2;
+    }
+    loaded_s128_refs.push_back(std::move(ref));
+  }
+
   // Validate WLA CLI options (S-98 Appendix D-2).
   if (seen_wla_time && (seen_wla_from || seen_wla_to)) {
     std::fprintf(stderr, "error: cannot combine --wla-time with --wla-from/--wla-to\n");
@@ -3763,6 +3849,29 @@ int main(int argc, char** argv) {
 
   split->addWidget(layer_list);
   split->addWidget(map);
+  auto* usr_panel = new QWidget;
+  usr_panel->setFixedWidth(320);
+  auto* usr_layout = new QVBoxLayout(usr_panel);
+  usr_layout->setContentsMargins(6, 6, 6, 6);
+  usr_layout->setSpacing(4);
+  auto* usr_hdr = new QHBoxLayout;
+  auto* usr_title = new QLabel(QStringLiteral("Update Status Report"));
+  usr_title->setStyleSheet(QStringLiteral("font-weight: bold;"));
+  auto* usr_mode_btn = new QPushButton(
+      cli_usr_type == s100::UpdateReportType::ENC ? QStringLiteral("ENP") : QStringLiteral("ENC"));
+  auto* usr_close = new QPushButton(QStringLiteral("×"));
+  usr_close->setFixedWidth(24);
+  usr_hdr->addWidget(usr_title, 1);
+  usr_hdr->addWidget(usr_mode_btn);
+  usr_hdr->addWidget(usr_close);
+  auto* usr_text = new QPlainTextEdit;
+  usr_text->setReadOnly(true);
+  usr_text->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+  usr_layout->addLayout(usr_hdr);
+  usr_layout->addWidget(usr_text, 1);
+  usr_panel->setVisible(false);
+
+  split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
   split->addWidget(pick_panel);
@@ -3786,6 +3895,47 @@ int main(int argc, char** argv) {
                      const bool show = !legend_panel->isVisible();
                      if (show) refresh_legend_panel();
                      legend_panel->setVisible(show);
+                   });
+
+  auto current_usr_type = std::make_shared<s100::UpdateReportType>(cli_usr_type);
+  auto build_usr_text = [map, current_usr_type, loaded_s128_refs, cli_usr_report_date,
+                         cli_usr_check_completeness, cli_usr_completeness_product,
+                         cli_usr_vessel_name, cli_usr_vessel_id]() -> std::string {
+    s100::UpdateStatusReportInput in;
+    in.report_type = *current_usr_type;
+    in.vessel_name = cli_usr_vessel_name;
+    in.vessel_id = cli_usr_vessel_id;
+    in.report_date = cli_usr_report_date.valid() ? cli_usr_report_date : map->referenceDate();
+    if (const auto* db = map->sysdb()) {
+      in.series = db->index();
+    }
+    in.catalogue_refs = loaded_s128_refs;
+    in.check_completeness = cli_usr_check_completeness;
+    in.completeness_product = cli_usr_completeness_product;
+    const auto rep = s100::build_update_status_report(in);
+    return s100::format_update_status_report_text(rep);
+  };
+  auto refresh_usr_panel = [usr_text, build_usr_text]() {
+    usr_text->setPlainText(QString::fromStdString(build_usr_text()));
+  };
+  QObject::connect(usr_close, &QPushButton::clicked, usr_panel,
+                   [usr_panel]() { usr_panel->setVisible(false); });
+  QObject::connect(usr_mode_btn, &QPushButton::clicked, usr_panel,
+                   [current_usr_type, usr_mode_btn, refresh_usr_panel]() {
+                     *current_usr_type = (*current_usr_type == s100::UpdateReportType::ENC)
+                                             ? s100::UpdateReportType::ENP
+                                             : s100::UpdateReportType::ENC;
+                     usr_mode_btn->setText(*current_usr_type == s100::UpdateReportType::ENC
+                                               ? QStringLiteral("ENP")
+                                               : QStringLiteral("ENC"));
+                     refresh_usr_panel();
+                   });
+  auto* usr_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+U")), &win);
+  QObject::connect(usr_shortcut, &QShortcut::activated, usr_panel,
+                   [usr_panel, refresh_usr_panel]() {
+                     const bool show = !usr_panel->isVisible();
+                     if (show) refresh_usr_panel();
+                     usr_panel->setVisible(show);
                    });
 
   QObject::connect(navwarn_close, &QPushButton::clicked, navwarn_panel,
@@ -3978,6 +4128,7 @@ int main(int argc, char** argv) {
           .arg(bg.name(), fg.name(), bd.name());
       pick_panel->setStyleSheet(ss);
       navwarn_panel->setStyleSheet(ss);
+      usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
     };
     style_pick(palette);
@@ -4001,6 +4152,7 @@ int main(int argc, char** argv) {
         .arg(bg.name(), fg.name(), bd.name());
     pick_panel->setStyleSheet(panel_ss);
     navwarn_panel->setStyleSheet(panel_ss);
+    usr_panel->setStyleSheet(panel_ss);
     legend_panel->setStyleSheet(panel_ss);
   }
   QObject::connect(palette_combo, &QComboBox::currentTextChanged, map, [&](const QString& name) {
@@ -4671,14 +4823,22 @@ int main(int argc, char** argv) {
     refresh_legend_panel();
     legend_panel->setVisible(true);
   }
+  if (cli_usr_enabled) {
+    refresh_usr_panel();
+    usr_panel->setVisible(true);
+  }
+  if (!cli_dump_usr.isEmpty()) {
+    std::ofstream out(cli_dump_usr.toStdString(), std::ios::binary);
+    out << build_usr_text();
+  }
   if (!cli_dump_legend.isEmpty()) {
     std::ofstream out(cli_dump_legend.toStdString(), std::ios::binary);
     out << map->formatEcdisLegendText();
   }
 
   // Headless: --snapshot / --dump-text-boxes / --dump-layers / --dump-pick-report / --dump-legend (QT_QPA_PLATFORM=offscreen)
-  if (!snapshot.isEmpty() || !dump_text_boxes.isEmpty() || !dump_layers.isEmpty() || !dump_pick_report.isEmpty() || !cli_dump_legend.isEmpty()) {
-    QTimer::singleShot(200, [&win, map, snapshot, dump_layers, dump_pick_report, cli_dump_legend]() {
+  if (!snapshot.isEmpty() || !dump_text_boxes.isEmpty() || !dump_layers.isEmpty() || !dump_pick_report.isEmpty() || !cli_dump_legend.isEmpty() || !cli_dump_usr.isEmpty()) {
+    QTimer::singleShot(200, [&win, map, snapshot, dump_layers, dump_pick_report, cli_dump_legend, cli_dump_usr, build_usr_text]() {
       bool ok = true;
       if (!snapshot.isEmpty()) {
         ok = win.grab().save(snapshot);
@@ -4726,6 +4886,18 @@ int main(int argc, char** argv) {
           lout << QString::fromStdString(map->formatEcdisLegendText());
           lf.close();
           std::fprintf(stdout, "dump-legend saved %s\n", cli_dump_legend.toUtf8().constData());
+        }
+      }
+      if (ok && !cli_dump_usr.isEmpty()) {
+        QFile uf(cli_dump_usr);
+        if (!uf.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+          std::fprintf(stderr, "dump-update-status-report FAILED %s\n", cli_dump_usr.toUtf8().constData());
+          ok = false;
+        } else {
+          const std::string txt = build_usr_text();
+          uf.write(txt.data(), static_cast<qint64>(txt.size()));
+          uf.close();
+          std::fprintf(stdout, "dump-update-status-report saved %s\n", cli_dump_usr.toUtf8().constData());
         }
       }
       QApplication::exit(ok ? 0 : 1);
