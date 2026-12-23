@@ -16,6 +16,7 @@
 #include "s100/display_calibration.hpp"
 #include "s100/support_files.hpp"
 #include "s100/tidal_stream_panel.hpp"
+#include "s100/catalogue_registry.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -3971,6 +3972,9 @@ int main(int argc, char** argv) {
   QStringList cli_tidal_streams;
   QString cli_tidal_station;
   bool cli_dump_tidal_stream = false;
+  QStringList cli_catalogue_roots;
+  QStringList cli_check_dataset_specs;
+  bool cli_dump_catalogues = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4356,6 +4360,20 @@ int main(int argc, char** argv) {
       cli_tidal_station = QString::fromLocal8Bit(argv[++i]);
     } else if (a == "--dump-tidal-stream") {
       cli_dump_tidal_stream = true;
+    } else if (a == "--catalogue-root") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --catalogue-root requires <dir>\n");
+        return 2;
+      }
+      cli_catalogue_roots.push_back(QString::fromLocal8Bit(argv[++i]));
+    } else if (a == "--check-dataset-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --check-dataset-spec requires <spec>\n");
+        return 2;
+      }
+      cli_check_dataset_specs.push_back(QString::fromLocal8Bit(argv[++i]));
+    } else if (a == "--dump-catalogues") {
+      cli_dump_catalogues = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4534,6 +4552,29 @@ int main(int argc, char** argv) {
     }
     for (auto& tbl : loaded.tables) ts_collection.tables.push_back(std::move(tbl));
     for (auto& diag : loaded.diagnostics) ts_collection.diagnostics.push_back(std::move(diag));
+  }
+  s100::CatalogueRegistry cat_registry;
+  std::vector<s100::DatasetCompatibilityResult> cat_checks;
+  for (const QString& root_arg : cli_catalogue_roots) {
+    std::vector<s100::CatalogueScanDiagnostic> diags;
+    if (!cat_registry.scan_directory(std::filesystem::path(root_arg.toStdString()), &diags)) {
+      const std::string msg = diags.empty()
+                                  ? "catalogue root does not exist or is not a directory"
+                                  : diags.front().message;
+      std::fprintf(stderr, "error: --catalogue-root '%s': %s\n",
+                   root_arg.toUtf8().constData(), msg.c_str());
+      return 2;
+    }
+  }
+  for (const QString& spec_arg : cli_check_dataset_specs) {
+    std::string spec_err;
+    const auto parsed = s100::parse_dataset_product_spec(spec_arg.toStdString(), &spec_err);
+    if (!parsed.has_value()) {
+      std::fprintf(stderr, "error: --check-dataset-spec '%s': %s\n",
+                   spec_arg.toUtf8().constData(), spec_err.c_str());
+      return 2;
+    }
+    cat_checks.push_back(cat_registry.evaluate_compatibility(*parsed));
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -5133,6 +5174,45 @@ int main(int argc, char** argv) {
   }
   ts_panel->setVisible(false);
   split->addWidget(ts_panel);
+
+  auto* cat_panel = new QWidget;
+  cat_panel->setObjectName(QStringLiteral("cat_panel"));
+  cat_panel->setFixedWidth(320);
+  cat_panel->setAutoFillBackground(true);
+  cat_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* cat_layout = new QVBoxLayout(cat_panel);
+  cat_layout->setContentsMargins(6, 6, 6, 6);
+  cat_layout->setSpacing(4);
+  auto* cat_hdr = new QHBoxLayout;
+  auto* cat_title = new QLabel(QStringLiteral("Catalogues"));
+  cat_title->setStyleSheet(QStringLiteral("font-weight: bold;"));
+  auto* cat_close = new QPushButton(QStringLiteral("×"));
+  cat_close->setFixedSize(22, 22);
+  cat_hdr->addWidget(cat_title);
+  cat_hdr->addStretch();
+  cat_hdr->addWidget(cat_close);
+  cat_layout->addLayout(cat_hdr);
+  auto* cat_summary = new QLabel(QStringLiteral("Installed: 0 (FC: 0, PC: 0) | Checks: 0"));
+  cat_summary->setWordWrap(true);
+  cat_layout->addWidget(cat_summary);
+  auto* cat_scroll = new QScrollArea;
+  cat_scroll->setWidgetResizable(true);
+  cat_scroll->setFrameShape(QFrame::NoFrame);
+  auto* cat_container = new QWidget;
+  auto* cat_cards_layout = new QVBoxLayout(cat_container);
+  cat_cards_layout->setContentsMargins(2, 2, 2, 2);
+  cat_cards_layout->setSpacing(8);
+  cat_cards_layout->addStretch();
+  cat_scroll->setWidget(cat_container);
+  cat_layout->addWidget(cat_scroll, 1);
+  if (QStyle* cat_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    cat_panel->setStyle(cat_fusion);
+    for (QWidget* w : cat_panel->findChildren<QWidget*>()) {
+      w->setStyle(cat_fusion);
+    }
+  }
+  cat_panel->setVisible(false);
+  split->addWidget(cat_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -5631,6 +5711,240 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_ts_split);
                      }
                    });
+
+  auto style_cat_panel = [&palette_name, cat_panel, cat_scroll, cat_container]() {
+    const QString pn = palette_name.toLower();
+    QString bg = QStringLiteral("#DCEEFB");
+    QString card_bg = QStringLiteral("#EDF6FD");
+    QString tbl_bg = QStringLiteral("#F7FBFF");
+    QString hdr_bg = QStringLiteral("#C5E1F6");
+    QString fg = QStringLiteral("#102030");
+    QString border = QStringLiteral("#8FB6D4");
+    if (pn == QStringLiteral("dusk")) {
+      bg = QStringLiteral("#2B3642");
+      card_bg = QStringLiteral("#323F4D");
+      tbl_bg = QStringLiteral("#384656");
+      hdr_bg = QStringLiteral("#232C36");
+      fg = QStringLiteral("#D4DEE8");
+      border = QStringLiteral("#4C5F73");
+    } else if (pn == QStringLiteral("night")) {
+      bg = QStringLiteral("#0A0E12");
+      card_bg = QStringLiteral("#0F151C");
+      tbl_bg = QStringLiteral("#121820");
+      hdr_bg = QStringLiteral("#080B0F");
+      fg = QStringLiteral("#9FB4C8");
+      border = QStringLiteral("#253140");
+    }
+    const QString qss = QStringLiteral(
+        "#cat_panel { background-color: %1; color: %5; }"
+        "#cat_panel QLabel { color: %5; background: transparent; }"
+        "#cat_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#cat_panel QScrollArea, #cat_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#cat_panel QFrame#cat_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#cat_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 10px; }"
+        "#cat_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    cat_panel->setStyleSheet(qss);
+    QPalette cpal = cat_panel->palette();
+    cpal.setColor(QPalette::Window, QColor(bg));
+    cpal.setColor(QPalette::Base, QColor(tbl_bg));
+    cpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    cpal.setColor(QPalette::Button, QColor(card_bg));
+    cpal.setColor(QPalette::WindowText, QColor(fg));
+    cpal.setColor(QPalette::Text, QColor(fg));
+    cpal.setColor(QPalette::ButtonText, QColor(fg));
+    cat_panel->setPalette(cpal);
+    cat_scroll->setPalette(cpal);
+    cat_scroll->setAutoFillBackground(true);
+    if (cat_scroll->viewport()) {
+      cat_scroll->viewport()->setPalette(cpal);
+      cat_scroll->viewport()->setAutoFillBackground(true);
+    }
+    cat_container->setPalette(cpal);
+    cat_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) cat_panel->setStyle(fusion);
+    for (QWidget* w : cat_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(cpal);
+    }
+  };
+  auto refresh_cat_panel = [&cat_registry, &cat_checks, cat_summary,
+                            cat_cards_layout, style_cat_panel]() {
+    while (cat_cards_layout->count() > 0) {
+      QLayoutItem* item = cat_cards_layout->takeAt(0);
+      if (item->widget()) item->widget()->deleteLater();
+      delete item;
+    }
+    const auto& entries = cat_registry.entries();
+    const auto pairings = cat_registry.pairing_summary();
+    int fc_cnt = 0, pc_cnt = 0;
+    for (const auto& e : entries) {
+      if (e.kind == s100::CatalogueKind::Feature) ++fc_cnt;
+      else ++pc_cnt;
+    }
+    int sse_cnt = 0;
+    for (const auto& c : cat_checks) {
+      if (c.code != s100::CatalogueCompatibilityCode::Compatible) ++sse_cnt;
+    }
+    cat_summary->setText(
+        QStringLiteral("Installed: %1 (FC: %2, PC: %3) | Checks: %4 (SSE: %5)")
+            .arg(static_cast<int>(entries.size()))
+            .arg(fc_cnt)
+            .arg(pc_cnt)
+            .arg(static_cast<int>(cat_checks.size()))
+            .arg(sse_cnt));
+
+    // Section 1: Installed Catalogues
+    auto* inst_card = new QFrame;
+    inst_card->setObjectName(QStringLiteral("cat_card"));
+    inst_card->setFrameShape(QFrame::StyledPanel);
+    inst_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* inst_lay = new QVBoxLayout(inst_card);
+    inst_lay->setContentsMargins(6, 6, 6, 6);
+    inst_lay->setSpacing(4);
+    auto* inst_hdr = new QLabel(QStringLiteral("<b>Installed Catalogues</b>"));
+    inst_lay->addWidget(inst_hdr);
+    if (entries.empty()) {
+      auto* empty_lbl = new QLabel(QStringLiteral("No catalogues loaded. Use --catalogue-root <dir>."));
+      empty_lbl->setWordWrap(true);
+      inst_lay->addWidget(empty_lbl);
+    } else {
+      auto* tbl = new QTableWidget(static_cast<int>(entries.size()), 4);
+      tbl->setHorizontalHeaderLabels(
+          {QStringLiteral("Product"), QStringLiteral("Kind"),
+           QStringLiteral("Version"), QStringLiteral("Pairing")});
+      tbl->verticalHeader()->setVisible(false);
+      tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+      tbl->setSelectionMode(QAbstractItemView::NoSelection);
+      tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+      tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+      tbl->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+      for (int r = 0; r < static_cast<int>(entries.size()); ++r) {
+        const auto& e = entries[static_cast<std::size_t>(r)];
+        QString pair_str = QStringLiteral("UNPAIRED");
+        for (const auto& p : pairings) {
+          if (p.product_id == e.product_id &&
+              p.edition_revision.edition == e.version.edition &&
+              p.edition_revision.revision == e.version.revision) {
+            pair_str = p.paired ? QStringLiteral("PAIRED") : QStringLiteral("UNPAIRED");
+            break;
+          }
+        }
+        auto* i0 = new QTableWidgetItem(QString::fromStdString(e.product_id));
+        auto* i1 = new QTableWidgetItem(e.kind == s100::CatalogueKind::Feature
+                                            ? QStringLiteral("FC")
+                                            : QStringLiteral("PC"));
+        auto* i2 = new QTableWidgetItem(QString::fromStdString(e.version.to_string()));
+        auto* i3 = new QTableWidgetItem(pair_str);
+        i0->setTextAlignment(Qt::AlignCenter);
+        i1->setTextAlignment(Qt::AlignCenter);
+        i2->setTextAlignment(Qt::AlignCenter);
+        i3->setTextAlignment(Qt::AlignCenter);
+        tbl->setItem(r, 0, i0);
+        tbl->setItem(r, 1, i1);
+        tbl->setItem(r, 2, i2);
+        tbl->setItem(r, 3, i3);
+        tbl->setRowHeight(r, 20);
+      }
+      const int tbl_h = std::max(24, tbl->horizontalHeader()->sizeHint().height()) +
+                        20 * static_cast<int>(entries.size()) + 16;
+      tbl->setFixedHeight(std::max(60, tbl_h));
+      inst_lay->addWidget(tbl);
+    }
+    cat_cards_layout->addWidget(inst_card);
+
+    // Section 2: Compatibility / SSE Checks
+    auto* chk_card = new QFrame;
+    chk_card->setObjectName(QStringLiteral("cat_card"));
+    chk_card->setFrameShape(QFrame::StyledPanel);
+    chk_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* chk_lay = new QVBoxLayout(chk_card);
+    chk_lay->setContentsMargins(6, 6, 6, 6);
+    chk_lay->setSpacing(4);
+    auto* chk_hdr = new QLabel(QStringLiteral("<b>Compatibility / SSE Checks</b>"));
+    chk_lay->addWidget(chk_hdr);
+    if (cat_checks.empty()) {
+      auto* empty_lbl = new QLabel(QStringLiteral("No dataset specs checked. Use --check-dataset-spec <spec>."));
+      empty_lbl->setWordWrap(true);
+      chk_lay->addWidget(empty_lbl);
+    } else {
+      auto* ctbl = new QTableWidget(static_cast<int>(cat_checks.size()), 3);
+      ctbl->setHorizontalHeaderLabels(
+          {QStringLiteral("Dataset Spec"), QStringLiteral("Status"), QStringLiteral("Detail")});
+      ctbl->verticalHeader()->setVisible(false);
+      ctbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+      ctbl->setSelectionMode(QAbstractItemView::NoSelection);
+      ctbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+      ctbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+      ctbl->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+      ctbl->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+      ctbl->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+      for (int r = 0; r < static_cast<int>(cat_checks.size()); ++r) {
+        const auto& c = cat_checks[static_cast<std::size_t>(r)];
+        QString st = QStringLiteral("OK");
+        QString det;
+        if (c.code == s100::CatalogueCompatibilityCode::Sse131MissingCatalogue) {
+          st = QStringLiteral("SSE 131");
+          det = c.missing_fc && c.missing_pc ? QStringLiteral("Missing FC+PC")
+                : (c.missing_fc ? QStringLiteral("Missing FC") : QStringLiteral("Missing PC"));
+        } else if (c.code == s100::CatalogueCompatibilityCode::Sse133IncompatibleVersion) {
+          st = QStringLiteral("SSE 133");
+          det = QStringLiteral("A.B mismatch");
+        } else {
+          det = QStringLiteral("FC %1 / PC %2")
+                    .arg(QString::fromStdString(c.matched_fc->version.to_string()),
+                         QString::fromStdString(c.matched_pc->version.to_string()));
+        }
+        auto* i0 = new QTableWidgetItem(QString::fromStdString(c.spec.product_id + " " + c.spec.version.to_string()));
+        auto* i1 = new QTableWidgetItem(st);
+        auto* i2 = new QTableWidgetItem(det);
+        i0->setToolTip(QString::fromStdString(c.spec.raw_spec));
+        i2->setToolTip(QString::fromStdString(c.reason));
+        i1->setTextAlignment(Qt::AlignCenter);
+        ctbl->setItem(r, 0, i0);
+        ctbl->setItem(r, 1, i1);
+        ctbl->setItem(r, 2, i2);
+        ctbl->setRowHeight(r, 22);
+      }
+      const int ctbl_h = std::max(24, ctbl->horizontalHeader()->sizeHint().height()) +
+                         22 * static_cast<int>(cat_checks.size()) + 12;
+      ctbl->setFixedHeight(std::max(60, ctbl_h));
+      chk_lay->addWidget(ctbl);
+    }
+    cat_cards_layout->addWidget(chk_card);
+    cat_cards_layout->addStretch();
+    style_cat_panel();
+  };
+  auto relayout_cat_split = [split, layer_list, cat_panel]() {
+    if (!cat_panel->isVisible()) return;
+    const int total_w = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->isVisible() ? 220 : 0;
+    const int rw = cat_panel->maximumWidth() < 10000 ? cat_panel->maximumWidth() : 320;
+    QList<int> sizes;
+    sizes.reserve(split->count());
+    for (int i = 0; i < split->count(); ++i) sizes.push_back(0);
+    if (sizes.size() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = std::max(320, total_w - lw - rw);
+      const int c_idx = split->indexOf(cat_panel);
+      if (c_idx >= 0 && c_idx < sizes.size()) sizes[c_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(cat_close, &QPushButton::clicked, cat_panel,
+                   [cat_panel]() { cat_panel->setVisible(false); });
+  auto* cat_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+C")), &win);
+  QObject::connect(cat_shortcut, &QShortcut::activated, cat_panel,
+                   [cat_panel, refresh_cat_panel, relayout_cat_split, split]() {
+                     const bool show = !cat_panel->isVisible();
+                     if (show) refresh_cat_panel();
+                     cat_panel->setVisible(show);
+                     if (show) {
+                       relayout_cat_split();
+                       QTimer::singleShot(0, split, relayout_cat_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -5931,6 +6245,10 @@ int main(int argc, char** argv) {
       if (ts_panel->isVisible()) {
         refresh_ts_panel();
       }
+      style_cat_panel();
+      if (cat_panel->isVisible()) {
+        refresh_cat_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -6041,6 +6359,7 @@ int main(int argc, char** argv) {
       }
     }
     style_ts_panel();
+    style_cat_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -6860,6 +7179,21 @@ int main(int argc, char** argv) {
   if (cli_dump_tidal_stream) {
     const std::string dump = s100::format_tidal_stream_collection_text(
         ts_collection, cli_tidal_station.toStdString());
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (!cli_catalogue_roots.isEmpty() || !cli_check_dataset_specs.isEmpty()) {
+    refresh_cat_panel();
+    cat_panel->setVisible(true);
+    relayout_cat_split();
+    QTimer::singleShot(0, split, relayout_cat_split);
+  }
+  if (cli_dump_catalogues) {
+    const std::string dump = s100::format_catalogue_registry_text(cat_registry, cat_checks);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
