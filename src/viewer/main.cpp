@@ -7,6 +7,8 @@
 #include "s100/water_level_adjustment.hpp"
 #include "s100/date_dependent.hpp"
 #include "s100/gridded_temporal_thinning.hpp"
+#include "s100/navwarn_manager.hpp"
+#include <QShortcut>
 #include "s100/sysdb_pick_report.hpp"
 #include "s100/dataset_selection.hpp"
 #include "s100/s100.hpp"
@@ -54,6 +56,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <map>
 #include <memory>
@@ -605,6 +608,7 @@ class MapWidget : public QWidget {
 
   struct CachedDataset {
     s100::Dataset ds;
+    std::optional<s100::NavWarningDataset> filtered_nav_warnings;
     s100::DrawingInstructions instructions;
     std::unordered_map<std::uint64_t, const s100::Feature*> by_id;
     std::optional<int> sounding_datum;
@@ -873,11 +877,35 @@ class MapWidget : public QWidget {
   }
   void setDisplayTimeIso(std::string iso_utc) {
     display_time_iso_ = std::move(iso_utc);
+    rebuild_sysdb_s124_overlays();
     update();
   }
   void setS111Rmax(double rmax) {
     s111_rmax_ = rmax;
     update();
+  }
+  void setNavWarnRelevance(const std::string& id, s100::NavWarnRelevance rel) {
+    navwarn_mgr_.set_relevance(id, rel);
+    rebuild_sysdb_s124_overlays();
+    update();
+  }
+  void setNavWarnSortKey(s100::NavWarnSortKey key) {
+    navwarn_sort_key_ = key;
+    if (navwarn_list_cb_) navwarn_list_cb_(formatNavWarnListText());
+  }
+  void setSelectedNavWarnId(const std::string& id) {
+    selected_navwarn_id_ = id;
+    update();
+  }
+  void setNavWarnListCallback(std::function<void(const std::string&)> cb) {
+    navwarn_list_cb_ = std::move(cb);
+  }
+  void preloadSysdbS124Overlays() {
+    rebuild_sysdb_s124_overlays();
+  }
+  std::string formatNavWarnListText() const {
+    const auto entries = navwarn_mgr_.list_warnings(navwarn_sort_key_, true, display_time_iso_);
+    return s100::format_navwarn_list_text(entries, navwarn_sort_key_, display_time_iso_);
   }
   const s100::ViewingDateSpec& viewingDate() const { return viewing_date_; }
   const s100::CalendarDate& referenceDate() const { return ref_date_; }
@@ -1452,7 +1480,9 @@ public:
       } else if (item.product == s100::ProductId::S124 && entry->ds.nav_warnings) {
         s100::SysdbPickS124Input s124_in;
         s124_in.dataset_key = item.dataset_key;
-        s124_in.nav_warnings = &(*entry->ds.nav_warnings);
+        s124_in.nav_warnings = entry->filtered_nav_warnings
+                                   ? &(*entry->filtered_nav_warnings)
+                                   : &(*entry->ds.nav_warnings);
         s124_in.visible = overlay_visibility_.s124;
         req.s124s.push_back(s124_in);
       }
@@ -1894,6 +1924,29 @@ public:
     return s102_cat_ok_;
   }
 
+  void rebuild_sysdb_s124_overlays() {
+    for (auto& [key, cd] : sysdb_overlay_cache_) {
+      if (cd.ds.product != s100::ProductId::S124 || !cd.ds.nav_warnings) continue;
+      navwarn_mgr_.register_dataset(key, *cd.ds.nav_warnings);
+      cd.filtered_nav_warnings =
+          navwarn_mgr_.build_filtered_s124_dataset(*cd.ds.nav_warnings, display_time_iso_);
+      cd.instructions.clear();
+      if (!cd.filtered_nav_warnings->warnings.empty()) {
+        std::string perr;
+        bool ok = false;
+        if (ensure_s124_catalogues()) {
+          ok = s100::portray_nav_warnings_pc(*cd.filtered_nav_warnings, fc124_, pc124_,
+                                             cd.instructions, nullptr, &perr);
+        }
+        if (!ok) {
+          cd.instructions.clear();
+          s100::portray_nav_warnings(*cd.filtered_nav_warnings, cd.instructions, &perr);
+        }
+      }
+    }
+    if (navwarn_list_cb_) navwarn_list_cb_(formatNavWarnListText());
+  }
+
   bool ensure_s124_catalogues() {
     if (have_s124_cat_) return s124_cat_ok_;
     have_s124_cat_ = true;
@@ -1944,15 +1997,25 @@ public:
       if (!sysdb_s111_time_.empty()) cur.set_active_time(sysdb_s111_time_);
       portrayed_ok = s100::portray_current(cur, cd.instructions, &perr);
     } else if (ov.product == s100::ProductId::S124 && cd.ds.nav_warnings) {
-      if (ensure_s124_catalogues()) {
-        portrayed_ok = s100::portray_nav_warnings_pc(*cd.ds.nav_warnings, fc124_, pc124_,
-                                                     cd.instructions, nullptr, &perr);
-      }
-      if (!portrayed_ok) {
-        perr.clear();
+      navwarn_mgr_.register_dataset(ov.dataset_key, *cd.ds.nav_warnings);
+      cd.filtered_nav_warnings =
+          navwarn_mgr_.build_filtered_s124_dataset(*cd.ds.nav_warnings, display_time_iso_);
+      if (cd.filtered_nav_warnings->warnings.empty()) {
         cd.instructions.clear();
-        portrayed_ok = s100::portray_nav_warnings(*cd.ds.nav_warnings, cd.instructions, &perr);
+        portrayed_ok = true;
+      } else {
+        if (ensure_s124_catalogues()) {
+          portrayed_ok = s100::portray_nav_warnings_pc(*cd.filtered_nav_warnings, fc124_, pc124_,
+                                                       cd.instructions, nullptr, &perr);
+        }
+        if (!portrayed_ok) {
+          perr.clear();
+          cd.instructions.clear();
+          portrayed_ok =
+              s100::portray_nav_warnings(*cd.filtered_nav_warnings, cd.instructions, &perr);
+        }
       }
+      if (navwarn_list_cb_) navwarn_list_cb_(formatNavWarnListText());
     } else {
       perr = "overlay payload missing for product";
     }
@@ -2618,6 +2681,49 @@ public:
       }
     }
 
+    // S-98 §12.13.4: Highlight NAVWARNAreaAffected (or warning footprint) only when selected.
+    if (!selected_navwarn_id_.empty()) {
+      const auto hgeoms = navwarn_mgr_.highlight_geometries(selected_navwarn_id_);
+      if (!hgeoms.empty()) {
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing, true);
+        QColor stroke = palette_.by_token.contains(QStringLiteral("CHMGD"))
+                            ? palette_.get("CHMGD")
+                            : QColor(230, 60, 180);
+        if (stroke.red() + stroke.green() + stroke.blue() < 120) {
+          stroke = QColor(240, 110, 210);
+        }
+        QColor fill = stroke;
+        fill.setAlpha(72);
+        const qreal pen_w = std::max<qreal>(3.0, mm_to_px(this, 0.85));
+        QPen hpen(stroke, pen_w, Qt::DashLine, Qt::RoundCap, Qt::RoundJoin);
+        for (const auto& g : hgeoms) {
+          if (g.kind == s100::GeometryKind::Polygon && !g.polygon.empty()) {
+            QPainterPath hp = rings_to_screen_path(g.polygon, r);
+            p.setBrush(fill);
+            p.setPen(hpen);
+            p.drawPath(hp);
+          } else if (g.kind == s100::GeometryKind::LineString && g.line.size() >= 2) {
+            QPainterPath hp;
+            for (std::size_t i = 0; i < g.line.size(); ++i) {
+              const QPointF pt = project(r, west_, south_, east_, north_, g.line[i].lon, g.line[i].lat);
+              if (i == 0) hp.moveTo(pt);
+              else hp.lineTo(pt);
+            }
+            p.setBrush(Qt::NoBrush);
+            p.setPen(hpen);
+            p.drawPath(hp);
+          } else if (g.kind == s100::GeometryKind::Point) {
+            const QPointF pt = project(r, west_, south_, east_, north_, g.point.lon, g.point.lat);
+            p.setBrush(fill);
+            p.setPen(hpen);
+            p.drawEllipse(pt, 14.0, 14.0);
+          }
+        }
+        p.restore();
+      }
+    }
+
     // S-98 §12.4–§12.5 & Appendix D-2: On-canvas HUD (unclipped, last, visible in --snapshot, Day/Dusk/Night).
     if (os_nd.has_no_data || os_nd.overscale.is_overscale || !wla_hud_text.empty()) {
       p.save();
@@ -2740,6 +2846,10 @@ public:
   s100::ViewingDateSpec viewing_date_{};
   std::string display_time_iso_;
   double s111_rmax_{s100::kDefaultS111Rmax};
+  s100::NavWarnManager navwarn_mgr_;
+  s100::NavWarnSortKey navwarn_sort_key_{s100::NavWarnSortKey::IssueTime};
+  std::string selected_navwarn_id_;
+  std::function<void(const std::string&)> navwarn_list_cb_;
   s100::CalendarDate ref_date_{s100::today_utc()};
   double west_{-0.05}, south_{-0.05}, east_{0.05}, north_{0.05};
   std::function<void(const QString&)> status_cb_;
@@ -2782,6 +2892,11 @@ int main(int argc, char** argv) {
   QString cli_display_time_arg;
   bool seen_display_time = false;
   QString cli_s111_rmax_arg;
+  std::vector<std::pair<std::string, s100::NavWarnRelevance>> cli_navwarn_tags;
+  s100::NavWarnSortKey cli_navwarn_sort = s100::NavWarnSortKey::IssueTime;
+  bool cli_navwarn_list = false;
+  QString cli_navwarn_select;
+  QString cli_dump_navwarn_list;
   bool seen_s111_rmax = false;
   double cli_s111_rmax = s100::kDefaultS111Rmax;
   QString cli_wla_time;
@@ -2952,6 +3067,51 @@ int main(int argc, char** argv) {
       }
       seen_s111_rmax = true;
       cli_s111_rmax_arg = argv[++i];
+    } else if (a == "--navwarn-tag") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --navwarn-tag requires <id>=<on-chart|off-chart|information>\n");
+        return 2;
+      }
+      const std::string raw = QString::fromLocal8Bit(argv[++i]).toStdString();
+      std::string wid;
+      s100::NavWarnRelevance rel = s100::NavWarnRelevance::OnChart;
+      if (!s100::parse_navwarn_tag_arg(raw, wid, rel)) {
+        std::fprintf(stderr,
+                     "error: invalid --navwarn-tag '%s' (expected <id>=<on-chart|off-chart|information>)\n",
+                     raw.c_str());
+        return 2;
+      }
+      cli_navwarn_tags.emplace_back(std::move(wid), rel);
+    } else if (a == "--navwarn-sort") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --navwarn-sort requires <received|issue|type|producer|series|classification>\n");
+        return 2;
+      }
+      const std::string raw = QString::fromLocal8Bit(argv[++i]).toStdString();
+      if (!s100::parse_navwarn_sort_key(raw, cli_navwarn_sort)) {
+        std::fprintf(stderr,
+                     "error: invalid --navwarn-sort '%s' (expected received|issue|type|producer|series|classification)\n",
+                     raw.c_str());
+        return 2;
+      }
+    } else if (a == "--navwarn-list") {
+      cli_navwarn_list = true;
+    } else if (a == "--navwarn-select") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --navwarn-select requires a warning id\n");
+        return 2;
+      }
+      cli_navwarn_select = QString::fromLocal8Bit(argv[++i]).trimmed();
+      if (cli_navwarn_select.isEmpty()) {
+        std::fprintf(stderr, "error: --navwarn-select requires a non-empty warning id\n");
+        return 2;
+      }
+    } else if (a == "--dump-navwarn-list") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --dump-navwarn-list requires a file path\n");
+        return 2;
+      }
+      cli_dump_navwarn_list = QString::fromLocal8Bit(argv[++i]);
     } else if (a == "--ignore-scamin") {
       ignore_scamin = true;
     } else if (cell.isEmpty()) cell = a;
@@ -3207,10 +3367,39 @@ int main(int argc, char** argv) {
   pick_layout->addWidget(pick_text, 1);
   pick_panel->setVisible(false);
 
+  auto* navwarn_panel = new QWidget;
+  navwarn_panel->setFixedWidth(320);
+  auto* navwarn_layout = new QVBoxLayout(navwarn_panel);
+  navwarn_layout->setContentsMargins(6, 6, 6, 6);
+  navwarn_layout->setSpacing(4);
+  auto* navwarn_hdr = new QHBoxLayout;
+  auto* navwarn_title = new QLabel(QStringLiteral("S-124 NAVWARN List"));
+  auto* navwarn_close = new QPushButton(QStringLiteral("×"));
+  navwarn_close->setFixedSize(22, 22);
+  navwarn_hdr->addWidget(navwarn_title);
+  navwarn_hdr->addStretch();
+  navwarn_hdr->addWidget(navwarn_close);
+  auto* navwarn_text = new QPlainTextEdit;
+  navwarn_text->setReadOnly(true);
+  navwarn_text->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+  navwarn_layout->addLayout(navwarn_hdr);
+  navwarn_layout->addWidget(navwarn_text, 1);
+  navwarn_panel->setVisible(false);
+
   split->addWidget(layer_list);
   split->addWidget(map);
+  split->addWidget(navwarn_panel);
   split->addWidget(pick_panel);
   split->setStretchFactor(1, 1);
+
+  QObject::connect(navwarn_close, &QPushButton::clicked, navwarn_panel,
+                   [navwarn_panel]() { navwarn_panel->setVisible(false); });
+  auto* navwarn_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_W), &win);
+  QObject::connect(navwarn_shortcut, &QShortcut::activated, navwarn_panel,
+                   [navwarn_panel]() { navwarn_panel->setVisible(!navwarn_panel->isVisible()); });
+  map->setNavWarnListCallback([navwarn_text](const std::string& txt) {
+    navwarn_text->setPlainText(QString::fromStdString(txt));
+  });
 
   QObject::connect(pick_close, &QPushButton::clicked, map, [map, pick_panel]() {
     pick_panel->setVisible(false);
@@ -3276,6 +3465,13 @@ int main(int argc, char** argv) {
   map->setReferenceDate(cli_ref_date);
   if (seen_display_time) map->setDisplayTimeIso(cli_display_time_arg.toStdString());
   map->setS111Rmax(cli_s111_rmax);
+  map->setNavWarnSortKey(cli_navwarn_sort);
+  for (const auto& [wid, rel] : cli_navwarn_tags) {
+    map->setNavWarnRelevance(wid, rel);
+  }
+  if (!cli_navwarn_select.isEmpty()) {
+    map->setSelectedNavWarnId(cli_navwarn_select.toStdString());
+  }
   if (cli_highlight_dd_on) map->setHighlightDateDependent(true);
   else if (cli_highlight_dd_off) map->setHighlightDateDependent(false);
 
@@ -3381,6 +3577,7 @@ int main(int argc, char** argv) {
           "QLabel { background-color: transparent; color: %2; font-weight: bold; }")
           .arg(bg.name(), fg.name(), bd.name());
       pick_panel->setStyleSheet(ss);
+      navwarn_panel->setStyleSheet(ss);
     };
     style_pick(palette);
   };
@@ -3395,12 +3592,14 @@ int main(int argc, char** argv) {
     const QColor bd = palette.by_token.contains(QStringLiteral("UIBDR"))
                           ? palette.get("UIBDR")
                           : palette.get("CHGRD", QColor(120, 130, 140));
-    pick_panel->setStyleSheet(QString(
+    const QString panel_ss = QString(
         "QWidget { background-color: %1; color: %2; }"
         "QPlainTextEdit { background-color: %1; color: %2; border: 1px solid %3; font-family: monospace; font-size: 9pt; }"
         "QPushButton { background-color: %1; color: %2; border: 1px solid %3; padding: 0px; }"
         "QLabel { background-color: transparent; color: %2; font-weight: bold; }")
-        .arg(bg.name(), fg.name(), bd.name()));
+        .arg(bg.name(), fg.name(), bd.name());
+    pick_panel->setStyleSheet(panel_ss);
+    navwarn_panel->setStyleSheet(panel_ss);
   }
   QObject::connect(palette_combo, &QComboBox::currentTextChanged, map, [&](const QString& name) {
     apply_palette(name);
@@ -3500,6 +3699,14 @@ int main(int argc, char** argv) {
     apply_layer_csv_global(layers_on, true);
     apply_layer_csv_global(layers_off, false);
     refresh_list();
+    map->preloadSysdbS124Overlays();
+    const std::string nw_txt = map->formatNavWarnListText();
+    navwarn_text->setPlainText(QString::fromStdString(nw_txt));
+    if (cli_navwarn_list) navwarn_panel->setVisible(true);
+    if (!cli_dump_navwarn_list.isEmpty()) {
+      std::ofstream out(cli_dump_navwarn_list.toStdString(), std::ios::binary);
+      out << nw_txt;
+    }
     win.statusBar()->showMessage(msg);
   } else if (!cell.isEmpty()) {
     s100::Dataset ds;

@@ -329,6 +329,62 @@ bool load_s124(const std::filesystem::path& path, NavWarningDataset& out, LoadEr
     w.time_iso = child_text(node, "timeISO");
     if (w.time_iso.empty()) w.time_iso = child_text(node, "time_iso");
 
+    // Additive S-98 §12.13 / S-124 metadata (safe defaults for minimal legacy GML).
+    auto first_nonempty = [&](std::initializer_list<const char*> names) -> std::string {
+      for (const char* nm : names) {
+        std::string v = trim_copy(child_text(node, nm));
+        if (!v.empty()) return v;
+      }
+      return {};
+    };
+    w.warning_type = first_nonempty({"warningType", "navwarnTypeGeneral"});
+    w.producer = first_nonempty({"producer", "agencyResponsibleForProduction"});
+    w.series = first_nonempty({"series", "warningNumber", "navwarnTitle"});
+    w.publication_time_iso = first_nonempty({"publicationTime", "issueTime"});
+    if (w.publication_time_iso.empty()) w.publication_time_iso = trim_copy(w.time_iso);
+    w.received_time_iso = first_nonempty({"receivedTime"});
+    if (w.received_time_iso.empty()) w.received_time_iso = w.publication_time_iso;
+    w.cancellation_date_iso = first_nonempty({"cancellationDate", "cancellationTime"});
+    w.date_start_iso = first_nonempty({"dateStart"});
+    w.date_end_iso = first_nonempty({"dateEnd"});
+    if (auto fdr = child(node, "fixedDateRange")) {
+      if (w.date_start_iso.empty()) w.date_start_iso = trim_copy(child_text(fdr, "dateStart"));
+      if (w.date_end_iso.empty()) w.date_end_iso = trim_copy(child_text(fdr, "dateEnd"));
+    }
+    if (auto wi = child(node, "warningInformation")) {
+      if (w.message.empty()) w.message = trim_copy(child_text(wi, "text"));
+      if (w.title.empty()) w.title = trim_copy(child_text(wi, "headline"));
+    }
+    {
+      auto lower_copy = [](std::string v) {
+        for (char& c : v) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return v;
+      };
+      const std::string cval = lower_copy(first_nonempty({"cancelled", "canceled"}));
+      if (cval == "true" || cval == "1" || cval == "yes") w.cancelled = true;
+      const std::string sval = lower_copy(first_nonempty({"status", "warningStatus"}));
+      if (sval == "cancelled" || sval == "canceled") w.cancelled = true;
+    }
+
+    auto parse_area_affected_nodes = [&](const pugi::xml_node& wrap) {
+      bool parsed_any = false;
+      for (auto gw : children(wrap, "geometry")) {
+        Geometry g;
+        if (parse_geometry_node(gw, g)) {
+          w.area_affected.push_back(std::move(g));
+          parsed_any = true;
+        }
+      }
+      if (!parsed_any) {
+        Geometry g;
+        if (parse_geometry_node(wrap, g)) {
+          w.area_affected.push_back(std::move(g));
+        }
+      }
+    };
+    for (auto aa : children(node, "NAVWARNAreaAffected")) parse_area_affected_nodes(aa);
+    for (auto aa : children(node, "areaAffected")) parse_area_affected_nodes(aa);
+
     for (auto geom_wrap : children(node, "geometry")) {
       Geometry g;
       if (parse_geometry_node(geom_wrap, g)) {
@@ -349,6 +405,9 @@ bool load_s124(const std::filesystem::path& path, NavWarningDataset& out, LoadEr
           }
         }
       }
+    }
+    if (w.geometries.empty()) {
+      for (const auto& g : w.area_affected) union_bounds(w.bounds, bounds_from_geometry(g));
     }
     out.warnings.push_back(std::move(w));
   }

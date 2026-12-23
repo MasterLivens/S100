@@ -1,5 +1,6 @@
 #pragma once
-// S-124 navigational warnings: GML list + overlay (docs/s124-contract.md).
+// S-124 navigational warnings: GML list + overlay (docs/s124-contract.md,
+// docs/navwarn-mgmt-contract.md).
 #include "s100/drawing_instructions.hpp"
 #include "s100/feature_catalogue.hpp"
 #include "s100/portrayal_catalogue.hpp"
@@ -21,7 +22,18 @@ struct NavWarning {
   std::string time_iso;  // UTC when present
   Bounds bounds;
   std::vector<Geometry> geometries;
-  // severity / status: NOT in this slice
+
+  // Additive S-98 §12.13 / S-124 metadata (safe defaults preserve legacy minimal S-124 GML).
+  std::string warning_type;
+  std::string producer;
+  std::string series;
+  std::string publication_time_iso;
+  std::string received_time_iso;
+  std::string cancellation_date_iso;
+  std::string date_start_iso;
+  std::string date_end_iso;
+  bool cancelled{false};
+  std::vector<Geometry> area_affected;  // parsed from <NAVWARNAreaAffected> / <areaAffected>
 };
 
 struct NavWarningDataset {
