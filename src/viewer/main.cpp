@@ -4326,6 +4326,7 @@ int main(int argc, char** argv) {
 
   auto* gi_panel = new QWidget;
   gi_panel->setFixedWidth(320);
+  gi_panel->setAutoFillBackground(true);
   auto* gi_layout = new QVBoxLayout(gi_panel);
   gi_layout->setContentsMargins(6, 6, 6, 6);
   gi_layout->setSpacing(4);
@@ -4697,7 +4698,14 @@ int main(int argc, char** argv) {
           "QWidget { background-color: %1; color: %2; }"
           "QPlainTextEdit { background-color: %1; color: %2; border: 1px solid %3; font-family: monospace; font-size: 9pt; }"
           "QPushButton { background-color: %1; color: %2; border: 1px solid %3; padding: 0px; }"
-          "QLabel { background-color: transparent; color: %2; font-weight: bold; }")
+          "QLabel { background-color: transparent; color: %2; font-weight: bold; }"
+          "QCheckBox { background-color: %1; color: %2; spacing: 4px; }"
+          "QCheckBox::indicator { width: 12px; height: 12px; background-color: %1; border: 1px solid %3; }"
+          "QCheckBox::indicator:checked { background-color: %3; border: 1px solid %2; }"
+          "QScrollBar:vertical { background-color: %1; width: 10px; margin: 0px; border: 1px solid %3; }"
+          "QScrollBar::handle:vertical { background-color: %3; min-height: 20px; }"
+          "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; background: none; border: none; }"
+          "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background-color: %1; }")
           .arg(bg.name(), fg.name(), bd.name());
       pick_panel->setStyleSheet(ss);
       navwarn_panel->setStyleSheet(ss);
@@ -4724,7 +4732,14 @@ int main(int argc, char** argv) {
         "QWidget { background-color: %1; color: %2; }"
         "QPlainTextEdit { background-color: %1; color: %2; border: 1px solid %3; font-family: monospace; font-size: 9pt; }"
         "QPushButton { background-color: %1; color: %2; border: 1px solid %3; padding: 0px; }"
-        "QLabel { background-color: transparent; color: %2; font-weight: bold; }")
+        "QLabel { background-color: transparent; color: %2; font-weight: bold; }"
+        "QCheckBox { background-color: %1; color: %2; spacing: 4px; }"
+        "QCheckBox::indicator { width: 12px; height: 12px; background-color: %1; border: 1px solid %3; }"
+        "QCheckBox::indicator:checked { background-color: %3; border: 1px solid %2; }"
+        "QScrollBar:vertical { background-color: %1; width: 10px; margin: 0px; border: 1px solid %3; }"
+        "QScrollBar::handle:vertical { background-color: %3; min-height: 20px; }"
+        "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; background: none; border: none; }"
+        "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background-color: %1; }")
         .arg(bg.name(), fg.name(), bd.name());
     pick_panel->setStyleSheet(panel_ss);
     navwarn_panel->setStyleSheet(panel_ss);

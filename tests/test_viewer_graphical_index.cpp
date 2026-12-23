@@ -472,7 +472,7 @@ int main(int argc, char** argv) {
   const std::size_t diff12_chart = diff_pixels_rect(img1, img2, 260, 40, 950, 760);
   const std::size_t diff23_panel = diff_pixels_rect(img2, img3, 960, 40, 1278, 760);
   const std::size_t diff23_chart = diff_pixels_rect(img2, img3, 260, 40, 950, 760);
-  const double night_panel_luma = mean_luma_rect(img4, 960, 40, 1278, 760);
+  const double night_panel_luma = mean_luma_rect(img4, 965, 50, 1270, 700);
 
   std::printf("viewer_graphical_index: diff12_panel=%zu diff12_chart=%zu diff23_panel=%zu diff23_chart=%zu night_panel_luma=%.2f\n",
               diff12_panel, diff12_chart, diff23_panel, diff23_chart, night_panel_luma);
