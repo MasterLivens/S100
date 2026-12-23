@@ -20,6 +20,7 @@
 #include "s100/context_parameters.hpp"
 #include "s100/dataset_overlaps.hpp"
 #include "s100/projected_data.hpp"
+#include "s100/dual_fuel.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -3985,6 +3986,8 @@ int main(int argc, char** argv) {
   bool cli_dump_overlaps = false;
   QString cli_projected_spec;
   bool cli_dump_projected = false;
+  QString cli_dual_fuel_spec;
+  bool cli_dump_dual_fuel = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4414,6 +4417,14 @@ int main(int argc, char** argv) {
       cli_projected_spec = QString::fromLocal8Bit(argv[++i]);
     } else if (a == "--dump-projected") {
       cli_dump_projected = true;
+    } else if (a == "--dual-fuel-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --dual-fuel-spec requires <file>\n");
+        return 2;
+      }
+      cli_dual_fuel_spec = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--dump-dual-fuel") {
+      cli_dump_dual_fuel = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4666,6 +4677,18 @@ int main(int argc, char** argv) {
       return 2;
     }
     prj_report = s100::evaluate_projected_data(prj_items);
+  }
+  s100::DualFuelReport df_report;
+  if (!cli_dual_fuel_spec.isEmpty()) {
+    s100::DualFuelScenario df_scenario;
+    std::string df_err;
+    if (!s100::load_dual_fuel_spec_file(std::filesystem::path(cli_dual_fuel_spec.toStdString()),
+                                        &df_scenario, &df_err)) {
+      std::fprintf(stderr, "error: --dual-fuel-spec '%s': %s\n",
+                   cli_dual_fuel_spec.toUtf8().constData(), df_err.c_str());
+      return 2;
+    }
+    df_report = s100::evaluate_dual_fuel(df_scenario);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -5421,6 +5444,45 @@ int main(int argc, char** argv) {
   }
   prj_panel->setVisible(false);
   split->addWidget(prj_panel);
+
+  // S-98 §18 & §10.2 Dual-Fuel Systems panel (opt-in, collapsed by default, Ctrl+Shift+F)
+  auto* df_panel = new QWidget;
+  df_panel->setObjectName(QStringLiteral("df_panel"));
+  df_panel->setFixedWidth(320);
+  df_panel->setAutoFillBackground(true);
+  df_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* df_layout = new QVBoxLayout(df_panel);
+  df_layout->setContentsMargins(6, 6, 6, 6);
+  df_layout->setSpacing(6);
+  auto* df_header = new QHBoxLayout;
+  auto* df_title = new QLabel(QStringLiteral("<b>Dual-Fuel</b>"));
+  auto* df_close = new QPushButton(QStringLiteral("×"));
+  df_close->setFixedSize(22, 22);
+  df_header->addWidget(df_title);
+  df_header->addStretch();
+  df_header->addWidget(df_close);
+  df_layout->addLayout(df_header);
+  auto* df_summary = new QLabel(QStringLiteral("Mode: EMPTY | S-101: 0 | S-57: 0"));
+  df_summary->setWordWrap(true);
+  df_layout->addWidget(df_summary);
+  auto* df_scroll = new QScrollArea;
+  df_scroll->setWidgetResizable(true);
+  df_scroll->setFrameShape(QFrame::NoFrame);
+  auto* df_container = new QWidget;
+  auto* df_cards_layout = new QVBoxLayout(df_container);
+  df_cards_layout->setContentsMargins(2, 2, 2, 2);
+  df_cards_layout->setSpacing(8);
+  df_cards_layout->addStretch();
+  df_scroll->setWidget(df_container);
+  df_layout->addWidget(df_scroll, 1);
+  if (QStyle* df_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    df_panel->setStyle(df_fusion);
+    for (QWidget* w : df_panel->findChildren<QWidget*>()) {
+      w->setStyle(df_fusion);
+    }
+  }
+  df_panel->setVisible(false);
+  split->addWidget(df_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -6763,6 +6825,211 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_prj_split);
                      }
                    });
+  auto style_df_panel = [&palette_name, df_panel, df_scroll, df_container]() {
+    QColor bg, card_bg, table_bg, hdr_bg, fg, border;
+    if (palette_name == QStringLiteral("Night")) {
+      bg = QColor(14, 18, 24);
+      card_bg = QColor(20, 26, 34);
+      table_bg = QColor(16, 20, 28);
+      hdr_bg = QColor(26, 34, 44);
+      fg = QColor(205, 218, 232);
+      border = QColor(48, 60, 76);
+    } else if (palette_name == QStringLiteral("Dusk")) {
+      bg = QColor(46, 56, 70);
+      card_bg = QColor(56, 68, 84);
+      table_bg = QColor(50, 62, 76);
+      hdr_bg = QColor(64, 78, 96);
+      fg = QColor(228, 236, 246);
+      border = QColor(88, 104, 124);
+    } else {
+      bg = QColor(232, 240, 248);
+      card_bg = QColor(246, 250, 254);
+      table_bg = QColor(255, 255, 255);
+      hdr_bg = QColor(214, 228, 244);
+      fg = QColor(20, 30, 42);
+      border = QColor(168, 186, 206);
+    }
+    const QString qss = QStringLiteral(
+        "#df_panel { background-color: %1; color: %5; }"
+        "#df_panel QLabel { color: %5; background: transparent; }"
+        "#df_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#df_panel QScrollArea, #df_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#df_panel QFrame#df_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#df_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#df_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+                            .arg(bg.name(), card_bg.name(), table_bg.name(), hdr_bg.name(), fg.name(), border.name());
+    df_panel->setStyleSheet(qss);
+    QPalette dpal = df_panel->palette();
+    dpal.setColor(QPalette::Window, bg);
+    dpal.setColor(QPalette::Base, table_bg);
+    dpal.setColor(QPalette::AlternateBase, card_bg);
+    dpal.setColor(QPalette::Button, card_bg);
+    dpal.setColor(QPalette::WindowText, fg);
+    dpal.setColor(QPalette::Text, fg);
+    dpal.setColor(QPalette::ButtonText, fg);
+    df_panel->setPalette(dpal);
+    df_scroll->setPalette(dpal);
+    if (df_scroll->viewport()) {
+      df_scroll->viewport()->setAutoFillBackground(true);
+      df_scroll->viewport()->setPalette(dpal);
+    }
+    df_container->setAutoFillBackground(true);
+    df_container->setPalette(dpal);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) df_panel->setStyle(fusion);
+    for (QWidget* w : df_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(dpal);
+    }
+  };
+  auto refresh_df_panel = [&df_report, df_summary, df_cards_layout, style_df_panel]() {
+    while (df_cards_layout->count() > 0) {
+      QLayoutItem* item = df_cards_layout->takeAt(0);
+      if (item->widget()) delete item->widget();
+      delete item;
+    }
+    auto mode_str = [](s100::DualFuelWindowMode m) -> QString {
+      switch (m) {
+        case s100::DualFuelWindowMode::PureS101: return QStringLiteral("PURE_S101");
+        case s100::DualFuelWindowMode::PureS57: return QStringLiteral("PURE_S57");
+        case s100::DualFuelWindowMode::MixedDualFuel: return QStringLiteral("MIXED_DUAL_FUEL");
+        case s100::DualFuelWindowMode::Empty: break;
+      }
+      return QStringLiteral("EMPTY");
+    };
+    const QString ms = mode_str(df_report.mode);
+    df_summary->setText(
+        QStringLiteral("Mode: %1 | S-101: %2 | S-57: %3")
+            .arg(ms)
+            .arg(df_report.s101_partition_count)
+            .arg(df_report.s57_partition_count));
+
+    // Section 1: Dual-Fuel Mode & Gating Summary
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("df_card"));
+    sum_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 6, 6, 6);
+    sum_lay->setSpacing(4);
+    sum_lay->addWidget(new QLabel(QStringLiteral("<b>Dual-Fuel Mode &amp; Gating Summary</b>")));
+    auto* sum_lbl = new QLabel(
+        QStringLiteral("Window Mode: %1<br>"
+                       "Partitions: S-101=%2 | S-57=%3<br>"
+                       "S-57 Deactivated Functions: %4<br>"
+                       "Blocked Overlays (ESC/WLA): %5 | Non-Interacting: %6<br>"
+                       "Shared Viewing Groups Synced: %7 (%8)")
+            .arg(ms)
+            .arg(df_report.s101_partition_count)
+            .arg(df_report.s57_partition_count)
+            .arg(df_report.s57_deactivated_function_count)
+            .arg(df_report.blocked_overlay_count)
+            .arg(df_report.non_interacting_overlay_count)
+            .arg(df_report.all_shared_viewing_groups_synced ? QStringLiteral("YES") : QStringLiteral("NO"))
+            .arg(df_report.shared_viewing_group_count));
+    sum_lbl->setWordWrap(true);
+    sum_lay->addWidget(sum_lbl);
+    df_cards_layout->addWidget(sum_card);
+
+    // Section 2: Governance Detail Table
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("df_card"));
+    tbl_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 6, 6, 6);
+    tbl_lay->setSpacing(4);
+    tbl_lay->addWidget(new QLabel(QStringLiteral("<b>Governance Detail Table</b>")));
+
+    struct Row { QString type; QString item; QString status; };
+    std::vector<Row> rows;
+    for (const auto& f : df_report.function_assessments) {
+      QString st = QStringLiteral("ACTIVE");
+      if (f.s57_status == s100::FunctionGateStatus::Deactivated) {
+        st = QStringLiteral("DEACTIVATED");
+      } else if (f.s101_status == s100::FunctionGateStatus::NotApplicable &&
+                 f.s57_status == s100::FunctionGateStatus::Active) {
+        st = QStringLiteral("S57-ONLY");
+      } else if (!f.requested_enabled) {
+        st = QStringLiteral("INACTIVE");
+      }
+      rows.push_back({QStringLiteral("FN"), QString::fromStdString(f.function_name), st});
+    }
+    for (const auto& o : df_report.overlay_assessments) {
+      QString st = QStringLiteral("INTEROP");
+      if (o.verdict == s100::OverlayVerdict::BlockedOverS57) {
+        st = QStringLiteral("BLOCKED");
+      } else if (o.verdict == s100::OverlayVerdict::NonInteractingOverlay) {
+        st = QStringLiteral("NON-INTERACT");
+      }
+      rows.push_back({QStringLiteral("OV"),
+                      QString::fromStdString(o.overlay.id + " (" + o.overlay.product + ")"), st});
+    }
+    for (const auto& v : df_report.viewing_group_assessments) {
+      const QString st = (v.group.scope == s100::ViewingGroupScope::SharedS57AndS100)
+                             ? QStringLiteral("SHARED")
+                             : QStringLiteral("S100-ONLY");
+      rows.push_back({QStringLiteral("VG"), QString::fromStdString(v.group.group_id), st});
+    }
+
+    if (rows.empty()) {
+      auto* none_lbl = new QLabel(QStringLiteral("No dual-fuel scenario loaded (--dual-fuel-spec)."));
+      none_lbl->setWordWrap(true);
+      tbl_lay->addWidget(none_lbl);
+    } else {
+      auto* tbl = new QTableWidget(static_cast<int>(rows.size()), 3);
+      tbl->setHorizontalHeaderLabels({QStringLiteral("Type"), QStringLiteral("Item"),
+                                      QStringLiteral("Verdict")});
+      tbl->verticalHeader()->setVisible(false);
+      tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+      tbl->setSelectionMode(QAbstractItemView::NoSelection);
+      tbl->setWordWrap(false);
+      tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+      tbl->horizontalHeader()->setStretchLastSection(true);
+      tbl->setColumnWidth(0, 34);
+      tbl->setColumnWidth(1, 134);
+      for (int r = 0; r < static_cast<int>(rows.size()); ++r) {
+        tbl->setItem(r, 0, new QTableWidgetItem(rows[static_cast<std::size_t>(r)].type));
+        tbl->setItem(r, 1, new QTableWidgetItem(rows[static_cast<std::size_t>(r)].item));
+        tbl->setItem(r, 2, new QTableWidgetItem(rows[static_cast<std::size_t>(r)].status));
+        tbl->setRowHeight(r, 22);
+      }
+      const int tbl_h = tbl->horizontalHeader()->sizeHint().height() +
+                        23 * static_cast<int>(rows.size()) + 16;
+      tbl->setFixedHeight(std::min(380, std::max(72, tbl_h)));
+      tbl_lay->addWidget(tbl);
+    }
+    df_cards_layout->addWidget(tbl_card);
+    df_cards_layout->addStretch();
+    style_df_panel();
+  };
+  auto relayout_df_split = [split, layer_list, df_panel]() {
+    if (!df_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = df_panel->maximumWidth() < 10000 ? df_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes;
+    for (int k = 0; k < split->count(); ++k) sizes.append(0);
+    if (sizes.size() >= 3) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int d_idx = split->indexOf(df_panel);
+      if (d_idx >= 0 && d_idx < sizes.size()) sizes[d_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(df_close, &QPushButton::clicked, df_panel,
+                   [df_panel]() { df_panel->setVisible(false); });
+  auto* df_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+F")), &win);
+  QObject::connect(df_shortcut, &QShortcut::activated, df_panel,
+                   [df_panel, refresh_df_panel, relayout_df_split, split]() {
+                     const bool show = !df_panel->isVisible();
+                     if (show) refresh_df_panel();
+                     df_panel->setVisible(show);
+                     if (show) {
+                       relayout_df_split();
+                       QTimer::singleShot(0, split, relayout_df_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -7079,6 +7346,10 @@ int main(int argc, char** argv) {
       if (prj_panel->isVisible()) {
         refresh_prj_panel();
       }
+      style_df_panel();
+      if (df_panel->isVisible()) {
+        refresh_df_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -7193,6 +7464,7 @@ int main(int argc, char** argv) {
     style_ctx_panel();
     style_ovl_panel();
     style_prj_panel();
+    style_df_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -8072,6 +8344,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_projected) {
     const std::string dump = s100::format_projected_data_text(prj_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (!cli_dual_fuel_spec.isEmpty()) {
+    refresh_df_panel();
+    df_panel->setVisible(true);
+    relayout_df_split();
+    QTimer::singleShot(0, split, relayout_df_split);
+  }
+  if (cli_dump_dual_fuel) {
+    const std::string dump = s100::format_dual_fuel_text(df_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
