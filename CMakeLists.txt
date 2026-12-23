@@ -80,6 +80,7 @@ add_library(s100_core
   src/core/catalogue_registry.cpp
   src/core/context_parameters.cpp
   src/core/dataset_overlaps.cpp
+  src/core/projected_data.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -256,6 +257,10 @@ add_test(NAME s100_context_parameters COMMAND $<TARGET_FILE:s100_context_paramet
 add_executable(s100_dataset_overlaps_tests tests/test_dataset_overlaps.cpp)
 target_link_libraries(s100_dataset_overlaps_tests PRIVATE s100_core)
 add_test(NAME s100_dataset_overlaps COMMAND $<TARGET_FILE:s100_dataset_overlaps_tests>)
+
+add_executable(s100_projected_data_tests tests/test_projected_data.cpp)
+target_link_libraries(s100_projected_data_tests PRIVATE s100_core)
+add_test(NAME s100_projected_data COMMAND $<TARGET_FILE:s100_projected_data_tests>)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -561,6 +566,13 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_dataset_overlaps
     COMMAND $<TARGET_FILE:s100_viewer_dataset_overlaps_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_dataset_overlaps PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
+    TIMEOUT 120)
+  add_executable(s100_viewer_projected_data_tests tests/test_viewer_projected_data.cpp)
+  target_link_libraries(s100_viewer_projected_data_tests PRIVATE Qt6::Widgets)
+  add_test(NAME viewer_projected_data
+    COMMAND $<TARGET_FILE:s100_viewer_projected_data_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_projected_data PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare

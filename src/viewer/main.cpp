@@ -19,6 +19,7 @@
 #include "s100/catalogue_registry.hpp"
 #include "s100/context_parameters.hpp"
 #include "s100/dataset_overlaps.hpp"
+#include "s100/projected_data.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -3982,6 +3983,8 @@ int main(int argc, char** argv) {
   bool cli_dump_context_params = false;
   QString cli_overlap_spec;
   bool cli_dump_overlaps = false;
+  QString cli_projected_spec;
+  bool cli_dump_projected = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4403,6 +4406,14 @@ int main(int argc, char** argv) {
       cli_overlap_spec = QString::fromLocal8Bit(argv[++i]);
     } else if (a == "--dump-overlaps") {
       cli_dump_overlaps = true;
+    } else if (a == "--projected-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --projected-spec requires <file>\n");
+        return 2;
+      }
+      cli_projected_spec = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--dump-projected") {
+      cli_dump_projected = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4643,6 +4654,18 @@ int main(int argc, char** argv) {
       return 2;
     }
     ovl_report = s100::analyze_dataset_overlaps(ovl_entries);
+  }
+  s100::ProjectedDataReport prj_report;
+  if (!cli_projected_spec.isEmpty()) {
+    std::vector<s100::ProjectedScenarioItem> prj_items;
+    std::string prj_err;
+    if (!s100::load_projected_spec_file(std::filesystem::path(cli_projected_spec.toStdString()),
+                                        &prj_items, &prj_err)) {
+      std::fprintf(stderr, "error: --projected-spec '%s': %s\n",
+                   cli_projected_spec.toUtf8().constData(), prj_err.c_str());
+      return 2;
+    }
+    prj_report = s100::evaluate_projected_data(prj_items);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -5359,6 +5382,45 @@ int main(int argc, char** argv) {
   }
   ovl_panel->setVisible(false);
   split->addWidget(ovl_panel);
+
+  // S-98 §6.1.2 & Appendix H Projected Data panel (opt-in, collapsed by default, Ctrl+Shift+H)
+  auto* prj_panel = new QWidget;
+  prj_panel->setObjectName(QStringLiteral("prj_panel"));
+  prj_panel->setFixedWidth(320);
+  prj_panel->setAutoFillBackground(true);
+  prj_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* prj_layout = new QVBoxLayout(prj_panel);
+  prj_layout->setContentsMargins(6, 6, 6, 6);
+  prj_layout->setSpacing(6);
+  auto* prj_header = new QHBoxLayout;
+  auto* prj_title = new QLabel(QStringLiteral("<b>Projected Data</b>"));
+  auto* prj_close = new QPushButton(QStringLiteral("×"));
+  prj_close->setFixedSize(22, 22);
+  prj_header->addWidget(prj_title);
+  prj_header->addStretch();
+  prj_header->addWidget(prj_close);
+  prj_layout->addLayout(prj_header);
+  auto* prj_summary = new QLabel(QStringLiteral("Items: 0 | Allowed: 0 | Rej: 0 | Unsupp: 0"));
+  prj_summary->setWordWrap(true);
+  prj_layout->addWidget(prj_summary);
+  auto* prj_scroll = new QScrollArea;
+  prj_scroll->setWidgetResizable(true);
+  prj_scroll->setFrameShape(QFrame::NoFrame);
+  auto* prj_container = new QWidget;
+  auto* prj_cards_layout = new QVBoxLayout(prj_container);
+  prj_cards_layout->setContentsMargins(2, 2, 2, 2);
+  prj_cards_layout->setSpacing(8);
+  prj_cards_layout->addStretch();
+  prj_scroll->setWidget(prj_container);
+  prj_layout->addWidget(prj_scroll, 1);
+  if (QStyle* prj_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    prj_panel->setStyle(prj_fusion);
+    for (QWidget* w : prj_panel->findChildren<QWidget*>()) {
+      w->setStyle(prj_fusion);
+    }
+  }
+  prj_panel->setVisible(false);
+  split->addWidget(prj_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -6514,6 +6576,193 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_ovl_split);
                      }
                    });
+  auto style_prj_panel = [&palette_name, prj_panel, prj_scroll, prj_container]() {
+    QColor bg, card_bg, table_bg, hdr_bg, fg, border;
+    if (palette_name == QStringLiteral("Night")) {
+      bg = QColor(14, 18, 24);
+      card_bg = QColor(20, 26, 34);
+      table_bg = QColor(16, 20, 28);
+      hdr_bg = QColor(26, 34, 44);
+      fg = QColor(205, 218, 232);
+      border = QColor(48, 60, 76);
+    } else if (palette_name == QStringLiteral("Dusk")) {
+      bg = QColor(46, 56, 70);
+      card_bg = QColor(56, 68, 84);
+      table_bg = QColor(50, 62, 76);
+      hdr_bg = QColor(64, 78, 96);
+      fg = QColor(228, 236, 246);
+      border = QColor(88, 104, 124);
+    } else {
+      bg = QColor(232, 240, 248);
+      card_bg = QColor(246, 250, 254);
+      table_bg = QColor(255, 255, 255);
+      hdr_bg = QColor(214, 228, 244);
+      fg = QColor(20, 30, 42);
+      border = QColor(168, 186, 206);
+    }
+    const QString qss = QStringLiteral(
+        "#prj_panel { background-color: %1; color: %5; }"
+        "#prj_panel QLabel { color: %5; background: transparent; }"
+        "#prj_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#prj_panel QScrollArea, #prj_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#prj_panel QFrame#prj_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#prj_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#prj_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+                            .arg(bg.name(), card_bg.name(), table_bg.name(), hdr_bg.name(), fg.name(), border.name());
+    prj_panel->setStyleSheet(qss);
+    QPalette ppal = prj_panel->palette();
+    ppal.setColor(QPalette::Window, bg);
+    ppal.setColor(QPalette::Base, table_bg);
+    ppal.setColor(QPalette::AlternateBase, card_bg);
+    ppal.setColor(QPalette::Button, card_bg);
+    ppal.setColor(QPalette::WindowText, fg);
+    ppal.setColor(QPalette::Text, fg);
+    ppal.setColor(QPalette::ButtonText, fg);
+    prj_panel->setPalette(ppal);
+    prj_scroll->setPalette(ppal);
+    if (prj_scroll->viewport()) {
+      prj_scroll->viewport()->setAutoFillBackground(true);
+      prj_scroll->viewport()->setPalette(ppal);
+    }
+    prj_container->setAutoFillBackground(true);
+    prj_container->setPalette(ppal);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) prj_panel->setStyle(fusion);
+    for (QWidget* w : prj_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(ppal);
+    }
+  };
+  auto refresh_prj_panel = [&prj_report, prj_summary, prj_cards_layout, style_prj_panel]() {
+    while (prj_cards_layout->count() > 0) {
+      QLayoutItem* item = prj_cards_layout->takeAt(0);
+      if (item->widget()) delete item->widget();
+      delete item;
+    }
+    prj_summary->setText(
+        QStringLiteral("Items: %1 | Allowed: %2 | Rej: %3 | Unsupp: %4")
+            .arg(prj_report.items.size())
+            .arg(prj_report.allowed_count)
+            .arg(prj_report.policy_rejected_count)
+            .arg(prj_report.unsupported_crs_count));
+
+    // Section 1: CRS & Product Eligibility Summary
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("prj_card"));
+    sum_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 6, 6, 6);
+    sum_lay->setSpacing(4);
+    sum_lay->addWidget(new QLabel(QStringLiteral("<b>CRS &amp; Product Eligibility Summary</b>")));
+    auto* breakdown_lbl = new QLabel(
+        QStringLiteral("Total Items: %1<br>"
+                       "Allowed: %2 | Policy Rejected (§6.1.2): %3 | Unsupported CRS: %4<br>"
+                       "CRS Breakdown: WGS84=%5 | UTM=%6 | UPS=%7<br>"
+                       "Policy: EPSG:4326 all products; UTM/UPS S-102 &amp; S-104 only.")
+            .arg(prj_report.items.size())
+            .arg(prj_report.allowed_count)
+            .arg(prj_report.policy_rejected_count)
+            .arg(prj_report.unsupported_crs_count)
+            .arg(prj_report.geographic_count)
+            .arg(prj_report.utm_count)
+            .arg(prj_report.ups_count));
+    breakdown_lbl->setWordWrap(true);
+    sum_lay->addWidget(breakdown_lbl);
+    prj_cards_layout->addWidget(sum_card);
+
+    // Section 2: Dataset / Point Conversion Table
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("prj_card"));
+    tbl_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 6, 6, 6);
+    tbl_lay->setSpacing(4);
+    tbl_lay->addWidget(new QLabel(QStringLiteral("<b>Dataset / Point Conversion Table</b>")));
+    if (prj_report.items.empty()) {
+      auto* none_lbl = new QLabel(QStringLiteral("No projected data items loaded (--projected-spec)."));
+      none_lbl->setWordWrap(true);
+      tbl_lay->addWidget(none_lbl);
+    } else {
+      auto* tbl = new QTableWidget(static_cast<int>(prj_report.items.size()), 5);
+      tbl->setHorizontalHeaderLabels({QStringLiteral("ID"), QStringLiteral("Prod"),
+                                      QStringLiteral("CRS"), QStringLiteral("WGS84"),
+                                      QStringLiteral("Status")});
+      tbl->verticalHeader()->setVisible(false);
+      tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+      tbl->setSelectionMode(QAbstractItemView::NoSelection);
+      tbl->setWordWrap(false);
+      tbl->horizontalHeader()->setStretchLastSection(true);
+      tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+      tbl->setColumnWidth(0, 50);
+      tbl->setColumnWidth(1, 34);
+      tbl->setColumnWidth(2, 48);
+      tbl->setColumnWidth(3, 76);
+      for (int r = 0; r < static_cast<int>(prj_report.items.size()); ++r) {
+        const auto& a = prj_report.items[static_cast<std::size_t>(r)];
+        const QString st = (a.eligibility == s100::ProjectedEligibility::Allowed)
+                               ? QStringLiteral("ALLOWED")
+                               : (a.eligibility == s100::ProjectedEligibility::PolicyRejected
+                                      ? QStringLiteral("REJECTED")
+                                      : QStringLiteral("UNSUPP"));
+        QString wgs = QStringLiteral("N/A");
+        if (a.conversion_ok) {
+          if (a.item.kind == s100::ProjectedItemKind::Point) {
+            wgs = QStringLiteral("%1,%2")
+                      .arg(a.lat_deg, 0, 'f', 3)
+                      .arg(a.lon_deg, 0, 'f', 3);
+          } else {
+            wgs = QStringLiteral("[%1,%2..%3,%4]")
+                      .arg(a.wgs84_bounds.west, 0, 'f', 1)
+                      .arg(a.wgs84_bounds.south, 0, 'f', 1)
+                      .arg(a.wgs84_bounds.east, 0, 'f', 1)
+                      .arg(a.wgs84_bounds.north, 0, 'f', 1);
+          }
+        }
+        tbl->setItem(r, 0, new QTableWidgetItem(QString::fromStdString(a.item.id)));
+        tbl->setItem(r, 1, new QTableWidgetItem(QString::fromStdString(a.item.product)));
+        tbl->setItem(r, 2, new QTableWidgetItem(QString::fromStdString(a.crs.label)));
+        tbl->setItem(r, 3, new QTableWidgetItem(wgs));
+        tbl->setItem(r, 4, new QTableWidgetItem(st));
+        tbl->setRowHeight(r, 22);
+      }
+      const int tbl_h = tbl->horizontalHeader()->sizeHint().height() +
+                        23 * static_cast<int>(prj_report.items.size()) + 20;
+      tbl->setFixedHeight(std::min(360, std::max(72, tbl_h)));
+      tbl_lay->addWidget(tbl);
+    }
+    prj_cards_layout->addWidget(tbl_card);
+    prj_cards_layout->addStretch();
+    style_prj_panel();
+  };
+  auto relayout_prj_split = [split, layer_list, prj_panel]() {
+    if (!prj_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = prj_panel->maximumWidth() < 10000 ? prj_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes;
+    for (int k = 0; k < split->count(); ++k) sizes.append(0);
+    if (sizes.size() >= 3) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(prj_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(prj_close, &QPushButton::clicked, prj_panel,
+                   [prj_panel]() { prj_panel->setVisible(false); });
+  auto* prj_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+H")), &win);
+  QObject::connect(prj_shortcut, &QShortcut::activated, prj_panel,
+                   [prj_panel, refresh_prj_panel, relayout_prj_split, split]() {
+                     const bool show = !prj_panel->isVisible();
+                     if (show) refresh_prj_panel();
+                     prj_panel->setVisible(show);
+                     if (show) {
+                       relayout_prj_split();
+                       QTimer::singleShot(0, split, relayout_prj_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -6826,6 +7075,10 @@ int main(int argc, char** argv) {
       if (ovl_panel->isVisible()) {
         refresh_ovl_panel();
       }
+      style_prj_panel();
+      if (prj_panel->isVisible()) {
+        refresh_prj_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -6939,6 +7192,7 @@ int main(int argc, char** argv) {
     style_cat_panel();
     style_ctx_panel();
     style_ovl_panel();
+    style_prj_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -7803,6 +8057,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_overlaps) {
     const std::string dump = s100::format_dataset_overlaps_text(ovl_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (!cli_projected_spec.isEmpty()) {
+    refresh_prj_panel();
+    prj_panel->setVisible(true);
+    relayout_prj_split();
+    QTimer::singleShot(0, split, relayout_prj_split);
+  }
+  if (cli_dump_projected) {
+    const std::string dump = s100::format_projected_data_text(prj_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
