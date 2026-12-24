@@ -25,6 +25,7 @@
 #include "s100/official_priority.hpp"
 #include "s100/data_limits.hpp"
 #include "s100/pick_governance.hpp"
+#include "s100/wla_route.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4004,6 +4005,8 @@ int main(int argc, char** argv) {
   bool cli_dump_data_limits = false;
   QString cli_pick_governance_spec;
   bool cli_dump_pick_governance = false;
+  QString cli_wla_route_spec;
+  bool cli_dump_wla_route = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4484,6 +4487,14 @@ int main(int argc, char** argv) {
       cli_pick_governance_spec = QString::fromLocal8Bit(argv[++i]);
     } else if (a == "--dump-pick-governance") {
       cli_dump_pick_governance = true;
+    } else if (a == "--wla-route-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --wla-route-spec requires <file>\n");
+        return 2;
+      }
+      cli_wla_route_spec = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--dump-wla-route") {
+      cli_dump_wla_route = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4822,6 +4833,24 @@ int main(int argc, char** argv) {
     pg_loaded = true;
   } else if (cli_dump_pick_governance) {
     std::fprintf(stderr, "error: --dump-pick-governance requires --pick-governance-spec <file>\n");
+    return 2;
+  }
+  s100::WlaRouteReport wlar_report;
+  bool wlar_loaded = false;
+  if (!cli_wla_route_spec.isEmpty()) {
+    s100::WlaRouteScenario wlar_scenario;
+    std::string wlar_err;
+    if (!s100::load_wla_route_spec_file(
+            std::filesystem::path(cli_wla_route_spec.toStdString()),
+            &wlar_scenario, &wlar_err)) {
+      std::fprintf(stderr, "error: --wla-route-spec '%s': %s\n",
+                   cli_wla_route_spec.toUtf8().constData(), wlar_err.c_str());
+      return 2;
+    }
+    wlar_report = s100::evaluate_wla_route(wlar_scenario);
+    wlar_loaded = true;
+  } else if (cli_dump_wla_route) {
+    std::fprintf(stderr, "error: --dump-wla-route requires --wla-route-spec <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -5773,6 +5802,45 @@ int main(int argc, char** argv) {
   }
   pg_panel->setVisible(false);
   split->addWidget(pg_panel);
+
+  // S-98 Appendix D-2/D-3 WLA Route & S-101 panel (opt-in, collapsed by default, Ctrl+Shift+W)
+  auto* wlar_panel = new QWidget;
+  wlar_panel->setObjectName(QStringLiteral("wlar_panel"));
+  wlar_panel->setFixedWidth(320);
+  wlar_panel->setAutoFillBackground(true);
+  wlar_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* wlar_layout = new QVBoxLayout(wlar_panel);
+  wlar_layout->setContentsMargins(6, 6, 6, 6);
+  wlar_layout->setSpacing(6);
+  auto* wlar_header = new QHBoxLayout;
+  auto* wlar_title = new QLabel(QStringLiteral("<b>WLA Route &amp; S-101</b>"));
+  auto* wlar_close = new QPushButton(QStringLiteral("×"));
+  wlar_close->setFixedSize(22, 22);
+  wlar_header->addWidget(wlar_title);
+  wlar_header->addStretch();
+  wlar_header->addWidget(wlar_close);
+  wlar_layout->addLayout(wlar_header);
+  auto* wlar_summary = new QLabel(QStringLiteral("DEPWL: 0 | Overlap: 0 | S-101: 0"));
+  wlar_summary->setWordWrap(true);
+  wlar_layout->addWidget(wlar_summary);
+  auto* wlar_scroll = new QScrollArea;
+  wlar_scroll->setWidgetResizable(true);
+  wlar_scroll->setFrameShape(QFrame::NoFrame);
+  auto* wlar_container = new QWidget;
+  auto* wlar_cards_layout = new QVBoxLayout(wlar_container);
+  wlar_cards_layout->setContentsMargins(2, 2, 2, 2);
+  wlar_cards_layout->setSpacing(8);
+  wlar_cards_layout->addStretch();
+  wlar_scroll->setWidget(wlar_container);
+  wlar_layout->addWidget(wlar_scroll, 1);
+  if (QStyle* wlar_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    wlar_panel->setStyle(wlar_fusion);
+    for (QWidget* w : wlar_panel->findChildren<QWidget*>()) {
+      w->setStyle(wlar_fusion);
+    }
+  }
+  wlar_panel->setVisible(false);
+  split->addWidget(wlar_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -8075,6 +8143,197 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_pg_split);
                      }
                    });
+  auto style_wlar_panel = [&palette_name, wlar_panel, wlar_scroll, wlar_container]() {
+    QColor bg, card_bg, table_bg, hdr_bg, fg, border;
+    if (palette_name == QStringLiteral("Night")) {
+      bg = QColor(14, 18, 24);
+      card_bg = QColor(20, 26, 34);
+      table_bg = QColor(16, 20, 28);
+      hdr_bg = QColor(26, 34, 44);
+      fg = QColor(205, 218, 232);
+      border = QColor(48, 60, 76);
+    } else if (palette_name == QStringLiteral("Dusk")) {
+      bg = QColor(46, 56, 70);
+      card_bg = QColor(56, 68, 84);
+      table_bg = QColor(50, 62, 76);
+      hdr_bg = QColor(64, 78, 96);
+      fg = QColor(228, 236, 246);
+      border = QColor(88, 104, 124);
+    } else {
+      bg = QColor(232, 240, 248);
+      card_bg = QColor(246, 250, 254);
+      table_bg = QColor(255, 255, 255);
+      hdr_bg = QColor(214, 228, 244);
+      fg = QColor(20, 30, 42);
+      border = QColor(168, 186, 206);
+    }
+    const QString qss = QStringLiteral(
+        "#wlar_panel { background-color: %1; color: %5; }"
+        "#wlar_panel QLabel { color: %5; background: transparent; }"
+        "#wlar_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#wlar_panel QScrollArea, #wlar_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#wlar_panel QFrame#wlar_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#wlar_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#wlar_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+                            .arg(bg.name(), card_bg.name(), table_bg.name(), hdr_bg.name(), fg.name(), border.name());
+    wlar_panel->setStyleSheet(qss);
+    QPalette wpal = wlar_panel->palette();
+    wpal.setColor(QPalette::Window, bg);
+    wpal.setColor(QPalette::Base, table_bg);
+    wpal.setColor(QPalette::AlternateBase, card_bg);
+    wpal.setColor(QPalette::Button, card_bg);
+    wpal.setColor(QPalette::WindowText, fg);
+    wpal.setColor(QPalette::Text, fg);
+    wpal.setColor(QPalette::ButtonText, fg);
+    wlar_panel->setPalette(wpal);
+    wlar_scroll->setPalette(wpal);
+    if (wlar_scroll->viewport()) {
+      wlar_scroll->viewport()->setAutoFillBackground(true);
+      wlar_scroll->viewport()->setPalette(wpal);
+    }
+    wlar_container->setAutoFillBackground(true);
+    wlar_container->setPalette(wpal);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) wlar_panel->setStyle(fusion);
+    for (QWidget* w : wlar_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(wpal);
+    }
+  };
+  auto refresh_wlar_panel = [&wlar_report, wlar_summary, wlar_cards_layout, style_wlar_panel]() {
+    while (wlar_cards_layout->count() > 0) {
+      QLayoutItem* item = wlar_cards_layout->takeAt(0);
+      if (item->widget()) delete item->widget();
+      delete item;
+    }
+    wlar_summary->setText(
+        QStringLiteral("DEPWL: %1 | Overlap: %2 | S-101: %3")
+            .arg(wlar_report.depwl_cells.size())
+            .arg(wlar_report.overlap_resolved_count)
+            .arg(wlar_report.s101_adjustments.size()));
+
+    // Section 1: Route WLA Summary
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("wlar_card"));
+    sum_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 6, 6, 6);
+    sum_lay->setSpacing(4);
+    sum_lay->addWidget(new QLabel(QStringLiteral("<b>Route WLA Summary</b>")));
+    const QString mode_s =
+        (wlar_report.config.route_mode == s100::WlaRouteMode::Planned)
+            ? QStringLiteral("Planned")
+            : QStringLiteral("Monitored");
+    const QString ind_s = QString::fromUtf8(wlar_report.permanent_wla_indication.c_str());
+    const QString caut_s = wlar_report.off_schedule_caution ? QStringLiteral("ACTIVE") : QStringLiteral("OFF");
+    const QString dat_s = wlar_report.incompatible_vertical_datums_notified
+                              ? QStringLiteral("Incompatible vertical datums")
+                              : QStringLiteral("OK");
+    const QString leg_s = QString::fromUtf8(wlar_report.legend_vertical_datum_summary.c_str());
+    auto* sum_lbl = new QLabel(
+        QStringLiteral("Mode: %1 | DEPWL: %2 (Overlap: %3)<br>"
+                       "%4<br>"
+                       "Off-Schedule Caution: %5<br>"
+                       "Vertical Datums: %6<br>"
+                       "Legend: %7")
+            .arg(mode_s)
+            .arg(wlar_report.depwl_cells.size())
+            .arg(wlar_report.overlap_resolved_count)
+            .arg(ind_s.toHtmlEscaped())
+            .arg(caut_s)
+            .arg(dat_s)
+            .arg(leg_s.toHtmlEscaped()));
+    sum_lbl->setWordWrap(true);
+    sum_lay->addWidget(sum_lbl);
+    wlar_cards_layout->addWidget(sum_card);
+
+    // Section 2: S-101 Adjusted Features Table
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("wlar_card"));
+    tbl_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 6, 6, 6);
+    tbl_lay->setSpacing(4);
+    tbl_lay->addWidget(new QLabel(QStringLiteral("<b>S-101 Adjusted Features Table</b>")));
+
+    const int n = static_cast<int>(wlar_report.s101_adjustments.size());
+    if (n == 0) {
+      auto* none_lbl = new QLabel(QStringLiteral("No scenario loaded (--wla-route-spec)."));
+      none_lbl->setWordWrap(true);
+      tbl_lay->addWidget(none_lbl);
+    } else {
+      auto* tbl = new QTableWidget(n, 4);
+      tbl->setHorizontalHeaderLabels({QStringLiteral("Feature"), QStringLiteral("Attr"),
+                                      QStringLiteral("Orig->Adj"), QStringLiteral("Src")});
+      tbl->verticalHeader()->setVisible(false);
+      tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+      tbl->setSelectionMode(QAbstractItemView::NoSelection);
+      tbl->setWordWrap(false);
+      tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+      tbl->horizontalHeader()->setStretchLastSection(true);
+      tbl->setColumnWidth(0, 74);
+      tbl->setColumnWidth(1, 54);
+      tbl->setColumnWidth(2, 68);
+      tbl->setColumnWidth(3, 70);
+      for (int r = 0; r < n; ++r) {
+        const auto& a = wlar_report.s101_adjustments[static_cast<std::size_t>(r)];
+        QString ak = QStringLiteral("Sounding");
+        switch (a.attr_kind) {
+          case s100::S101AdjustedAttrKind::ValueOfSounding: ak = QStringLiteral("Sounding"); break;
+          case s100::S101AdjustedAttrKind::DepthRangeMinimumValue: ak = QStringLiteral("DepthMin"); break;
+          case s100::S101AdjustedAttrKind::Height: ak = QStringLiteral("Height"); break;
+          case s100::S101AdjustedAttrKind::VerticalClearanceValue: ak = QStringLiteral("Clearance"); break;
+        }
+        const QString vals = QStringLiteral("%1->%2m")
+                                 .arg(QString::number(a.original_value_m, 'f', 1))
+                                 .arg(QString::number(a.adjusted_value_m, 'f', 1));
+        QString src_tag = QStringLiteral("S-101");
+        if (a.datum_incompatible) src_tag = QStringLiteral("INCOMPAT");
+        else if (a.used_wla) src_tag = QStringLiteral("WLA %1").arg(QString::fromUtf8(a.vertical_datum.c_str()));
+        else if (a.used_s102_only) src_tag = QStringLiteral("S-102");
+        tbl->setItem(r, 0, new QTableWidgetItem(QString::fromUtf8(a.feature_name.c_str())));
+        tbl->setItem(r, 1, new QTableWidgetItem(ak));
+        tbl->setItem(r, 2, new QTableWidgetItem(vals));
+        tbl->setItem(r, 3, new QTableWidgetItem(src_tag));
+        tbl->setRowHeight(r, 22);
+      }
+      const int tbl_h = tbl->horizontalHeader()->sizeHint().height() + 23 * n + 16;
+      tbl->setFixedHeight(std::min(360, std::max(72, tbl_h)));
+      tbl_lay->addWidget(tbl);
+    }
+    wlar_cards_layout->addWidget(tbl_card);
+    wlar_cards_layout->addStretch();
+    style_wlar_panel();
+  };
+  auto relayout_wlar_split = [split, layer_list, wlar_panel]() {
+    if (!wlar_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = wlar_panel->maximumWidth() < 10000 ? wlar_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes;
+    for (int k = 0; k < split->count(); ++k) sizes.append(0);
+    if (sizes.size() >= 3) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int w_idx = split->indexOf(wlar_panel);
+      if (w_idx >= 0 && w_idx < sizes.size()) sizes[w_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(wlar_close, &QPushButton::clicked, wlar_panel,
+                   [wlar_panel]() { wlar_panel->setVisible(false); });
+  auto* wlar_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+W")), &win);
+  QObject::connect(wlar_shortcut, &QShortcut::activated, wlar_panel,
+                   [wlar_panel, refresh_wlar_panel, relayout_wlar_split, split]() {
+                     const bool show = !wlar_panel->isVisible();
+                     if (show) refresh_wlar_panel();
+                     wlar_panel->setVisible(show);
+                     if (show) {
+                       relayout_wlar_split();
+                       QTimer::singleShot(0, split, relayout_wlar_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -8411,6 +8670,10 @@ int main(int argc, char** argv) {
       if (pg_panel->isVisible()) {
         refresh_pg_panel();
       }
+      style_wlar_panel();
+      if (wlar_panel->isVisible()) {
+        refresh_wlar_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -8530,6 +8793,7 @@ int main(int argc, char** argv) {
     style_op_panel();
     style_dl_panel();
     style_pg_panel();
+    style_wlar_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -9484,6 +9748,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_pick_governance) {
     const std::string dump = s100::format_pick_governance_text(pg_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (wlar_loaded) {
+    refresh_wlar_panel();
+    wlar_panel->setVisible(true);
+    relayout_wlar_split();
+    QTimer::singleShot(0, split, relayout_wlar_split);
+  }
+  if (cli_dump_wla_route) {
+    const std::string dump = s100::format_wla_route_text(wlar_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
