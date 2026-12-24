@@ -28,6 +28,7 @@
 #include "s100/wla_route.hpp"
 #include "s100/check_area_extension.hpp"
 #include "s100/import_sse.hpp"
+#include "s100/colour_tolerance.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4013,6 +4014,8 @@ int main(int argc, char** argv) {
   bool cli_dump_check_area_ext = false;
   QString cli_import_sse_spec;
   bool cli_dump_import_sse = false;
+  QString cli_colour_tol_spec;
+  bool cli_dump_colour_tol = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4517,6 +4520,14 @@ int main(int argc, char** argv) {
       cli_import_sse_spec = QString::fromLocal8Bit(argv[++i]);
     } else if (a == "--dump-import-sse") {
       cli_dump_import_sse = true;
+    } else if (a == "--colour-tolerance-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --colour-tolerance-spec requires <file>\n");
+        return 2;
+      }
+      cli_colour_tol_spec = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--dump-colour-tolerance") {
+      cli_dump_colour_tol = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4909,6 +4920,24 @@ int main(int argc, char** argv) {
     isse_loaded = true;
   } else if (cli_dump_import_sse) {
     std::fprintf(stderr, "error: --dump-import-sse requires --import-sse-spec <file>\n");
+    return 2;
+  }
+  s100::ColourToleranceReport ct_report;
+  bool ct_loaded = false;
+  if (!cli_colour_tol_spec.isEmpty()) {
+    s100::ColourToleranceScenario ct_scenario;
+    std::string ct_err;
+    if (!s100::load_colour_tolerance_spec_file(
+            std::filesystem::path(cli_colour_tol_spec.toStdString()),
+            &ct_scenario, &ct_err) ||
+        !s100::evaluate_colour_tolerance(ct_scenario, &ct_report, &ct_err)) {
+      std::fprintf(stderr, "error: --colour-tolerance-spec '%s': %s\n",
+                   cli_colour_tol_spec.toUtf8().constData(), ct_err.c_str());
+      return 2;
+    }
+    ct_loaded = true;
+  } else if (cli_dump_colour_tol) {
+    std::fprintf(stderr, "error: --dump-colour-tolerance requires --colour-tolerance-spec <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -5975,6 +6004,43 @@ int main(int argc, char** argv) {
   }
   isse_panel->setVisible(false);
   split->addWidget(isse_panel);
+  auto* ct_panel = new QWidget;
+  ct_panel->setObjectName(QStringLiteral("ct_panel"));
+  ct_panel->setFixedWidth(320);
+  ct_panel->setAutoFillBackground(true);
+  ct_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* ct_layout = new QVBoxLayout(ct_panel);
+  ct_layout->setContentsMargins(6, 6, 6, 6);
+  ct_layout->setSpacing(6);
+  auto* ct_hdr_row = new QHBoxLayout;
+  auto* ct_title = new QLabel(QStringLiteral("<b>Colour Tolerance</b>"));
+  auto* ct_close = new QPushButton(QStringLiteral("x"));
+  ct_close->setFixedSize(22, 22);
+  ct_hdr_row->addWidget(ct_title, 1);
+  ct_hdr_row->addWidget(ct_close, 0);
+  ct_layout->addLayout(ct_hdr_row);
+  auto* ct_summary = new QLabel(QStringLiteral("No scenario loaded"));
+  ct_summary->setWordWrap(true);
+  ct_layout->addWidget(ct_summary);
+  auto* ct_scroll = new QScrollArea;
+  ct_scroll->setWidgetResizable(true);
+  ct_scroll->setFrameShape(QFrame::NoFrame);
+  ct_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* ct_container = new QWidget;
+  auto* ct_cards_layout = new QVBoxLayout(ct_container);
+  ct_cards_layout->setContentsMargins(2, 2, 2, 2);
+  ct_cards_layout->setSpacing(8);
+  ct_cards_layout->addStretch();
+  ct_scroll->setWidget(ct_container);
+  ct_layout->addWidget(ct_scroll, 1);
+  if (QStyle* ct_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    ct_panel->setStyle(ct_fusion);
+    for (QWidget* w : ct_panel->findChildren<QWidget*>()) {
+      w->setStyle(ct_fusion);
+    }
+  }
+  ct_panel->setVisible(false);
+  split->addWidget(ct_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -8890,6 +8956,236 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_isse_split);
                      }
                    });
+  auto style_ct_panel = [&palette_name, ct_panel, ct_scroll, ct_container]() {
+    QString bg = QStringLiteral("#eef2f6");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#dde6f0");
+    QString fg = QStringLiteral("#182028");
+    QString bd = QStringLiteral("#8fa0b2");
+    if (palette_name.compare(QStringLiteral("Dusk"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#2c3846");
+      card_bg = QStringLiteral("#364556");
+      tbl_bg = QStringLiteral("#2f3d4c");
+      hdr_bg = QStringLiteral("#3f5064");
+      fg = QStringLiteral("#e2eaf2");
+      bd = QStringLiteral("#5c7086");
+    } else if (palette_name.compare(QStringLiteral("Night"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#10161d");
+      card_bg = QStringLiteral("#161f29");
+      tbl_bg = QStringLiteral("#121a22");
+      hdr_bg = QStringLiteral("#1d2834");
+      fg = QStringLiteral("#c4d2e0");
+      bd = QStringLiteral("#344557");
+    }
+    const QString qss = QStringLiteral(
+        "#ct_panel { background-color: %1; color: %5; }"
+        "#ct_panel QLabel { color: %5; background: transparent; }"
+        "#ct_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#ct_panel QScrollArea, #ct_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#ct_panel QFrame#ct_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#ct_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#ct_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, bd);
+    ct_panel->setStyleSheet(qss);
+    QPalette cpal = ct_panel->palette();
+    cpal.setColor(QPalette::Window, QColor(bg));
+    cpal.setColor(QPalette::Base, QColor(tbl_bg));
+    cpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    cpal.setColor(QPalette::Button, QColor(card_bg));
+    cpal.setColor(QPalette::WindowText, QColor(fg));
+    cpal.setColor(QPalette::Text, QColor(fg));
+    cpal.setColor(QPalette::ButtonText, QColor(fg));
+    ct_panel->setPalette(cpal);
+    ct_panel->setAutoFillBackground(true);
+    if (ct_scroll && ct_scroll->viewport()) {
+      ct_scroll->setPalette(cpal);
+      ct_scroll->viewport()->setPalette(cpal);
+      ct_scroll->viewport()->setAutoFillBackground(true);
+    }
+    if (ct_container) {
+      ct_container->setPalette(cpal);
+      ct_container->setAutoFillBackground(true);
+    }
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) ct_panel->setStyle(fusion);
+    for (QWidget* w : ct_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(cpal);
+    }
+  };
+  auto refresh_ct_panel = [&ct_report, ct_summary, ct_cards_layout, style_ct_panel]() {
+    while (ct_cards_layout->count() > 0) {
+      QLayoutItem* item = ct_cards_layout->takeAt(0);
+      if (item->widget()) item->widget()->deleteLater();
+      delete item;
+    }
+    auto make_card = [&]() {
+      auto* card = new QFrame;
+      card->setObjectName(QStringLiteral("ct_card"));
+      card->setFrameShape(QFrame::StyledPanel);
+      card->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
+      auto* cl = new QVBoxLayout(card);
+      cl->setContentsMargins(6, 5, 6, 5);
+      cl->setSpacing(3);
+      return std::make_pair(card, cl);
+    };
+    auto pal_label = [](s100::ColourTolerancePalette p) -> QString {
+      switch (p) {
+        case s100::ColourTolerancePalette::Day: return QStringLiteral("Day");
+        case s100::ColourTolerancePalette::Dusk: return QStringLiteral("Dusk");
+        case s100::ColourTolerancePalette::Night: return QStringLiteral("Night");
+      }
+      return QStringLiteral("Day");
+    };
+    auto meth_label = [](s100::CalibrationTestMethod m) -> QString {
+      return (m == s100::CalibrationTestMethod::IntegratedSystem)
+                 ? QStringLiteral("Integrated <=16")
+                 : QStringLiteral("Independent <=8");
+    };
+    auto verd_label = [](s100::ColourToleranceVerdict v) -> QString {
+      switch (v) {
+        case s100::ColourToleranceVerdict::Pass: return QStringLiteral("PASS");
+        case s100::ColourToleranceVerdict::Fail: return QStringLiteral("FAIL");
+        case s100::ColourToleranceVerdict::NotApplicableNight: return QStringLiteral("N/A (Night)");
+      }
+      return QStringLiteral("FAIL");
+    };
+
+    ct_summary->setText(
+        QStringLiteral("%1 | Tok %2/%3 | Pair %4/%5")
+            .arg(verd_label(ct_report.verdict))
+            .arg(ct_report.token_pass_count)
+            .arg(ct_report.token_results.size())
+            .arg(ct_report.pairwise_pass_count)
+            .arg(ct_report.pairwise_pass_count + ct_report.pairwise_fail_count));
+
+    // Card 1: Calibration Summary
+    {
+      auto [card, cl] = make_card();
+      cl->addWidget(new QLabel(QStringLiteral("<b>Calibration Summary</b>")));
+      auto* l1 = new QLabel(
+          QStringLiteral("Palette: %1 | %2")
+              .arg(pal_label(ct_report.palette), meth_label(ct_report.method)));
+      l1->setWordWrap(true);
+      cl->addWidget(l1);
+      auto* l2 = new QLabel(
+          QStringLiteral("WhiteRef: %1 (Y0=%2 cd/m2)")
+              .arg(QString::fromStdString(ct_report.white_ref_token))
+              .arg(ct_report.white_ref_defined.L, 0, 'f', 1));
+      l2->setWordWrap(true);
+      cl->addWidget(l2);
+      auto* l3 = new QLabel(
+          QStringLiteral("Verdict: %1 | Tok: %2P/%3F")
+              .arg(verd_label(ct_report.verdict))
+              .arg(ct_report.token_pass_count)
+              .arg(ct_report.token_fail_count));
+      l3->setWordWrap(true);
+      cl->addWidget(l3);
+      auto* l4 = new QLabel(
+          QStringLiteral("Pairs: %1P/%2F/%3Ex | Worst dUV=%4")
+              .arg(ct_report.pairwise_pass_count)
+              .arg(ct_report.pairwise_fail_count)
+              .arg(ct_report.pairwise_exempt_count)
+              .arg(ct_report.worst_delta_uv, 0, 'f', 1));
+      l4->setWordWrap(true);
+      cl->addWidget(l4);
+      auto* l5 = new QLabel(
+          QStringLiteral("Worst dL=%1% | Min dE*=%2")
+              .arg(ct_report.worst_luminance_error_pct, 0, 'f', 1)
+              .arg(ct_report.has_tested_pairwise ? ct_report.min_tested_pairwise_delta_e : 0.0, 0, 'f', 1));
+      l5->setWordWrap(true);
+      cl->addWidget(l5);
+      ct_cards_layout->addWidget(card);
+    }
+
+    // Card 2: Token & Pairwise Diagnostics Table
+    {
+      auto [card, cl] = make_card();
+      cl->addWidget(new QLabel(QStringLiteral("<b>Token &amp; Pairwise Diagnostics Table</b>")));
+      struct RowData { QString item; QString metric1; QString metric2; QString status; };
+      std::vector<RowData> rows;
+      for (const auto& t : ct_report.token_results) {
+        if (rows.size() >= 5) break;
+        rows.push_back({
+            QString::fromStdString(t.token),
+            QStringLiteral("dUV=%1").arg(t.delta_uv, 0, 'f', 1),
+            t.is_black ? QStringLiteral("BLK") : QStringLiteral("dL=%1%").arg(t.luminance_error_pct, 0, 'f', 1),
+            t.overall_pass ? QStringLiteral("PASS") : QStringLiteral("FAIL")});
+      }
+      for (const auto& p : ct_report.pairwise_results) {
+        if (rows.size() >= 8) break;
+        if (!p.pass || p.exemption == s100::PairwiseExemptionReason::Table7) {
+          rows.push_back({
+              QStringLiteral("%1-%2").arg(QString::fromStdString(p.token_a), QString::fromStdString(p.token_b)),
+              QStringLiteral("tE=%1").arg(p.tabular_delta_e, 0, 'f', 1),
+              QStringLiteral("mE=%1").arg(p.measured_delta_e, 0, 'f', 1),
+              p.exemption == s100::PairwiseExemptionReason::Table7
+                  ? QStringLiteral("EX_T7")
+                  : (p.pass ? QStringLiteral("PASS") : QStringLiteral("FAIL"))});
+        }
+      }
+      if (rows.empty()) {
+        cl->addWidget(new QLabel(QStringLiteral("No diagnostic entries.")));
+      } else {
+        auto* tbl = new QTableWidget(static_cast<int>(rows.size()), 4);
+        tbl->setHorizontalHeaderLabels({QStringLiteral("Item"), QStringLiteral("Chroma/tE"),
+                                        QStringLiteral("Lum/mE"), QStringLiteral("Status")});
+        tbl->verticalHeader()->setVisible(false);
+        tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        tbl->setSelectionMode(QAbstractItemView::NoSelection);
+        tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        tbl->setColumnWidth(0, 80);
+        tbl->setColumnWidth(1, 66);
+        tbl->setColumnWidth(2, 66);
+        tbl->setColumnWidth(3, 58);
+        for (int r = 0; r < static_cast<int>(rows.size()); ++r) {
+          tbl->setRowHeight(r, 22);
+          tbl->setItem(r, 0, new QTableWidgetItem(rows[r].item));
+          tbl->setItem(r, 1, new QTableWidgetItem(rows[r].metric1));
+          tbl->setItem(r, 2, new QTableWidgetItem(rows[r].metric2));
+          tbl->setItem(r, 3, new QTableWidgetItem(rows[r].status));
+        }
+        const int total_h = 26 + static_cast<int>(rows.size()) * 22 + 4;
+        tbl->setFixedHeight(std::min(total_h, 240));
+        cl->addWidget(tbl);
+      }
+      ct_cards_layout->addWidget(card);
+    }
+
+    ct_cards_layout->addStretch();
+    style_ct_panel();
+  };
+  auto relayout_ct_split = [split, layer_list, ct_panel]() {
+    if (!ct_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->isVisible() ? 220 : 0;
+    const int rw = ct_panel->maximumWidth() < 10000 ? ct_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes;
+    for (int k = 0; k < split->count(); ++k) sizes.append(0);
+    if (sizes.size() >= 3) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int c_idx = split->indexOf(ct_panel);
+      if (c_idx >= 0 && c_idx < sizes.size()) sizes[c_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(ct_close, &QPushButton::clicked, ct_panel,
+                   [ct_panel]() { ct_panel->setVisible(false); });
+  auto* ct_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+V")), &win);
+  QObject::connect(ct_shortcut, &QShortcut::activated, ct_panel,
+                   [ct_panel, refresh_ct_panel, relayout_ct_split, split]() {
+                     const bool show = !ct_panel->isVisible();
+                     if (show) refresh_ct_panel();
+                     ct_panel->setVisible(show);
+                     if (show) {
+                       relayout_ct_split();
+                       QTimer::singleShot(0, split, relayout_ct_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -9238,6 +9534,10 @@ int main(int argc, char** argv) {
       if (isse_panel->isVisible()) {
         refresh_isse_panel();
       }
+      style_ct_panel();
+      if (ct_panel->isVisible()) {
+        refresh_ct_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -9360,6 +9660,7 @@ int main(int argc, char** argv) {
     style_wlar_panel();
     style_cae_panel();
     style_isse_panel();
+    style_ct_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -10359,6 +10660,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_import_sse) {
     const std::string dump = s100::format_import_sse_text(isse_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (ct_loaded) {
+    refresh_ct_panel();
+    ct_panel->setVisible(true);
+    relayout_ct_split();
+    QTimer::singleShot(0, split, relayout_ct_split);
+  }
+  if (cli_dump_colour_tol) {
+    const std::string dump = s100::format_colour_tolerance_text(ct_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
