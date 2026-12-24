@@ -39,6 +39,7 @@
 #include "s100/data_quality.hpp"
 #include "s100/crs.hpp"
 #include "s100/data_protection_permits.hpp"
+#include "s100/gml_data_format.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4046,6 +4047,8 @@ int main(int argc, char** argv) {
   bool cli_dump_crs = false;
   QString cli_permit_spec;
   bool cli_dump_permits = false;
+  QString cli_gml_dataset;
+  bool cli_dump_gml = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4837,6 +4840,18 @@ int main(int argc, char** argv) {
       cli_dump_permits = true;
       continue;
     }
+    if (a == "--gml-dataset") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --gml-dataset requires <file>\n");
+        return 2;
+      }
+      cli_gml_dataset = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-gml") {
+      cli_dump_gml = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -5453,6 +5468,22 @@ int main(int argc, char** argv) {
     permit_loaded = true;
   } else if (cli_dump_permits) {
     std::fprintf(stderr, "error: --dump-permits requires --permit-spec <file>\n");
+    return 2;
+  }
+  s100::GmlDatasetReport gml_report;
+  bool gml_loaded = false;
+  if (!cli_gml_dataset.isEmpty()) {
+    std::string gml_err;
+    if (!s100::load_and_validate_gml_dataset(
+            std::filesystem::path(cli_gml_dataset.toStdString()),
+            &gml_report, &gml_err)) {
+      std::fprintf(stderr, "error: --gml-dataset '%s': %s\n",
+                   cli_gml_dataset.toUtf8().constData(), gml_err.c_str());
+      return 2;
+    }
+    gml_loaded = true;
+  } else if (cli_dump_gml) {
+    std::fprintf(stderr, "error: --dump-gml requires --gml-dataset <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -6926,6 +6957,43 @@ int main(int argc, char** argv) {
   }
   permit_panel->setVisible(false);
   split->addWidget(permit_panel);
+  auto* gml_panel = new QWidget;
+  gml_panel->setObjectName(QStringLiteral("gml_panel"));
+  gml_panel->setFixedWidth(320);
+  gml_panel->setAutoFillBackground(true);
+  gml_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* gml_layout = new QVBoxLayout(gml_panel);
+  gml_layout->setContentsMargins(6, 6, 6, 6);
+  gml_layout->setSpacing(6);
+  auto* gml_hdr_row = new QHBoxLayout;
+  auto* gml_title = new QLabel(QStringLiteral("<b>GML Dataset (Part 10b)</b>"));
+  auto* gml_close = new QPushButton(QStringLiteral("x"));
+  gml_close->setFixedSize(22, 22);
+  gml_hdr_row->addWidget(gml_title, 1);
+  gml_hdr_row->addWidget(gml_close, 0);
+  gml_layout->addLayout(gml_hdr_row);
+  auto* gml_summary = new QLabel(QStringLiteral("No GML dataset loaded"));
+  gml_summary->setWordWrap(true);
+  gml_layout->addWidget(gml_summary);
+  auto* gml_scroll = new QScrollArea;
+  gml_scroll->setWidgetResizable(true);
+  gml_scroll->setFrameShape(QFrame::NoFrame);
+  gml_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* gml_container = new QWidget;
+  auto* gml_cards_layout = new QVBoxLayout(gml_container);
+  gml_cards_layout->setContentsMargins(2, 2, 2, 2);
+  gml_cards_layout->setSpacing(8);
+  gml_cards_layout->addStretch();
+  gml_scroll->setWidget(gml_container);
+  gml_layout->addWidget(gml_scroll, 1);
+  if (QStyle* gml_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    gml_panel->setStyle(gml_fusion);
+    for (QWidget* w : gml_panel->findChildren<QWidget*>()) {
+      w->setStyle(gml_fusion);
+    }
+  }
+  gml_panel->setVisible(false);
+  split->addWidget(gml_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -12099,6 +12167,201 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_permit_split);
                      }
                    });
+  auto style_gml_panel = [&palette_name, gml_panel, gml_scroll, gml_container]() {
+    QString bg = QStringLiteral("#f5f7fa");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#e6ecf2");
+    QString fg = QStringLiteral("#1a1f26");
+    QString border = QStringLiteral("#c5cfd9");
+    if (palette_name == QLatin1String("Dusk")) {
+      bg = QStringLiteral("#2c3846");
+      card_bg = QStringLiteral("#354354");
+      tbl_bg = QStringLiteral("#2f3c4b");
+      hdr_bg = QStringLiteral("#3d4d60");
+      fg = QStringLiteral("#dce4ec");
+      border = QStringLiteral("#56697e");
+    } else if (palette_name == QLatin1String("Night")) {
+      bg = QStringLiteral("#141a22");
+      card_bg = QStringLiteral("#1b232e");
+      tbl_bg = QStringLiteral("#18202a");
+      hdr_bg = QStringLiteral("#222d3b");
+      fg = QStringLiteral("#c2cedb");
+      border = QStringLiteral("#344456");
+    }
+    const QString qss = QStringLiteral(
+        "#gml_panel { background-color: %1; color: %5; }"
+        "#gml_panel QLabel { color: %5; background: transparent; }"
+        "#gml_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#gml_panel QScrollArea, #gml_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#gml_panel QFrame#gml_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#gml_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#gml_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    gml_panel->setStyleSheet(qss);
+    QPalette gpal = gml_panel->palette();
+    gpal.setColor(QPalette::Window, QColor(bg));
+    gpal.setColor(QPalette::Base, QColor(tbl_bg));
+    gpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    gpal.setColor(QPalette::Button, QColor(card_bg));
+    gpal.setColor(QPalette::WindowText, QColor(fg));
+    gpal.setColor(QPalette::Text, QColor(fg));
+    gpal.setColor(QPalette::ButtonText, QColor(fg));
+    gml_panel->setPalette(gpal);
+    gml_panel->setAutoFillBackground(true);
+    gml_scroll->setPalette(gpal);
+    gml_scroll->setAutoFillBackground(true);
+    if (gml_scroll->viewport()) {
+      gml_scroll->viewport()->setPalette(gpal);
+      gml_scroll->viewport()->setAutoFillBackground(true);
+    }
+    gml_container->setPalette(gpal);
+    gml_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) gml_panel->setStyle(fusion);
+    for (QWidget* w : gml_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(gpal);
+    }
+  };
+  auto refresh_gml_panel = [&gml_report, gml_summary, gml_cards_layout, style_gml_panel]() {
+    while (gml_cards_layout->count() > 0) {
+      QLayoutItem* item = gml_cards_layout->takeAt(0);
+      if (item->widget()) delete item->widget();
+      delete item;
+    }
+    const QString verdict_str =
+        gml_report.verdict == s100::GmlVerdict::Valid
+            ? QStringLiteral("VALID")
+            : (gml_report.verdict == s100::GmlVerdict::Warning
+                   ? QStringLiteral("WARNING")
+                   : QStringLiteral("INVALID"));
+    const QString prod_str = gml_report.identification.present
+        ? QStringLiteral("%1 Ed %2")
+              .arg(QString::fromStdString(gml_report.identification.product_identifier))
+              .arg(QString::fromStdString(gml_report.identification.product_edition))
+        : QStringLiteral("Unknown");
+    gml_summary->setText(QStringLiteral("Verdict: %1 | Level %2 | %3")
+                             .arg(verdict_str)
+                             .arg(gml_report.compliance_level)
+                             .arg(prod_str));
+    // Card 1: Dataset Identification & Verdict Summary
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("gml_card"));
+    sum_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 6, 6, 6);
+    sum_lay->setSpacing(3);
+    sum_lay->addWidget(new QLabel(QStringLiteral("<b>Dataset Identification &amp; Verdict Summary</b>")));
+    auto add_line = [sum_lay](const QString& txt) {
+      auto* lb = new QLabel(txt);
+      lb->setWordWrap(true);
+      sum_lay->addWidget(lb);
+    };
+    add_line(QStringLiteral("Product: %1 | Purpose: %2 #%3")
+                 .arg(prod_str)
+                 .arg(QString::fromStdString(gml_report.identification.dataset_purpose))
+                 .arg(gml_report.identification.update_number));
+    add_line(QStringLiteral("Verdict: %1 | Compliance: Level %2")
+                 .arg(verdict_str)
+                 .arg(gml_report.compliance_level));
+    add_line(QStringLiteral("Feat: %1 | Info: %2 | Spatial: %3 | Assoc: %4")
+                 .arg(gml_report.feature_count)
+                 .arg(gml_report.information_count)
+                 .arg(gml_report.spatial_count)
+                 .arg(gml_report.association_count));
+    const QString srs_short = gml_report.envelope.srs_name.empty()
+        ? QStringLiteral("NONE")
+        : QString::fromStdString(gml_report.envelope.srs_name);
+    add_line(QStringLiteral("Envelope SRS: %1").arg(srs_short));
+    gml_cards_layout->addWidget(sum_card);
+    // Card 2: Members & Diagnostics Table
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("gml_card"));
+    tbl_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 6, 6, 6);
+    tbl_lay->setSpacing(4);
+    tbl_lay->addWidget(new QLabel(QStringLiteral("<b>Members &amp; Diagnostics Table</b>")));
+    const int m_rows = static_cast<int>(gml_report.members.size());
+    const int d_rows = static_cast<int>(gml_report.diagnostics.size());
+    const int total_rows = m_rows + d_rows;
+    auto* tbl = new QTableWidget(total_rows, 4);
+    tbl->setHorizontalHeaderLabels({QStringLiteral("Kind"), QStringLiteral("Type / Code"),
+                                    QStringLiteral("ID"), QStringLiteral("Summary")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setColumnWidth(0, 44);
+    tbl->setColumnWidth(1, 96);
+    tbl->setColumnWidth(2, 62);
+    tbl->setColumnWidth(3, 68);
+    tbl->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    tbl->horizontalHeader()->setFixedHeight(22);
+    auto k_short = [](s100::GmlMemberKind k) -> QString {
+      switch (k) {
+        case s100::GmlMemberKind::Feature: return QStringLiteral("FEAT");
+        case s100::GmlMemberKind::Information: return QStringLiteral("INFO");
+        case s100::GmlMemberKind::Spatial: return QStringLiteral("SPAT");
+      }
+      return QStringLiteral("FEAT");
+    };
+    int row = 0;
+    for (const auto& m : gml_report.members) {
+      tbl->setItem(row, 0, new QTableWidgetItem(k_short(m.kind)));
+      tbl->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(m.local_name)));
+      tbl->setItem(row, 2, new QTableWidgetItem(m.gml_id.empty() ? QStringLiteral("-") : QString::fromStdString(m.gml_id)));
+      tbl->setItem(row, 3, new QTableWidgetItem(QStringLiteral("G:%1+%2 A:%3")
+                                                    .arg(m.inline_geometry_count)
+                                                    .arg(m.ref_geometry_count)
+                                                    .arg(m.associations.size())));
+      tbl->setRowHeight(row, 20);
+      ++row;
+    }
+    for (const auto& d : gml_report.diagnostics) {
+      tbl->setItem(row, 0, new QTableWidgetItem(d.severity == s100::GmlIssueSeverity::Invalid ? QStringLiteral("ERR") : QStringLiteral("WARN")));
+      tbl->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(d.code)));
+      tbl->setItem(row, 2, new QTableWidgetItem(QString::fromStdString(d.subject)));
+      tbl->setItem(row, 3, new QTableWidgetItem(QString::fromStdString(d.detail)));
+      tbl->setRowHeight(row, 20);
+      ++row;
+    }
+    tbl->setFixedHeight(22 + total_rows * 20 + 4);
+    tbl_lay->addWidget(tbl);
+    gml_cards_layout->addWidget(tbl_card);
+    gml_cards_layout->addStretch();
+    style_gml_panel();
+  };
+  auto relayout_gml_split = [split, layer_list, gml_panel]() {
+    if (!gml_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = gml_panel->maximumWidth() < 10000 ? gml_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+      const int g_idx = split->indexOf(gml_panel);
+      if (g_idx >= 0 && g_idx < sizes.size()) sizes[g_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(gml_close, &QPushButton::clicked, gml_panel,
+                   [gml_panel]() { gml_panel->setVisible(false); });
+  auto* gml_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+G")), &win);
+  QObject::connect(gml_shortcut, &QShortcut::activated, gml_panel,
+                   [gml_panel, refresh_gml_panel, relayout_gml_split, split]() {
+                     const bool show = !gml_panel->isVisible();
+                     if (show) refresh_gml_panel();
+                     gml_panel->setVisible(show);
+                     if (show) {
+                       relayout_gml_split();
+                       QTimer::singleShot(0, split, relayout_gml_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -12491,6 +12754,10 @@ int main(int argc, char** argv) {
       if (permit_panel->isVisible()) {
         refresh_permit_panel();
       }
+      style_gml_panel();
+      if (gml_panel->isVisible()) {
+        refresh_gml_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -12624,6 +12891,7 @@ int main(int argc, char** argv) {
     style_dq_panel();
     style_crs_panel();
     style_permit_panel();
+    style_gml_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -13788,6 +14056,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_permits) {
     const std::string dump = s100::format_data_protection_permits_text(permit_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (gml_loaded) {
+    refresh_gml_panel();
+    gml_panel->setVisible(true);
+    relayout_gml_split();
+    QTimer::singleShot(0, split, relayout_gml_split);
+  }
+  if (cli_dump_gml) {
+    const std::string dump = s100::format_gml_dataset_text(gml_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&

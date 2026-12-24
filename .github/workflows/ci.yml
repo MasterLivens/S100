@@ -163,6 +163,7 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_data_quality$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_crs$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_data_protection_permits$"
+          ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_gml_data_format$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen
