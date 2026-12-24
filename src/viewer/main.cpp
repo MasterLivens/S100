@@ -33,6 +33,7 @@
 #include "s100/manual_update_catalogue.hpp"
 #include "s100/display_controls.hpp"
 #include "s100/dataset_updating.hpp"
+#include "s100/interoperability_catalogue.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4028,6 +4029,8 @@ int main(int argc, char** argv) {
   bool cli_dump_disp_ctrl = false;
   QString cli_ds_upd_spec;
   bool cli_dump_ds_upd = false;
+  QString cli_interop_spec;
+  bool cli_dump_interop = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4747,6 +4750,18 @@ int main(int argc, char** argv) {
       cli_dump_ds_upd = true;
       continue;
     }
+    if (a == "--interop-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --interop-spec requires <file>\n");
+        return 2;
+      }
+      cli_interop_spec = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-interop") {
+      cli_dump_interop = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -5255,6 +5270,24 @@ int main(int argc, char** argv) {
     du_loaded = true;
   } else if (cli_dump_ds_upd) {
     std::fprintf(stderr, "error: --dump-dataset-updating requires --dataset-updating-spec <file>\n");
+    return 2;
+  }
+  s100::InteroperabilityReport ic_report;
+  bool ic_loaded = false;
+  if (!cli_interop_spec.isEmpty()) {
+    s100::InteroperabilitySpec ic_spec;
+    std::string ic_err;
+    if (!s100::load_interoperability_spec(
+            std::filesystem::path(cli_interop_spec.toStdString()),
+            &ic_spec, &ic_err)) {
+      std::fprintf(stderr, "error: --interop-spec '%s': %s\n",
+                   cli_interop_spec.toUtf8().constData(), ic_err.c_str());
+      return 2;
+    }
+    ic_report = s100::evaluate_interoperability(ic_spec);
+    ic_loaded = true;
+  } else if (cli_dump_interop) {
+    std::fprintf(stderr, "error: --dump-interop requires --interop-spec <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -6506,6 +6539,43 @@ int main(int argc, char** argv) {
   }
   du_panel->setVisible(false);
   split->addWidget(du_panel);
+  auto* ic_panel = new QWidget;
+  ic_panel->setObjectName(QStringLiteral("ic_panel"));
+  ic_panel->setFixedWidth(320);
+  ic_panel->setAutoFillBackground(true);
+  ic_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* ic_layout = new QVBoxLayout(ic_panel);
+  ic_layout->setContentsMargins(6, 6, 6, 6);
+  ic_layout->setSpacing(6);
+  auto* ic_hdr_row = new QHBoxLayout;
+  auto* ic_title = new QLabel(QStringLiteral("<b>Interoperability</b>"));
+  auto* ic_close = new QPushButton(QStringLiteral("x"));
+  ic_close->setFixedSize(22, 22);
+  ic_hdr_row->addWidget(ic_title, 1);
+  ic_hdr_row->addWidget(ic_close, 0);
+  ic_layout->addLayout(ic_hdr_row);
+  auto* ic_summary = new QLabel(QStringLiteral("No scenario loaded"));
+  ic_summary->setWordWrap(true);
+  ic_layout->addWidget(ic_summary);
+  auto* ic_scroll = new QScrollArea;
+  ic_scroll->setWidgetResizable(true);
+  ic_scroll->setFrameShape(QFrame::NoFrame);
+  ic_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* ic_container = new QWidget;
+  auto* ic_cards_layout = new QVBoxLayout(ic_container);
+  ic_cards_layout->setContentsMargins(2, 2, 2, 2);
+  ic_cards_layout->setSpacing(8);
+  ic_cards_layout->addStretch();
+  ic_scroll->setWidget(ic_container);
+  ic_layout->addWidget(ic_scroll, 1);
+  if (QStyle* ic_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    ic_panel->setStyle(ic_fusion);
+    for (QWidget* w : ic_panel->findChildren<QWidget*>()) {
+      w->setStyle(ic_fusion);
+    }
+  }
+  ic_panel->setVisible(false);
+  split->addWidget(ic_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -10502,6 +10572,202 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_du_split);
                      }
                    });
+  auto style_ic_panel = [&palette_name, ic_panel, ic_scroll, ic_container]() {
+    QString bg = QStringLiteral("#f5f7fa");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#e6ecf2");
+    QString fg = QStringLiteral("#1a1f26");
+    QString border = QStringLiteral("#c5cfd9");
+    if (palette_name == QLatin1String("Dusk")) {
+      bg = QStringLiteral("#2c3846");
+      card_bg = QStringLiteral("#354354");
+      tbl_bg = QStringLiteral("#2f3c4b");
+      hdr_bg = QStringLiteral("#3d4d60");
+      fg = QStringLiteral("#dce4ec");
+      border = QStringLiteral("#56697e");
+    } else if (palette_name == QLatin1String("Night")) {
+      bg = QStringLiteral("#141a22");
+      card_bg = QStringLiteral("#1b232e");
+      tbl_bg = QStringLiteral("#18202a");
+      hdr_bg = QStringLiteral("#222d3b");
+      fg = QStringLiteral("#c2cedb");
+      border = QStringLiteral("#344456");
+    }
+    const QString qss = QStringLiteral(
+        "#ic_panel { background-color: %1; color: %5; }"
+        "#ic_panel QLabel { color: %5; background: transparent; }"
+        "#ic_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#ic_panel QScrollArea, #ic_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#ic_panel QFrame#ic_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#ic_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#ic_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    ic_panel->setStyleSheet(qss);
+    QPalette ipal = ic_panel->palette();
+    ipal.setColor(QPalette::Window, QColor(bg));
+    ipal.setColor(QPalette::Base, QColor(tbl_bg));
+    ipal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    ipal.setColor(QPalette::Button, QColor(card_bg));
+    ipal.setColor(QPalette::WindowText, QColor(fg));
+    ipal.setColor(QPalette::Text, QColor(fg));
+    ipal.setColor(QPalette::ButtonText, QColor(fg));
+    ic_panel->setPalette(ipal);
+    ic_panel->setAutoFillBackground(true);
+    ic_scroll->setPalette(ipal);
+    ic_scroll->setAutoFillBackground(true);
+    if (ic_scroll->viewport()) {
+      ic_scroll->viewport()->setPalette(ipal);
+      ic_scroll->viewport()->setAutoFillBackground(true);
+    }
+    ic_container->setPalette(ipal);
+    ic_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) ic_panel->setStyle(fusion);
+    for (QWidget* w : ic_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(ipal);
+    }
+  };
+  auto refresh_ic_panel = [&ic_report, ic_summary, ic_cards_layout, style_ic_panel]() {
+    while (ic_cards_layout->count() > 0) {
+      QLayoutItem* item = ic_cards_layout->takeAt(0);
+      if (item->widget()) delete item->widget();
+      delete item;
+    }
+    const QString verdict_str =
+        ic_report.verdict == s100::IcVerdict::Pass
+            ? QStringLiteral("PASS")
+            : (ic_report.verdict == s100::IcVerdict::TieBreakNeeded
+                   ? QStringLiteral("TIE_BREAK_NEEDED")
+                   : QStringLiteral("FALLBACK_PASS_THROUGH"));
+    const QString sel_str =
+        ic_report.selection_status == s100::IcSelectionStatus::MatchedSinglePdc
+            ? QStringLiteral("MatchedSinglePdc")
+            : (ic_report.selection_status == s100::IcSelectionStatus::MatchedByTieBreak
+                   ? QStringLiteral("MatchedByTieBreak")
+                   : (ic_report.selection_status == s100::IcSelectionStatus::TieBreakRequired
+                          ? QStringLiteral("TieBreakRequired")
+                          : (ic_report.selection_status == s100::IcSelectionStatus::NoMatchingPdc
+                                 ? QStringLiteral("NoMatchingPdc")
+                                 : QStringLiteral("DisabledLevel0"))));
+    ic_summary->setText(QStringLiteral("PDC: %1 | Level: %2/%3")
+                            .arg(ic_report.active_pdc_id.empty() ? QStringLiteral("NONE")
+                                                                 : QString::fromStdString(ic_report.active_pdc_id))
+                            .arg(ic_report.effective_level)
+                            .arg(ic_report.requested_level));
+    // Card 1: Interoperability Summary
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("ic_card"));
+    sum_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 6, 6, 6);
+    sum_lay->setSpacing(3);
+    sum_lay->addWidget(new QLabel(QStringLiteral("<b>Interoperability Summary</b>")));
+    auto add_line = [sum_lay](const QString& txt) {
+      auto* lb = new QLabel(txt);
+      lb->setWordWrap(true);
+      sum_lay->addWidget(lb);
+    };
+    add_line(QStringLiteral("Catalogue: %1 (Ed %2)")
+                 .arg(QString::fromStdString(ic_report.catalogue_id))
+                 .arg(QString::fromStdString(ic_report.catalogue_edition)));
+    add_line(QStringLiteral("Status: %1 | Radar: %2")
+                 .arg(sel_str)
+                 .arg(ic_report.radar_overlay_on ? QStringLiteral("ON") : QStringLiteral("OFF")));
+    add_line(QStringLiteral("Emitted: %1 | Interlv: %2 | Pass: %3")
+                 .arg(ic_report.emitted_count)
+                 .arg(ic_report.interleaved_count)
+                 .arg(ic_report.passed_through_count));
+    add_line(QStringLiteral("Supp: Cls=%1 Inst=%2 | Hyb=%3 (Cons=%4)")
+                 .arg(ic_report.suppressed_class_count)
+                 .arg(ic_report.suppressed_instance_count)
+                 .arg(ic_report.hybrid_emitted_count)
+                 .arg(ic_report.consumed_by_hybrid_count));
+    add_line(QStringLiteral("Overall Verdict: %1").arg(verdict_str));
+    ic_cards_layout->addWidget(sum_card);
+    // Card 2: Output Stream & Suppressions Table
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("ic_card"));
+    tbl_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 6, 6, 6);
+    tbl_lay->setSpacing(4);
+    tbl_lay->addWidget(new QLabel(QStringLiteral("<b>Output Stream &amp; Suppressions</b>")));
+    const int total_rows = static_cast<int>(ic_report.output_features.size() + ic_report.suppressed_features.size());
+    auto* tbl = new QTableWidget(total_rows, 4);
+    tbl->setHorizontalHeaderLabels({QStringLiteral("Feature"), QStringLiteral("Plane"),
+                                    QStringLiteral("Prio"), QStringLiteral("Disp")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setColumnWidth(0, 92);
+    tbl->setColumnWidth(1, 66);
+    tbl->setColumnWidth(2, 34);
+    tbl->setColumnWidth(3, 78);
+    tbl->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    tbl->horizontalHeader()->setFixedHeight(22);
+    auto disp_short = [](s100::IcFeatureDisposition d) -> QString {
+      switch (d) {
+        case s100::IcFeatureDisposition::PassedThrough: return QStringLiteral("PASS");
+        case s100::IcFeatureDisposition::Interleaved: return QStringLiteral("INTERLV");
+        case s100::IcFeatureDisposition::SuppressedByClass: return QStringLiteral("SUPP-CLS");
+        case s100::IcFeatureDisposition::SuppressedByInstance: return QStringLiteral("SUPP-INS");
+        case s100::IcFeatureDisposition::ConsumedByHybrid: return QStringLiteral("HYB-CONS");
+        case s100::IcFeatureDisposition::EmittedHybrid: return QStringLiteral("HYBRID");
+      }
+      return QStringLiteral("PASS");
+    };
+    int row = 0;
+    auto put_feat = [&](const s100::IcOutputFeature& f) {
+      tbl->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(f.feature_id)));
+      tbl->setItem(row, 1, new QTableWidgetItem(QStringLiteral("%1(%2%3)")
+                                                    .arg(QString::fromStdString(f.plane_id))
+                                                    .arg(f.plane_order >= 0 ? QStringLiteral("+") : QStringLiteral(""))
+                                                    .arg(f.plane_order)));
+      tbl->setItem(row, 2, new QTableWidgetItem(QString::number(f.drawing_priority)));
+      tbl->setItem(row, 3, new QTableWidgetItem(disp_short(f.disposition)));
+      tbl->setRowHeight(row, 20);
+      ++row;
+    };
+    for (const auto& f : ic_report.output_features) put_feat(f);
+    for (const auto& f : ic_report.suppressed_features) put_feat(f);
+    tbl->setFixedHeight(22 + total_rows * 20 + 4);
+    tbl_lay->addWidget(tbl);
+    ic_cards_layout->addWidget(tbl_card);
+    ic_cards_layout->addStretch();
+    style_ic_panel();
+  };
+  auto relayout_ic_split = [split, layer_list, ic_panel]() {
+    if (!ic_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = ic_panel->maximumWidth() < 10000 ? ic_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+      const int r_idx = split->indexOf(ic_panel);
+      if (r_idx >= 0 && r_idx < sizes.size()) sizes[r_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(ic_close, &QPushButton::clicked, ic_panel,
+                   [ic_panel]() { ic_panel->setVisible(false); });
+  auto* ic_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+R")), &win);
+  QObject::connect(ic_shortcut, &QShortcut::activated, ic_panel,
+                   [ic_panel, refresh_ic_panel, relayout_ic_split, split]() {
+                     const bool show = !ic_panel->isVisible();
+                     if (show) refresh_ic_panel();
+                     ic_panel->setVisible(show);
+                     if (show) {
+                       relayout_ic_split();
+                       QTimer::singleShot(0, split, relayout_ic_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -10870,6 +11136,10 @@ int main(int argc, char** argv) {
       if (du_panel->isVisible()) {
         refresh_du_panel();
       }
+      style_ic_panel();
+      if (ic_panel->isVisible()) {
+        refresh_ic_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -10997,6 +11267,7 @@ int main(int argc, char** argv) {
     style_mu_panel();
     style_dc_panel();
     style_du_panel();
+    style_ic_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -12071,6 +12342,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_ds_upd) {
     const std::string dump = s100::format_dataset_updating_text(du_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (ic_loaded) {
+    refresh_ic_panel();
+    ic_panel->setVisible(true);
+    relayout_ic_split();
+    QTimer::singleShot(0, split, relayout_ic_split);
+  }
+  if (cli_dump_interop) {
+    const std::string dump = s100::format_interoperability_text(ic_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
