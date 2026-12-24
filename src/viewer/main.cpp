@@ -37,6 +37,7 @@
 #include "s100/language_packs.hpp"
 #include "s100/online_data_exchange.hpp"
 #include "s100/data_quality.hpp"
+#include "s100/crs.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4040,6 +4041,8 @@ int main(int argc, char** argv) {
   bool cli_dump_odx = false;
   QString cli_dq_spec;
   bool cli_dump_dq = false;
+  QString cli_crs_spec;
+  bool cli_dump_crs = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4807,6 +4810,18 @@ int main(int argc, char** argv) {
       cli_dump_dq = true;
       continue;
     }
+    if (a == "--crs-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --crs-spec requires <file>\n");
+        return 2;
+      }
+      cli_crs_spec = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-crs") {
+      cli_dump_crs = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -5387,6 +5402,24 @@ int main(int argc, char** argv) {
     dq_loaded = true;
   } else if (cli_dump_dq) {
     std::fprintf(stderr, "error: --dump-dq requires --dq-spec <file>\n");
+    return 2;
+  }
+  s100::CrsAuditReport crs_report;
+  bool crs_loaded = false;
+  if (!cli_crs_spec.isEmpty()) {
+    s100::CrsAuditSpec crs_spec;
+    std::string crs_err;
+    if (!s100::load_crs_spec(
+            std::filesystem::path(cli_crs_spec.toStdString()),
+            &crs_spec, &crs_err)) {
+      std::fprintf(stderr, "error: --crs-spec '%s': %s\n",
+                   cli_crs_spec.toUtf8().constData(), crs_err.c_str());
+      return 2;
+    }
+    crs_report = s100::evaluate_crs_audit(crs_spec);
+    crs_loaded = true;
+  } else if (cli_dump_crs) {
+    std::fprintf(stderr, "error: --dump-crs requires --crs-spec <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -6786,6 +6819,43 @@ int main(int argc, char** argv) {
   }
   dq_panel->setVisible(false);
   split->addWidget(dq_panel);
+  auto* crs_panel = new QWidget;
+  crs_panel->setObjectName(QStringLiteral("crs_panel"));
+  crs_panel->setFixedWidth(320);
+  crs_panel->setAutoFillBackground(true);
+  crs_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* crs_layout = new QVBoxLayout(crs_panel);
+  crs_layout->setContentsMargins(6, 6, 6, 6);
+  crs_layout->setSpacing(6);
+  auto* crs_hdr_row = new QHBoxLayout;
+  auto* crs_title = new QLabel(QStringLiteral("<b>Coordinate Reference Systems</b>"));
+  auto* crs_close = new QPushButton(QStringLiteral("x"));
+  crs_close->setFixedSize(22, 22);
+  crs_hdr_row->addWidget(crs_title, 1);
+  crs_hdr_row->addWidget(crs_close, 0);
+  crs_layout->addLayout(crs_hdr_row);
+  auto* crs_summary = new QLabel(QStringLiteral("No scenario loaded"));
+  crs_summary->setWordWrap(true);
+  crs_layout->addWidget(crs_summary);
+  auto* crs_scroll = new QScrollArea;
+  crs_scroll->setWidgetResizable(true);
+  crs_scroll->setFrameShape(QFrame::NoFrame);
+  crs_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* crs_container = new QWidget;
+  auto* crs_cards_layout = new QVBoxLayout(crs_container);
+  crs_cards_layout->setContentsMargins(2, 2, 2, 2);
+  crs_cards_layout->setSpacing(8);
+  crs_cards_layout->addStretch();
+  crs_scroll->setWidget(crs_container);
+  crs_layout->addWidget(crs_scroll, 1);
+  if (QStyle* crs_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    crs_panel->setStyle(crs_fusion);
+    for (QWidget* w : crs_panel->findChildren<QWidget*>()) {
+      w->setStyle(crs_fusion);
+    }
+  }
+  crs_panel->setVisible(false);
+  split->addWidget(crs_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -11612,6 +11682,175 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_dq_split);
                      }
                    });
+  auto style_crs_panel = [&palette_name, crs_panel, crs_scroll, crs_container]() {
+    QString bg = QStringLiteral("#f5f7fa");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#e6ecf2");
+    QString fg = QStringLiteral("#1a1f26");
+    QString border = QStringLiteral("#c5cfd9");
+    if (palette_name == QLatin1String("Dusk")) {
+      bg = QStringLiteral("#2c3846");
+      card_bg = QStringLiteral("#354354");
+      tbl_bg = QStringLiteral("#2f3c4b");
+      hdr_bg = QStringLiteral("#3d4d60");
+      fg = QStringLiteral("#dce4ec");
+      border = QStringLiteral("#56697e");
+    } else if (palette_name == QLatin1String("Night")) {
+      bg = QStringLiteral("#141a22");
+      card_bg = QStringLiteral("#1b232e");
+      tbl_bg = QStringLiteral("#18202a");
+      hdr_bg = QStringLiteral("#222d3b");
+      fg = QStringLiteral("#c2cedb");
+      border = QStringLiteral("#344456");
+    }
+    const QString qss = QStringLiteral(
+        "#crs_panel { background-color: %1; color: %5; }"
+        "#crs_panel QLabel { color: %5; background: transparent; }"
+        "#crs_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#crs_panel QScrollArea, #crs_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#crs_panel QFrame#crs_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#crs_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#crs_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    crs_panel->setStyleSheet(qss);
+    QPalette cpal = crs_panel->palette();
+    cpal.setColor(QPalette::Window, QColor(bg));
+    cpal.setColor(QPalette::Base, QColor(tbl_bg));
+    cpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    cpal.setColor(QPalette::Button, QColor(card_bg));
+    cpal.setColor(QPalette::WindowText, QColor(fg));
+    cpal.setColor(QPalette::Text, QColor(fg));
+    cpal.setColor(QPalette::ButtonText, QColor(fg));
+    crs_panel->setPalette(cpal);
+    crs_panel->setAutoFillBackground(true);
+    crs_scroll->setPalette(cpal);
+    crs_scroll->setAutoFillBackground(true);
+    if (crs_scroll->viewport()) {
+      crs_scroll->viewport()->setPalette(cpal);
+      crs_scroll->viewport()->setAutoFillBackground(true);
+    }
+    crs_container->setPalette(cpal);
+    crs_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) crs_panel->setStyle(fusion);
+    for (QWidget* w : crs_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(cpal);
+    }
+  };
+  auto refresh_crs_panel = [&crs_report, crs_summary, crs_cards_layout, style_crs_panel]() {
+    while (crs_cards_layout->count() > 0) {
+      QLayoutItem* item = crs_cards_layout->takeAt(0);
+      if (item->widget()) delete item->widget();
+      delete item;
+    }
+    const QString verdict_str =
+        crs_report.verdict == s100::CrsVerdict::Valid
+            ? QStringLiteral("VALID")
+            : (crs_report.verdict == s100::CrsVerdict::Warning
+                   ? QStringLiteral("WARNING")
+                   : QStringLiteral("INVALID"));
+    crs_summary->setText(QStringLiteral("Verdict: %1 | Valid: %2/%3")
+                             .arg(verdict_str)
+                             .arg(crs_report.valid_object_count)
+                             .arg(crs_report.summaries.size()));
+    // Card 1: CRS & Datum Summary
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("crs_card"));
+    sum_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 6, 6, 6);
+    sum_lay->setSpacing(3);
+    sum_lay->addWidget(new QLabel(QStringLiteral("<b>CRS &amp; Datum Summary</b>")));
+    auto add_line = [sum_lay](const QString& txt) {
+      auto* lb = new QLabel(txt);
+      lb->setWordWrap(true);
+      sum_lay->addWidget(lb);
+    };
+    add_line(QStringLiteral("Verdict: %1").arg(verdict_str));
+    add_line(QStringLiteral("CRSs: %1 | Datums: %2 | Ops: %3")
+                 .arg(crs_report.crs_count)
+                 .arg(crs_report.datum_count)
+                 .arg(crs_report.operation_count));
+    add_line(QStringLiteral("Valid: %1 | Warn: %2 | Invalid: %3")
+                 .arg(crs_report.valid_object_count)
+                 .arg(crs_report.warning_issue_count)
+                 .arg(crs_report.invalid_issue_count));
+    crs_cards_layout->addWidget(sum_card);
+    // Card 2: CRS & Operations Table
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("crs_card"));
+    tbl_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 6, 6, 6);
+    tbl_lay->setSpacing(4);
+    tbl_lay->addWidget(new QLabel(QStringLiteral("<b>CRS &amp; Operations Table</b>")));
+    const int total_rows = static_cast<int>(crs_report.summaries.size());
+    auto* tbl = new QTableWidget(total_rows, 4);
+    tbl->setHorizontalHeaderLabels({QStringLiteral("ID"), QStringLiteral("Kind"),
+                                    QStringLiteral("Ref"), QStringLiteral("Status")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setColumnWidth(0, 58);
+    tbl->setColumnWidth(1, 78);
+    tbl->setColumnWidth(2, 78);
+    tbl->setColumnWidth(3, 56);
+    tbl->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    tbl->horizontalHeader()->setFixedHeight(22);
+    auto st_short = [](s100::CrsVerdict v) -> QString {
+      switch (v) {
+        case s100::CrsVerdict::Valid: return QStringLiteral("VALID");
+        case s100::CrsVerdict::Warning: return QStringLiteral("WARN");
+        case s100::CrsVerdict::Invalid: return QStringLiteral("INVALID");
+      }
+      return QStringLiteral("VALID");
+    };
+    for (int r = 0; r < total_rows; ++r) {
+      const auto& s = crs_report.summaries[static_cast<std::size_t>(r)];
+      tbl->setItem(r, 0, new QTableWidgetItem(QString::fromStdString(s.id)));
+      tbl->setItem(r, 1, new QTableWidgetItem(QString::fromStdString(s.kind_label)));
+      tbl->setItem(r, 2, new QTableWidgetItem(QString::fromStdString(s.detail)));
+      tbl->setItem(r, 3, new QTableWidgetItem(st_short(s.status)));
+      tbl->setRowHeight(r, 20);
+    }
+    tbl->setFixedHeight(22 + total_rows * 20 + 4);
+    tbl_lay->addWidget(tbl);
+    crs_cards_layout->addWidget(tbl_card);
+    crs_cards_layout->addStretch();
+    style_crs_panel();
+  };
+  auto relayout_crs_split = [split, layer_list, crs_panel]() {
+    if (!crs_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = crs_panel->maximumWidth() < 10000 ? crs_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+      const int g_idx = split->indexOf(crs_panel);
+      if (g_idx >= 0 && g_idx < sizes.size()) sizes[g_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(crs_close, &QPushButton::clicked, crs_panel,
+                   [crs_panel]() { crs_panel->setVisible(false); });
+  auto* crs_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Z")), &win);
+  QObject::connect(crs_shortcut, &QShortcut::activated, crs_panel,
+                   [crs_panel, refresh_crs_panel, relayout_crs_split, split]() {
+                     const bool show = !crs_panel->isVisible();
+                     if (show) refresh_crs_panel();
+                     crs_panel->setVisible(show);
+                     if (show) {
+                       relayout_crs_split();
+                       QTimer::singleShot(0, split, relayout_crs_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -11996,6 +12235,10 @@ int main(int argc, char** argv) {
       if (dq_panel->isVisible()) {
         refresh_dq_panel();
       }
+      style_crs_panel();
+      if (crs_panel->isVisible()) {
+        refresh_crs_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -12127,6 +12370,7 @@ int main(int argc, char** argv) {
     style_lp_panel();
     style_odx_panel();
     style_dq_panel();
+    style_crs_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -13261,6 +13505,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_dq) {
     const std::string dump = s100::format_data_quality_text(dq_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (crs_loaded) {
+    refresh_crs_panel();
+    crs_panel->setVisible(true);
+    relayout_crs_split();
+    QTimer::singleShot(0, split, relayout_crs_split);
+  }
+  if (cli_dump_crs) {
+    const std::string dump = s100::format_crs_audit_text(crs_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
