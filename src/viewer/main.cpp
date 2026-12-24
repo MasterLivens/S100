@@ -4067,31 +4067,32 @@ int main(int argc, char** argv) {
   bool ignore_scamin = false;
   for (int i = 1; i < argc; ++i) {
     const QString a = argv[i];
-    if (a == "--snapshot" && i + 1 < argc) snapshot = argv[++i];
-    else if (a == "--sysdb" && i + 1 < argc) sysdb_dir = argv[++i];
-    else if (a == "--bbox" && i + 1 < argc) bbox_arg = argv[++i];
-    else if (a == "--sysdb" || a == "--bbox") {
+    if (a == "--snapshot" && i + 1 < argc) { snapshot = argv[++i]; continue; }
+    if (a == "--sysdb" && i + 1 < argc) { sysdb_dir = argv[++i]; continue; }
+    if (a == "--bbox" && i + 1 < argc) { bbox_arg = argv[++i]; continue; }
+    if (a == "--sysdb" || a == "--bbox") {
       std::fprintf(stderr, "error: %s requires an argument\n", a.toUtf8().constData());
       return 2;
+      continue;
     }
-    else if (a == "--fc" && i + 1 < argc) { fc_path = argv[++i]; fc_set = true; }
-    else if (a == "--pc" && i + 1 < argc) { pc_path = argv[++i]; pc_set = true; }
-    else if (a == "--palette" && i + 1 < argc) palette_name = argv[++i];
-    else if (a == "--s102" && i + 1 < argc) s102_path = argv[++i];
-    else if (a == "--s104" && i + 1 < argc) s104_path = argv[++i];
-    else if (a == "--s104-frame" && i + 1 < argc) s104_frame = QString(argv[++i]).toInt();
-    else if (a == "--s104-time" && i + 1 < argc) s104_time = argv[++i];
-    else if (a == "--s111" && i + 1 < argc) s111_path = argv[++i];
-    else if (a == "--s111-frame" && i + 1 < argc) s111_frame = QString(argv[++i]).toInt();
-    else if (a == "--s111-time" && i + 1 < argc) s111_time = argv[++i];
-    else if (a == "--s124" && i + 1 < argc) s124_path = argv[++i];
-    else if (a == "--no-text-collision") text_collision = false;
-    else if (a == "--dump-text-boxes" && i + 1 < argc) dump_text_boxes = argv[++i];
-    else if (a == "--dump-layers" && i + 1 < argc) dump_layers = argv[++i];
-    else if (a == "--layers-on" && i + 1 < argc) layers_on = argv[++i];
-    else if (a == "--layers-off" && i + 1 < argc) layers_off = argv[++i];
-    else if (a == "--hide-vg" && i + 1 < argc) hide_vg = argv[++i];
-    else if (a == "--overlays-off" || a == "--overlays-on") {
+    if (a == "--fc" && i + 1 < argc) { fc_path = argv[++i]; fc_set = true;  continue; }
+    if (a == "--pc" && i + 1 < argc) { pc_path = argv[++i]; pc_set = true;  continue; }
+    if (a == "--palette" && i + 1 < argc) { palette_name = argv[++i]; continue; }
+    if (a == "--s102" && i + 1 < argc) { s102_path = argv[++i]; continue; }
+    if (a == "--s104" && i + 1 < argc) { s104_path = argv[++i]; continue; }
+    if (a == "--s104-frame" && i + 1 < argc) { s104_frame = QString(argv[++i]).toInt(); continue; }
+    if (a == "--s104-time" && i + 1 < argc) { s104_time = argv[++i]; continue; }
+    if (a == "--s111" && i + 1 < argc) { s111_path = argv[++i]; continue; }
+    if (a == "--s111-frame" && i + 1 < argc) { s111_frame = QString(argv[++i]).toInt(); continue; }
+    if (a == "--s111-time" && i + 1 < argc) { s111_time = argv[++i]; continue; }
+    if (a == "--s124" && i + 1 < argc) { s124_path = argv[++i]; continue; }
+    if (a == "--no-text-collision") { text_collision = false; continue; }
+    if (a == "--dump-text-boxes" && i + 1 < argc) { dump_text_boxes = argv[++i]; continue; }
+    if (a == "--dump-layers" && i + 1 < argc) { dump_layers = argv[++i]; continue; }
+    if (a == "--layers-on" && i + 1 < argc) { layers_on = argv[++i]; continue; }
+    if (a == "--layers-off" && i + 1 < argc) { layers_off = argv[++i]; continue; }
+    if (a == "--hide-vg" && i + 1 < argc) { hide_vg = argv[++i]; continue; }
+    if (a == "--overlays-off" || a == "--overlays-on") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: %s requires an argument\n", a.toUtf8().constData());
         return 2;
@@ -4104,12 +4105,17 @@ int main(int argc, char** argv) {
                      a.toUtf8().constData(), val.toUtf8().constData(), oerr.c_str());
         return 2;
       }
+      continue;
     }
-    else if (a == "--esc") {
+    if (a == "--esc") {
       cli_esc_enabled = true;
-    } else if (a == "--no-esc") {
+      continue;
+    }
+    if (a == "--no-esc") {
       cli_esc_enabled = false;
-    } else if (a == "--safety-contour") {
+      continue;
+    }
+    if (a == "--safety-contour") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --safety-contour requires an argument\n");
         return 2;
@@ -4121,38 +4127,49 @@ int main(int argc, char** argv) {
                      val.toUtf8().constData(), serr.c_str());
         return 2;
       }
-    } else if (a == "--no-wla") {
+      continue;
+    }
+    if (a == "--no-wla") {
       cli_wla_mode = s100::WlaMode::Off;
       cli_wla_time.clear();
       cli_wla_from.clear();
       cli_wla_to.clear();
       seen_wla_time = seen_wla_from = seen_wla_to = false;
-    } else if (a == "--wla-time") {
+      continue;
+    }
+    if (a == "--wla-time") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --wla-time requires an ISO-8601 UTC timestamp\n");
         return 2;
       }
       cli_wla_time = argv[++i];
       seen_wla_time = true;
-    } else if (a == "--wla-from") {
+      continue;
+    }
+    if (a == "--wla-from") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --wla-from requires an ISO-8601 UTC timestamp\n");
         return 2;
       }
       cli_wla_from = argv[++i];
       seen_wla_from = true;
-    } else if (a == "--wla-to") {
+      continue;
+    }
+    if (a == "--wla-to") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --wla-to requires an ISO-8601 UTC timestamp\n");
         return 2;
       }
       cli_wla_to = argv[++i];
       seen_wla_to = true;
+      continue;
     }
-    else if (a == "--view-scale" && i + 1 < argc) {
+    if (a == "--view-scale" && i + 1 < argc) {
       have_view_scale = true;
       view_scale_denom = QString(argv[++i]).toLong();
-    } else if (a == "--pick") {
+      continue;
+    }
+    if (a == "--pick") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --pick requires <lon>,<lat>\n");
         return 2;
@@ -4175,49 +4192,67 @@ int main(int argc, char** argv) {
         return 2;
       }
       have_cli_pick = true;
-    } else if (a == "--dump-pick-report") {
+      continue;
+    }
+    if (a == "--dump-pick-report") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --dump-pick-report requires a file path\n");
         return 2;
       }
       dump_pick_report = argv[++i];
-    } else if (a == "--view-date") {
+      continue;
+    }
+    if (a == "--view-date") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --view-date requires <YYYY-MM-DD>\n");
         return 2;
       }
       cli_view_date_arg = argv[++i];
-    } else if (a == "--view-date-end") {
+      continue;
+    }
+    if (a == "--view-date-end") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --view-date-end requires <YYYY-MM-DD>\n");
         return 2;
       }
       cli_view_date_end_arg = argv[++i];
-    } else if (a == "--ref-date") {
+      continue;
+    }
+    if (a == "--ref-date") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --ref-date requires <YYYY-MM-DD>\n");
         return 2;
       }
       cli_ref_date_arg = argv[++i];
-    } else if (a == "--highlight-date-dependent") {
+      continue;
+    }
+    if (a == "--highlight-date-dependent") {
       cli_highlight_dd_on = true;
-    } else if (a == "--no-highlight-date-dependent") {
+      continue;
+    }
+    if (a == "--no-highlight-date-dependent") {
       cli_highlight_dd_off = true;
-    } else if (a == "--display-time") {
+      continue;
+    }
+    if (a == "--display-time") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --display-time requires an ISO-8601 UTC argument\n");
         return 2;
       }
       seen_display_time = true;
       cli_display_time_arg = argv[++i];
-    } else if (a == "--s111-rmax") {
+      continue;
+    }
+    if (a == "--s111-rmax") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --s111-rmax requires a numeric argument in (0.0, 1.0]\n");
         return 2;
       }
       seen_s111_rmax = true;
       cli_s111_rmax_arg = argv[++i];
-    } else if (a == "--navwarn-tag") {
+      continue;
+    }
+    if (a == "--navwarn-tag") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --navwarn-tag requires <id>=<on-chart|off-chart|information>\n");
         return 2;
@@ -4232,7 +4267,9 @@ int main(int argc, char** argv) {
         return 2;
       }
       cli_navwarn_tags.emplace_back(std::move(wid), rel);
-    } else if (a == "--navwarn-sort") {
+      continue;
+    }
+    if (a == "--navwarn-sort") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --navwarn-sort requires <received|issue|type|producer|series|classification>\n");
         return 2;
@@ -4244,9 +4281,13 @@ int main(int argc, char** argv) {
                      raw.c_str());
         return 2;
       }
-    } else if (a == "--navwarn-list") {
+      continue;
+    }
+    if (a == "--navwarn-list") {
       cli_navwarn_list = true;
-    } else if (a == "--navwarn-select") {
+      continue;
+    }
+    if (a == "--navwarn-select") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --navwarn-select requires a warning id\n");
         return 2;
@@ -4256,21 +4297,33 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "error: --navwarn-select requires a non-empty warning id\n");
         return 2;
       }
-    } else if (a == "--dump-navwarn-list") {
+      continue;
+    }
+    if (a == "--dump-navwarn-list") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --dump-navwarn-list requires a file path\n");
         return 2;
       }
       cli_dump_navwarn_list = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--imo-elements") {
+      continue;
+    }
+    if (a == "--imo-elements") {
       cli_imo_elements = true;
-    } else if (a == "--graticule") {
+      continue;
+    }
+    if (a == "--graticule") {
       cli_graticule = true;
-    } else if (a == "--legend") {
+      continue;
+    }
+    if (a == "--legend") {
       cli_legend = true;
-    } else if (a == "--legend-expand") {
+      continue;
+    }
+    if (a == "--legend-expand") {
       cli_legend_expand = true;
-    } else if (a == "--legend-pos") {
+      continue;
+    }
+    if (a == "--legend-pos") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --legend-pos requires <lat>,<lon>\n");
         return 2;
@@ -4283,29 +4336,41 @@ int main(int argc, char** argv) {
         return 2;
       }
       cli_legend_pos = s100::Point{lon, lat};
-    } else if (a == "--dump-legend") {
+      continue;
+    }
+    if (a == "--dump-legend") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --dump-legend requires a file path\n");
         return 2;
       }
       cli_dump_legend = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--graphical-index") {
+      continue;
+    }
+    if (a == "--graphical-index") {
       cli_gi_enabled = true;
-    } else if (a == "--graphical-index-products") {
+      continue;
+    }
+    if (a == "--graphical-index-products") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --graphical-index-products requires <csv>\n");
         return 2;
       }
       cli_gi_products_arg = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--graphical-index-catalog") {
+      continue;
+    }
+    if (a == "--graphical-index-catalog") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --graphical-index-catalog requires <path>\n");
         return 2;
       }
       cli_gi_catalog_paths.push_back(QString::fromLocal8Bit(argv[++i]));
-    } else if (a == "--dump-graphical-index") {
+      continue;
+    }
+    if (a == "--dump-graphical-index") {
       cli_dump_gi = true;
-    } else if (a == "--alert-mode") {
+      continue;
+    }
+    if (a == "--alert-mode") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --alert-mode requires <off|plan|monitor>\n");
         return 2;
@@ -4317,19 +4382,25 @@ int main(int argc, char** argv) {
         return 2;
       }
       cli_alert_mode_set = true;
-    } else if (a == "--route") {
+      continue;
+    }
+    if (a == "--route") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --route requires <lon,lat;lon,lat;...>\n");
         return 2;
       }
       cli_route_arg = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--own-ship") {
+      continue;
+    }
+    if (a == "--own-ship") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --own-ship requires <lon,lat,course_deg,speed_kn>\n");
         return 2;
       }
       cli_own_ship_arg = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--lookahead-min") {
+      continue;
+    }
+    if (a == "--lookahead-min") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --lookahead-min requires <minutes>\n");
         return 2;
@@ -4341,7 +4412,9 @@ int main(int argc, char** argv) {
         return 2;
       }
       cli_lookahead_min = v;
-    } else if (a == "--cross-track-m") {
+      continue;
+    }
+    if (a == "--cross-track-m") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --cross-track-m requires <meters>\n");
         return 2;
@@ -4353,17 +4426,25 @@ int main(int argc, char** argv) {
         return 2;
       }
       cli_cross_track_m = v;
-    } else if (a == "--alert-zoc-extend") {
+      continue;
+    }
+    if (a == "--alert-zoc-extend") {
       cli_alert_zoc_extend = true;
-    } else if (a == "--alert-hide-vg") {
+      continue;
+    }
+    if (a == "--alert-hide-vg") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --alert-hide-vg requires <csv>\n");
         return 2;
       }
       cli_alert_hide_vg_arg = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--dump-alerts") {
+      continue;
+    }
+    if (a == "--dump-alerts") {
       cli_dump_alerts = true;
-    } else if (a == "--calibration-mode") {
+      continue;
+    }
+    if (a == "--calibration-mode") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --calibration-mode requires <off|color-test|blkadj|full>\n");
         return 2;
@@ -4383,214 +4464,318 @@ int main(int argc, char** argv) {
                      v.toUtf8().constData());
         return 2;
       }
-    } else if (a == "--dump-calibration") {
+      continue;
+    }
+    if (a == "--dump-calibration") {
       cli_dump_calibration = true;
-    } else if (a == "--support-catalog") {
+      continue;
+    }
+    if (a == "--support-catalog") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --support-catalog requires <path>\n");
         return 2;
       }
       cli_support_catalogs.push_back(QString::fromLocal8Bit(argv[++i]));
-    } else if (a == "--support-file") {
+      continue;
+    }
+    if (a == "--support-file") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --support-file requires <filename>\n");
         return 2;
       }
       cli_support_file = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--dump-support-files") {
+      continue;
+    }
+    if (a == "--dump-support-files") {
       cli_dump_support_files = true;
-    } else if (a == "--tidal-stream") {
+      continue;
+    }
+    if (a == "--tidal-stream") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --tidal-stream requires <path>\n");
         return 2;
       }
       cli_tidal_streams.push_back(QString::fromLocal8Bit(argv[++i]));
-    } else if (a == "--tidal-station") {
+      continue;
+    }
+    if (a == "--tidal-station") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --tidal-station requires <id_or_name>\n");
         return 2;
       }
       cli_tidal_station = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--dump-tidal-stream") {
+      continue;
+    }
+    if (a == "--dump-tidal-stream") {
       cli_dump_tidal_stream = true;
-    } else if (a == "--catalogue-root") {
+      continue;
+    }
+    if (a == "--catalogue-root") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --catalogue-root requires <dir>\n");
         return 2;
       }
       cli_catalogue_roots.push_back(QString::fromLocal8Bit(argv[++i]));
-    } else if (a == "--check-dataset-spec") {
+      continue;
+    }
+    if (a == "--check-dataset-spec") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --check-dataset-spec requires <spec>\n");
         return 2;
       }
       cli_check_dataset_specs.push_back(QString::fromLocal8Bit(argv[++i]));
-    } else if (a == "--dump-catalogues") {
+      continue;
+    }
+    if (a == "--dump-catalogues") {
       cli_dump_catalogues = true;
-    } else if (a == "--context-pc-root") {
+      continue;
+    }
+    if (a == "--context-pc-root") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --context-pc-root requires <dir>\n");
         return 2;
       }
       cli_context_pc_roots.push_back(QString::fromLocal8Bit(argv[++i]));
-    } else if (a == "--set-context-param") {
+      continue;
+    }
+    if (a == "--set-context-param") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --set-context-param requires <product>:<id>=<value>\n");
         return 2;
       }
       cli_set_context_params.push_back(QString::fromLocal8Bit(argv[++i]));
-    } else if (a == "--dump-context-params") {
+      continue;
+    }
+    if (a == "--dump-context-params") {
       cli_dump_context_params = true;
-    } else if (a == "--overlap-spec") {
+      continue;
+    }
+    if (a == "--overlap-spec") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --overlap-spec requires <file>\n");
         return 2;
       }
       cli_overlap_spec = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--dump-overlaps") {
+      continue;
+    }
+    if (a == "--dump-overlaps") {
       cli_dump_overlaps = true;
-    } else if (a == "--projected-spec") {
+      continue;
+    }
+    if (a == "--projected-spec") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --projected-spec requires <file>\n");
         return 2;
       }
       cli_projected_spec = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--dump-projected") {
+      continue;
+    }
+    if (a == "--dump-projected") {
       cli_dump_projected = true;
-    } else if (a == "--dual-fuel-spec") {
+      continue;
+    }
+    if (a == "--dual-fuel-spec") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --dual-fuel-spec requires <file>\n");
         return 2;
       }
       cli_dual_fuel_spec = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--dump-dual-fuel") {
+      continue;
+    }
+    if (a == "--dump-dual-fuel") {
       cli_dump_dual_fuel = true;
-    } else if (a == "--language-spec") {
+      continue;
+    }
+    if (a == "--language-spec") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --language-spec requires <file>\n");
         return 2;
       }
       cli_language_spec = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--preferred-languages") {
+      continue;
+    }
+    if (a == "--preferred-languages") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --preferred-languages requires <csv>\n");
         return 2;
       }
       cli_has_preferred_languages = true;
       cli_preferred_languages = QString::fromUtf8(argv[++i]);
-    } else if (a == "--dump-language") {
+      continue;
+    }
+    if (a == "--dump-language") {
       cli_dump_language = true;
-    } else if (a == "--official-priority-spec") {
+      continue;
+    }
+    if (a == "--official-priority-spec") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --official-priority-spec requires <file>\n");
         return 2;
       }
       cli_official_priority_spec = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--remove-non-official") {
+      continue;
+    }
+    if (a == "--remove-non-official") {
       cli_remove_non_official = true;
-    } else if (a == "--radar-overlay") {
+      continue;
+    }
+    if (a == "--radar-overlay") {
       cli_radar_overlay = true;
-    } else if (a == "--dump-official-priority") {
+      continue;
+    }
+    if (a == "--dump-official-priority") {
       cli_dump_official_priority = true;
-    } else if (a == "--data-limits-spec") {
+      continue;
+    }
+    if (a == "--data-limits-spec") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --data-limits-spec requires <file>\n");
         return 2;
       }
       cli_data_limits_spec = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--dump-data-limits") {
+      continue;
+    }
+    if (a == "--dump-data-limits") {
       cli_dump_data_limits = true;
-    } else if (a == "--pick-governance-spec") {
+      continue;
+    }
+    if (a == "--pick-governance-spec") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --pick-governance-spec requires <file>\n");
         return 2;
       }
       cli_pick_governance_spec = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--dump-pick-governance") {
+      continue;
+    }
+    if (a == "--dump-pick-governance") {
       cli_dump_pick_governance = true;
-    } else if (a == "--wla-route-spec") {
+      continue;
+    }
+    if (a == "--wla-route-spec") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --wla-route-spec requires <file>\n");
         return 2;
       }
       cli_wla_route_spec = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--dump-wla-route") {
+      continue;
+    }
+    if (a == "--dump-wla-route") {
       cli_dump_wla_route = true;
-    } else if (a == "--check-area-ext-spec") {
+      continue;
+    }
+    if (a == "--check-area-ext-spec") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --check-area-ext-spec requires <file>\n");
         return 2;
       }
       cli_check_area_ext_spec = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--dump-check-area-ext") {
+      continue;
+    }
+    if (a == "--dump-check-area-ext") {
       cli_dump_check_area_ext = true;
-    } else if (a == "--import-sse-spec") {
+      continue;
+    }
+    if (a == "--import-sse-spec") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --import-sse-spec requires <file>\n");
         return 2;
       }
       cli_import_sse_spec = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--dump-import-sse") {
+      continue;
+    }
+    if (a == "--dump-import-sse") {
       cli_dump_import_sse = true;
-    } else if (a == "--colour-tolerance-spec") {
+      continue;
+    }
+    if (a == "--colour-tolerance-spec") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --colour-tolerance-spec requires <file>\n");
         return 2;
       }
       cli_colour_tol_spec = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--dump-colour-tolerance") {
+      continue;
+    }
+    if (a == "--dump-colour-tolerance") {
       cli_dump_colour_tol = true;
-    } else if (a == "--physical-display-spec") {
+      continue;
+    }
+    if (a == "--physical-display-spec") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --physical-display-spec requires <file>\n");
         return 2;
       }
       cli_phys_disp_spec = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--dump-physical-display") {
+      continue;
+    }
+    if (a == "--dump-physical-display") {
       cli_dump_phys_disp = true;
-    } else if (a == "--manual-updates-spec") {
+      continue;
+    }
+    if (a == "--manual-updates-spec") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --manual-updates-spec requires <file>\n");
         return 2;
       }
       cli_manual_upd_spec = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--dump-manual-updates") {
+      continue;
+    }
+    if (a == "--dump-manual-updates") {
       cli_dump_manual_upd = true;
-    } else if (a == "--display-controls-spec") {
+      continue;
+    }
+    if (a == "--display-controls-spec") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --display-controls-spec requires <file>\n");
         return 2;
       }
       cli_disp_ctrl_spec = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--dump-display-controls") {
+      continue;
+    }
+    if (a == "--dump-display-controls") {
       cli_dump_disp_ctrl = true;
-    } else if (a == "--dataset-updating-spec") {
+      continue;
+    }
+    if (a == "--dataset-updating-spec") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --dataset-updating-spec requires <file>\n");
         return 2;
       }
       cli_ds_upd_spec = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--dump-dataset-updating") {
+      continue;
+    }
+    if (a == "--dump-dataset-updating") {
       cli_dump_ds_upd = true;
-    } else if (a == "--update-review") {
+      continue;
+    }
+    if (a == "--update-review") {
       cli_ur_enabled = true;
-    } else if (a == "--update-base") {
+      continue;
+    }
+    if (a == "--update-base") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --update-base requires <path>\n");
         return 2;
       }
       cli_ur_base_path = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--manual-updates") {
+      continue;
+    }
+    if (a == "--manual-updates") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --manual-updates requires <path>\n");
         return 2;
       }
       cli_ur_manual_path = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--show-archived-updates") {
+      continue;
+    }
+    if (a == "--show-archived-updates") {
       cli_ur_show_archived = true;
-    } else if (a == "--dump-update-review") {
+      continue;
+    }
+    if (a == "--dump-update-review") {
       cli_dump_ur = true;
-    } else if (a == "--update-status-report") {
+      continue;
+    }
+    if (a == "--update-status-report") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --update-status-report requires <enc|enp>\n");
         return 2;
@@ -4607,13 +4792,17 @@ int main(int argc, char** argv) {
                      val.toUtf8().constData());
         return 2;
       }
-    } else if (a == "--s128-ref") {
+      continue;
+    }
+    if (a == "--s128-ref") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --s128-ref requires a file path\n");
         return 2;
       }
       cli_s128_refs.emplace_back(argv[++i]);
-    } else if (a == "--report-date") {
+      continue;
+    }
+    if (a == "--report-date") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --report-date requires <YYYY-MM-DD>\n");
         return 2;
@@ -4623,7 +4812,9 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "error: invalid --report-date: %s\n", derr.c_str());
         return 2;
       }
-    } else if (a == "--completeness-product") {
+      continue;
+    }
+    if (a == "--completeness-product") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --completeness-product requires <S-101|S-102|S-104|S-111|S-124|all>\n");
         return 2;
@@ -4635,27 +4826,37 @@ int main(int argc, char** argv) {
         return 2;
       }
       cli_usr_check_completeness = true;
-    } else if (a == "--vessel-name") {
+      continue;
+    }
+    if (a == "--vessel-name") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --vessel-name requires a value\n");
         return 2;
       }
       cli_usr_vessel_name = argv[++i];
-    } else if (a == "--vessel-id") {
+      continue;
+    }
+    if (a == "--vessel-id") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --vessel-id requires a value\n");
         return 2;
       }
       cli_usr_vessel_id = argv[++i];
-    } else if (a == "--dump-update-status-report") {
+      continue;
+    }
+    if (a == "--dump-update-status-report") {
       if (i + 1 >= argc) {
         std::fprintf(stderr, "error: --dump-update-status-report requires a file path\n");
         return 2;
       }
       cli_dump_usr = QString::fromLocal8Bit(argv[++i]);
-    } else if (a == "--ignore-scamin") {
+      continue;
+    }
+    if (a == "--ignore-scamin") {
       ignore_scamin = true;
-    } else if (cell.isEmpty()) cell = a;
+      continue;
+    }
+    if (cell.isEmpty()) cell = a;
   }
   // Validate Alerts & Route Check CLI arguments (S-98 §12.10.2-12.10.5 & §16).
   s100::RouteAlertCheckRequest cli_alert_req;
