@@ -1,0 +1,224 @@
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QImage>
+#include <QProcess>
+#include <QTemporaryDir>
+
+#include <cstdio>
+#include <string>
+
+namespace {
+
+int g_failures = 0;
+
+#define CHECK(cond, msg)                                                       \
+  do {                                                                         \
+    if (!(cond)) {                                                             \
+      std::fprintf(stderr, "FAIL [line %d]: %s\n", __LINE__, msg);             \
+      ++g_failures;                                                            \
+    }                                                                          \
+  } while (0)
+
+struct RunResult {
+  int exit_code{-1};
+  QByteArray stdout_bytes;
+  QByteArray stderr_bytes;
+};
+
+RunResult run_viewer(const QString& viewer_exe, const QStringList& args) {
+  QProcess proc;
+  proc.start(viewer_exe, args);
+  RunResult res;
+  if (!proc.waitForStarted(15000)) { res.exit_code = -2; return res; }
+  if (!proc.waitForFinished(60000)) {
+    proc.kill();
+    proc.waitForFinished(5000);
+    res.exit_code = -3;
+    return res;
+  }
+  res.exit_code = proc.exitCode();
+  res.stdout_bytes = proc.readAllStandardOutput();
+  res.stderr_bytes = proc.readAllStandardError();
+  return res;
+}
+
+long long diff_pixels(const QImage& a, const QImage& b) {
+  if (a.size() != b.size()) return -1;
+  const QImage ia = a.convertToFormat(QImage::Format_ARGB32);
+  const QImage ib = b.convertToFormat(QImage::Format_ARGB32);
+  long long diff = 0;
+  for (int y = 0; y < ia.height(); ++y) {
+    const QRgb* pa = reinterpret_cast<const QRgb*>(ia.constScanLine(y));
+    const QRgb* pb = reinterpret_cast<const QRgb*>(ib.constScanLine(y));
+    for (int x = 0; x < ia.width(); ++x) {
+      if (pa[x] != pb[x]) ++diff;
+    }
+  }
+  return diff;
+}
+
+double right_panel_luma(const QImage& img) {
+  const QImage ia = img.convertToFormat(QImage::Format_ARGB32);
+  const int x0 = ia.width() - 310;
+  const int x1 = ia.width() - 10;
+  const int y0 = 60;
+  const int y1 = ia.height() - 40;
+  double sum = 0.0;
+  long long cnt = 0;
+  for (int y = y0; y < y1; ++y) {
+    const QRgb* p = reinterpret_cast<const QRgb*>(ia.constScanLine(y));
+    for (int x = x0; x < x1; ++x) {
+      const QRgb c = p[x];
+      sum += 0.2126 * qRed(c) + 0.7152 * qGreen(c) + 0.0722 * qBlue(c);
+      ++cnt;
+    }
+  }
+  return cnt > 0 ? (sum / static_cast<double>(cnt)) : 0.0;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+  QCoreApplication app(argc, argv);
+  if (argc < 2) {
+    std::fprintf(stderr, "Usage: %s <s100_viewer_exe>\n", argv[0]);
+    return 2;
+  }
+  const QString viewer_exe = QString::fromLocal8Bit(argv[1]);
+  const QString testdata = qEnvironmentVariable("S100_TESTDATA");
+  const QString dataset = testdata + "/s101/101AA00DS0008.000";
+  CHECK(QFile::exists(dataset), "S-101 test dataset exists");
+
+  QTemporaryDir tmp;
+  CHECK(tmp.isValid(), "QTemporaryDir valid");
+
+  QString out_dir = qEnvironmentVariable("S100_VIEWER_PICK_GOVERNANCE_OUT_DIR");
+  if (out_dir.isEmpty()) {
+    out_dir = tmp.path();
+  } else {
+    QDir().mkpath(out_dir);
+  }
+
+  const QString spec_path = tmp.path() + "/pg_spec.ini";
+  {
+    QFile f(spec_path);
+    CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate), "write pg_spec.ini");
+    f.write(
+        "[config]\n"
+        "show_fc_descriptions = true\n"
+        "hover_over_enabled = true\n"
+        "\n"
+        "[feature]\n"
+        "id = F_LIGHT_101\n"
+        "product = S-101\n"
+        "name = Light All Around\n"
+        "interoperability_id = IOP-L1\n"
+        "instruction = I1|true|true|true|false|3|40\n"
+        "attr = Colour||listed|3|Red||public|Light colour\n"
+        "assoc = information|provides|INF1|Nautical Info\n"
+        "\n"
+        "[feature]\n"
+        "id = F_WARN_124\n"
+        "product = S-124\n"
+        "name = Nav Warning\n"
+        "interoperability_id = IOP-L1\n"
+        "instruction = I2|true|true|true|false|4|60\n"
+        "attr = Issue Date||date|2026-12-24|||public|Date issued\n"
+        "assoc = aggregation|memberOf|AGG1|Warning Group\n"
+        "\n"
+        "[feature]\n"
+        "id = F_NOSYM\n"
+        "product = S-101\n"
+        "name = Bathy Quality\n"
+        "instruction = I3|true|true|true|true|2|25\n"
+        "attr = Accuracy||numeric|1.5000||m|public|Pos accuracy\n"
+        "\n"
+        "[feature]\n"
+        "id = F_DEPTH\n"
+        "product = S-101\n"
+        "name = Depth Area\n"
+        "instruction = I4|true|true|true|false|1|15\n"
+        "instruction = I5|true|true|false|false|9|99\n"
+        "attr = Min Depth||numeric|10.000000||m|default|Minimum depth\n"
+        "attr = Internal||text|hidden|||private|\n"
+        "spatial_attr = PosUnc||numeric|2.000||m|public|Spatial unc\n"
+        "\n"
+        "[feature]\n"
+        "id = F_EXCLUDED\n"
+        "product = S-101\n"
+        "name = Hidden Layer\n"
+        "instruction = I6|true|false|true|true|8|80\n");
+    f.close();
+  }
+
+  // CLI error cases (exit 2 + stderr)
+  {
+    const auto r_missing = run_viewer(viewer_exe, {dataset, "--pick-governance-spec", tmp.path() + "/missing.ini"});
+    CHECK(r_missing.exit_code == 2, "missing --pick-governance-spec exits 2");
+    CHECK(!r_missing.stderr_bytes.isEmpty(), "missing spec writes stderr");
+
+    const auto r_dump_nospec = run_viewer(viewer_exe, {dataset, "--dump-pick-governance"});
+    CHECK(r_dump_nospec.exit_code == 2, "--dump-pick-governance without spec exits 2");
+    CHECK(!r_dump_nospec.stderr_bytes.isEmpty(), "dump without spec writes stderr");
+  }
+
+  // CLI --dump-pick-governance (exit 0 + stdout)
+  {
+    const auto r_dump = run_viewer(viewer_exe, {dataset, "--pick-governance-spec", spec_path, "--dump-pick-governance"});
+    CHECK(r_dump.exit_code == 0, "--dump-pick-governance exits 0");
+    const std::string out = r_dump.stdout_bytes.toStdString();
+    CHECK(out.find("Visible Features: 4") != std::string::npos, "dump has 4 visible");
+    CHECK(out.find("Excluded Features: 1") != std::string::npos, "dump has 1 excluded");
+    CHECK(out.find("Merged Interop Groups: 1") != std::string::npos, "dump has 1 merged group");
+    CHECK(out.find("Stripped Private Attributes: 1") != std::string::npos, "dump has 1 stripped private");
+    CHECK(out.find("24-DEC-2026") != std::string::npos, "dump has 24-DEC-2026");
+    CHECK(out.find("10 m") != std::string::npos, "dump has 10 m");
+    CHECK(out.find("Red") != std::string::npos, "dump has Red");
+  }
+
+  // 4-scene 1280x800 screenshot gate
+  const QString p1 = out_dir + "/pg_default_off.png";
+  const QString p2 = out_dir + "/pg_day_panel.png";
+  const QString p3 = out_dir + "/pg_dusk_panel.png";
+  const QString p4 = out_dir + "/pg_night_panel.png";
+
+  CHECK(run_viewer(viewer_exe, {dataset, "--palette", "Day", "--snapshot", p1}).exit_code == 0,
+        "pg_default_off.png snapshot");
+  CHECK(run_viewer(viewer_exe, {dataset, "--palette", "Day", "--pick-governance-spec", spec_path, "--snapshot", p2}).exit_code == 0,
+        "pg_day_panel.png snapshot");
+  CHECK(run_viewer(viewer_exe, {dataset, "--palette", "Dusk", "--pick-governance-spec", spec_path, "--snapshot", p3}).exit_code == 0,
+        "pg_dusk_panel.png snapshot");
+  CHECK(run_viewer(viewer_exe, {dataset, "--palette", "Night", "--pick-governance-spec", spec_path, "--snapshot", p4}).exit_code == 0,
+        "pg_night_panel.png snapshot");
+
+  QImage i1(p1), i2(p2), i3(p3), i4(p4);
+  CHECK(!i1.isNull() && i1.width() == 1280 && i1.height() == 800, "pg_default_off 1280x800");
+  CHECK(!i2.isNull() && i2.width() == 1280 && i2.height() == 800, "pg_day_panel 1280x800");
+  CHECK(!i3.isNull() && i3.width() == 1280 && i3.height() == 800, "pg_dusk_panel 1280x800");
+  CHECK(!i4.isNull() && i4.width() == 1280 && i4.height() == 800, "pg_night_panel 1280x800");
+
+  const long long d12 = diff_pixels(i1, i2);
+  const long long d23 = diff_pixels(i2, i3);
+  const long long d34 = diff_pixels(i3, i4);
+  const double l_day = right_panel_luma(i2);
+  const double l_dusk = right_panel_luma(i3);
+  const double l_night = right_panel_luma(i4);
+
+  std::printf("viewer_pick_governance metrics: diff12=%lld diff23=%lld diff34=%lld day_panel_luma=%.3f dusk_panel_luma=%.4f night_panel_luma=%.4f\n",
+              d12, d23, d34, l_day, l_dusk, l_night);
+
+  CHECK(d12 > 0, "diff12 > 0");
+  CHECK(d23 > 0, "diff23 > 0");
+  CHECK(d34 > 0, "diff34 > 0");
+  CHECK(l_dusk < l_day - 20.0, "dusk_panel_luma < day_panel_luma - 20.0");
+  CHECK(l_night < l_dusk, "night_panel_luma < dusk_panel_luma");
+  CHECK(l_night < 60.0, "night_panel_luma < 60.0");
+
+  if (g_failures > 0) {
+    std::fprintf(stderr, "Total failures: %d\n", g_failures);
+    return 1;
+  }
+  std::printf("viewer_pick_governance: ALL CHECKS PASSED\n");
+  return 0;
+}

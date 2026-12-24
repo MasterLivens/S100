@@ -24,6 +24,7 @@
 #include "s100/language_selection.hpp"
 #include "s100/official_priority.hpp"
 #include "s100/data_limits.hpp"
+#include "s100/pick_governance.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4001,6 +4002,8 @@ int main(int argc, char** argv) {
   bool cli_dump_official_priority = false;
   QString cli_data_limits_spec;
   bool cli_dump_data_limits = false;
+  QString cli_pick_governance_spec;
+  bool cli_dump_pick_governance = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4473,6 +4476,14 @@ int main(int argc, char** argv) {
       cli_data_limits_spec = QString::fromLocal8Bit(argv[++i]);
     } else if (a == "--dump-data-limits") {
       cli_dump_data_limits = true;
+    } else if (a == "--pick-governance-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --pick-governance-spec requires <file>\n");
+        return 2;
+      }
+      cli_pick_governance_spec = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--dump-pick-governance") {
+      cli_dump_pick_governance = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4793,6 +4804,24 @@ int main(int argc, char** argv) {
     dl_loaded = true;
   } else if (cli_dump_data_limits) {
     std::fprintf(stderr, "error: --dump-data-limits requires --data-limits-spec <file>\n");
+    return 2;
+  }
+  s100::PickGovernanceReport pg_report;
+  bool pg_loaded = false;
+  if (!cli_pick_governance_spec.isEmpty()) {
+    s100::PickGovernanceScenario pg_scenario;
+    std::string pg_err;
+    if (!s100::load_pick_governance_spec_file(
+            std::filesystem::path(cli_pick_governance_spec.toStdString()),
+            &pg_scenario, &pg_err)) {
+      std::fprintf(stderr, "error: --pick-governance-spec '%s': %s\n",
+                   cli_pick_governance_spec.toUtf8().constData(), pg_err.c_str());
+      return 2;
+    }
+    pg_report = s100::evaluate_pick_governance(pg_scenario);
+    pg_loaded = true;
+  } else if (cli_dump_pick_governance) {
+    std::fprintf(stderr, "error: --dump-pick-governance requires --pick-governance-spec <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -5705,6 +5734,45 @@ int main(int argc, char** argv) {
   }
   dl_panel->setVisible(false);
   split->addWidget(dl_panel);
+
+  // S-98 §15.1 & §15.3 Pick Governance panel (opt-in, collapsed by default, Ctrl+Shift+Q)
+  auto* pg_panel = new QWidget;
+  pg_panel->setObjectName(QStringLiteral("pg_panel"));
+  pg_panel->setFixedWidth(320);
+  pg_panel->setAutoFillBackground(true);
+  pg_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* pg_layout = new QVBoxLayout(pg_panel);
+  pg_layout->setContentsMargins(6, 6, 6, 6);
+  pg_layout->setSpacing(6);
+  auto* pg_header = new QHBoxLayout;
+  auto* pg_title = new QLabel(QStringLiteral("<b>Pick Governance</b>"));
+  auto* pg_close = new QPushButton(QStringLiteral("×"));
+  pg_close->setFixedSize(22, 22);
+  pg_header->addWidget(pg_title);
+  pg_header->addStretch();
+  pg_header->addWidget(pg_close);
+  pg_layout->addLayout(pg_header);
+  auto* pg_summary = new QLabel(QStringLiteral("Visible: 0 | Excl: 0 | Merged: 0"));
+  pg_summary->setWordWrap(true);
+  pg_layout->addWidget(pg_summary);
+  auto* pg_scroll = new QScrollArea;
+  pg_scroll->setWidgetResizable(true);
+  pg_scroll->setFrameShape(QFrame::NoFrame);
+  auto* pg_container = new QWidget;
+  auto* pg_cards_layout = new QVBoxLayout(pg_container);
+  pg_cards_layout->setContentsMargins(2, 2, 2, 2);
+  pg_cards_layout->setSpacing(8);
+  pg_cards_layout->addStretch();
+  pg_scroll->setWidget(pg_container);
+  pg_layout->addWidget(pg_scroll, 1);
+  if (QStyle* pg_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    pg_panel->setStyle(pg_fusion);
+    for (QWidget* w : pg_panel->findChildren<QWidget*>()) {
+      w->setStyle(pg_fusion);
+    }
+  }
+  pg_panel->setVisible(false);
+  split->addWidget(pg_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -7823,6 +7891,190 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_dl_split);
                      }
                    });
+  auto style_pg_panel = [&palette_name, pg_panel, pg_scroll, pg_container]() {
+    QColor bg, card_bg, table_bg, hdr_bg, fg, border;
+    if (palette_name == QStringLiteral("Night")) {
+      bg = QColor(14, 18, 24);
+      card_bg = QColor(20, 26, 34);
+      table_bg = QColor(16, 20, 28);
+      hdr_bg = QColor(26, 34, 44);
+      fg = QColor(205, 218, 232);
+      border = QColor(48, 60, 76);
+    } else if (palette_name == QStringLiteral("Dusk")) {
+      bg = QColor(46, 56, 70);
+      card_bg = QColor(56, 68, 84);
+      table_bg = QColor(50, 62, 76);
+      hdr_bg = QColor(64, 78, 96);
+      fg = QColor(228, 236, 246);
+      border = QColor(88, 104, 124);
+    } else {
+      bg = QColor(232, 240, 248);
+      card_bg = QColor(246, 250, 254);
+      table_bg = QColor(255, 255, 255);
+      hdr_bg = QColor(214, 228, 244);
+      fg = QColor(20, 30, 42);
+      border = QColor(168, 186, 206);
+    }
+    const QString qss = QStringLiteral(
+        "#pg_panel { background-color: %1; color: %5; }"
+        "#pg_panel QLabel { color: %5; background: transparent; }"
+        "#pg_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#pg_panel QScrollArea, #pg_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#pg_panel QFrame#pg_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#pg_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#pg_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+                            .arg(bg.name(), card_bg.name(), table_bg.name(), hdr_bg.name(), fg.name(), border.name());
+    pg_panel->setStyleSheet(qss);
+    QPalette ppal = pg_panel->palette();
+    ppal.setColor(QPalette::Window, bg);
+    ppal.setColor(QPalette::Base, table_bg);
+    ppal.setColor(QPalette::AlternateBase, card_bg);
+    ppal.setColor(QPalette::Button, card_bg);
+    ppal.setColor(QPalette::WindowText, fg);
+    ppal.setColor(QPalette::Text, fg);
+    ppal.setColor(QPalette::ButtonText, fg);
+    pg_panel->setPalette(ppal);
+    pg_scroll->setPalette(ppal);
+    if (pg_scroll->viewport()) {
+      pg_scroll->viewport()->setAutoFillBackground(true);
+      pg_scroll->viewport()->setPalette(ppal);
+    }
+    pg_container->setAutoFillBackground(true);
+    pg_container->setPalette(ppal);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) pg_panel->setStyle(fusion);
+    for (QWidget* w : pg_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(ppal);
+    }
+  };
+  auto refresh_pg_panel = [&pg_report, pg_summary, pg_cards_layout, style_pg_panel]() {
+    while (pg_cards_layout->count() > 0) {
+      QLayoutItem* item = pg_cards_layout->takeAt(0);
+      if (item->widget()) delete item->widget();
+      delete item;
+    }
+    pg_summary->setText(
+        QStringLiteral("Visible: %1 | Excl: %2 | Merged: %3")
+            .arg(pg_report.visible_feature_count)
+            .arg(pg_report.excluded_feature_count)
+            .arg(pg_report.merged_group_count));
+
+    // Section 1: Pick Rules & Hover Summary
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("pg_card"));
+    sum_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 6, 6, 6);
+    sum_lay->setSpacing(4);
+    sum_lay->addWidget(new QLabel(QStringLiteral("<b>Pick Rules &amp; Hover Summary</b>")));
+    const QString hover_txt = pg_report.hover_over_summary.empty()
+                                  ? QStringLiteral("(off)")
+                                  : QString::fromUtf8(pg_report.hover_over_summary.c_str());
+    auto* sum_lbl = new QLabel(
+        QStringLiteral("Visible: %1 | Excluded: %2 | Merged: %3<br>"
+                       "Private Stripped: %4 | FC Desc: %5<br>"
+                       "Hover-Over: %6<br>"
+                       "Hover: %7")
+            .arg(pg_report.visible_feature_count)
+            .arg(pg_report.excluded_feature_count)
+            .arg(pg_report.merged_group_count)
+            .arg(pg_report.stripped_private_attribute_count)
+            .arg(pg_report.config.show_fc_descriptions ? QStringLiteral("ON") : QStringLiteral("OFF"))
+            .arg(pg_report.hover_over_active ? QStringLiteral("ON") : QStringLiteral("OFF"))
+            .arg(hover_txt.toHtmlEscaped()));
+    sum_lbl->setWordWrap(true);
+    sum_lay->addWidget(sum_lbl);
+    pg_cards_layout->addWidget(sum_card);
+
+    // Section 2: Sorted Pick Report Table
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("pg_card"));
+    tbl_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 6, 6, 6);
+    tbl_lay->setSpacing(4);
+    tbl_lay->addWidget(new QLabel(QStringLiteral("<b>Sorted Pick Report Table</b>")));
+
+    const int n = static_cast<int>(pg_report.entries.size());
+    if (n == 0) {
+      auto* none_lbl = new QLabel(QStringLiteral("No scenario loaded (--pick-governance-spec)."));
+      none_lbl->setWordWrap(true);
+      tbl_lay->addWidget(none_lbl);
+    } else {
+      auto* tbl = new QTableWidget(n, 4);
+      tbl->setHorizontalHeaderLabels({QStringLiteral("Prio"), QStringLiteral("Feature"),
+                                      QStringLiteral("Value"), QStringLiteral("Flags")});
+      tbl->verticalHeader()->setVisible(false);
+      tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+      tbl->setSelectionMode(QAbstractItemView::NoSelection);
+      tbl->setWordWrap(false);
+      tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+      tbl->horizontalHeader()->setStretchLastSection(true);
+      tbl->setColumnWidth(0, 44);
+      tbl->setColumnWidth(1, 86);
+      tbl->setColumnWidth(2, 74);
+      tbl->setColumnWidth(3, 62);
+      for (int r = 0; r < n; ++r) {
+        const auto& e = pg_report.entries[static_cast<std::size_t>(r)];
+        const QString prio = QStringLiteral("P%1/%2")
+                                 .arg(e.effective_display_plane_order)
+                                 .arg(e.effective_drawing_priority);
+        const QString fname = e.member_display_names.empty()
+                                  ? QString::fromUtf8(e.primary_id.c_str())
+                                  : QString::fromUtf8(e.member_display_names.front().c_str());
+        const QString val = e.attributes.empty()
+                                ? QStringLiteral("-")
+                                : QString::fromUtf8(e.attributes.front().formatted_value.c_str());
+        QStringList fl;
+        if (e.is_merged) fl << QStringLiteral("MRG");
+        if (e.has_no_symbol) fl << QStringLiteral("NS");
+        if (!e.associations.empty()) fl << QStringLiteral("A:%1").arg(e.associations.size());
+        if (!e.spatial_attributes.empty()) fl << QStringLiteral("S:%1").arg(e.spatial_attributes.size());
+        const QString flags = fl.isEmpty() ? QStringLiteral("-") : fl.join(QStringLiteral(" "));
+        tbl->setItem(r, 0, new QTableWidgetItem(prio));
+        tbl->setItem(r, 1, new QTableWidgetItem(fname));
+        tbl->setItem(r, 2, new QTableWidgetItem(val));
+        tbl->setItem(r, 3, new QTableWidgetItem(flags));
+        tbl->setRowHeight(r, 22);
+      }
+      const int tbl_h = tbl->horizontalHeader()->sizeHint().height() + 23 * n + 16;
+      tbl->setFixedHeight(std::min(360, std::max(72, tbl_h)));
+      tbl_lay->addWidget(tbl);
+    }
+    pg_cards_layout->addWidget(tbl_card);
+    pg_cards_layout->addStretch();
+    style_pg_panel();
+  };
+  auto relayout_pg_split = [split, layer_list, pg_panel]() {
+    if (!pg_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = pg_panel->maximumWidth() < 10000 ? pg_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes;
+    for (int k = 0; k < split->count(); ++k) sizes.append(0);
+    if (sizes.size() >= 3) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(pg_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(pg_close, &QPushButton::clicked, pg_panel,
+                   [pg_panel]() { pg_panel->setVisible(false); });
+  auto* pg_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Q")), &win);
+  QObject::connect(pg_shortcut, &QShortcut::activated, pg_panel,
+                   [pg_panel, refresh_pg_panel, relayout_pg_split, split]() {
+                     const bool show = !pg_panel->isVisible();
+                     if (show) refresh_pg_panel();
+                     pg_panel->setVisible(show);
+                     if (show) {
+                       relayout_pg_split();
+                       QTimer::singleShot(0, split, relayout_pg_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -8155,6 +8407,10 @@ int main(int argc, char** argv) {
       if (dl_panel->isVisible()) {
         refresh_dl_panel();
       }
+      style_pg_panel();
+      if (pg_panel->isVisible()) {
+        refresh_pg_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -8273,6 +8529,7 @@ int main(int argc, char** argv) {
     style_lang_panel();
     style_op_panel();
     style_dl_panel();
+    style_pg_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -9212,6 +9469,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_data_limits) {
     const std::string dump = s100::format_data_limits_text(dl_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (pg_loaded) {
+    refresh_pg_panel();
+    pg_panel->setVisible(true);
+    relayout_pg_split();
+    QTimer::singleShot(0, split, relayout_pg_split);
+  }
+  if (cli_dump_pick_governance) {
+    const std::string dump = s100::format_pick_governance_text(pg_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
