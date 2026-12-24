@@ -36,6 +36,7 @@
 #include "s100/interoperability_catalogue.hpp"
 #include "s100/language_packs.hpp"
 #include "s100/online_data_exchange.hpp"
+#include "s100/data_quality.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4037,6 +4038,8 @@ int main(int argc, char** argv) {
   bool cli_dump_langpack = false;
   QString cli_odx_spec;
   bool cli_dump_odx = false;
+  QString cli_dq_spec;
+  bool cli_dump_dq = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4792,6 +4795,18 @@ int main(int argc, char** argv) {
       cli_dump_odx = true;
       continue;
     }
+    if (a == "--dq-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --dq-spec requires <file>\n");
+        return 2;
+      }
+      cli_dq_spec = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-dq") {
+      cli_dump_dq = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -5354,6 +5369,24 @@ int main(int argc, char** argv) {
     odx_loaded = true;
   } else if (cli_dump_odx) {
     std::fprintf(stderr, "error: --dump-odx requires --odx-spec <file>\n");
+    return 2;
+  }
+  s100::DataQualitySpec dq_spec;
+  s100::DataQualityReport dq_report;
+  bool dq_loaded = false;
+  if (!cli_dq_spec.isEmpty()) {
+    std::string dq_err;
+    if (!s100::load_data_quality_spec(
+            std::filesystem::path(cli_dq_spec.toStdString()),
+            &dq_spec, &dq_err)) {
+      std::fprintf(stderr, "error: --dq-spec '%s': %s\n",
+                   cli_dq_spec.toUtf8().constData(), dq_err.c_str());
+      return 2;
+    }
+    dq_report = s100::evaluate_data_quality(dq_spec);
+    dq_loaded = true;
+  } else if (cli_dump_dq) {
+    std::fprintf(stderr, "error: --dump-dq requires --dq-spec <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -6716,6 +6749,43 @@ int main(int argc, char** argv) {
   }
   odx_panel->setVisible(false);
   split->addWidget(odx_panel);
+  auto* dq_panel = new QWidget;
+  dq_panel->setObjectName(QStringLiteral("dq_panel"));
+  dq_panel->setFixedWidth(320);
+  dq_panel->setAutoFillBackground(true);
+  dq_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* dq_layout = new QVBoxLayout(dq_panel);
+  dq_layout->setContentsMargins(6, 6, 6, 6);
+  dq_layout->setSpacing(6);
+  auto* dq_hdr_row = new QHBoxLayout;
+  auto* dq_title = new QLabel(QStringLiteral("<b>Data Quality Metadata</b>"));
+  auto* dq_close = new QPushButton(QStringLiteral("x"));
+  dq_close->setFixedSize(22, 22);
+  dq_hdr_row->addWidget(dq_title, 1);
+  dq_hdr_row->addWidget(dq_close, 0);
+  dq_layout->addLayout(dq_hdr_row);
+  auto* dq_summary = new QLabel(QStringLiteral("No scenario loaded"));
+  dq_summary->setWordWrap(true);
+  dq_layout->addWidget(dq_summary);
+  auto* dq_scroll = new QScrollArea;
+  dq_scroll->setWidgetResizable(true);
+  dq_scroll->setFrameShape(QFrame::NoFrame);
+  dq_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* dq_container = new QWidget;
+  auto* dq_cards_layout = new QVBoxLayout(dq_container);
+  dq_cards_layout->setContentsMargins(2, 2, 2, 2);
+  dq_cards_layout->setSpacing(8);
+  dq_cards_layout->addStretch();
+  dq_scroll->setWidget(dq_container);
+  dq_layout->addWidget(dq_scroll, 1);
+  if (QStyle* dq_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    dq_panel->setStyle(dq_fusion);
+    for (QWidget* w : dq_panel->findChildren<QWidget*>()) {
+      w->setStyle(dq_fusion);
+    }
+  }
+  dq_panel->setVisible(false);
+  split->addWidget(dq_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -11344,6 +11414,204 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_odx_split);
                      }
                    });
+  auto style_dq_panel = [&palette_name, dq_panel, dq_scroll, dq_container]() {
+    QString bg = QStringLiteral("#f5f7fa");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#e6ecf2");
+    QString fg = QStringLiteral("#1a1f26");
+    QString border = QStringLiteral("#c5cfd9");
+    if (palette_name == QLatin1String("Dusk")) {
+      bg = QStringLiteral("#2c3846");
+      card_bg = QStringLiteral("#354354");
+      tbl_bg = QStringLiteral("#2f3c4b");
+      hdr_bg = QStringLiteral("#3d4d60");
+      fg = QStringLiteral("#dce4ec");
+      border = QStringLiteral("#56697e");
+    } else if (palette_name == QLatin1String("Night")) {
+      bg = QStringLiteral("#141a22");
+      card_bg = QStringLiteral("#1b232e");
+      tbl_bg = QStringLiteral("#18202a");
+      hdr_bg = QStringLiteral("#222d3b");
+      fg = QStringLiteral("#c2cedb");
+      border = QStringLiteral("#344456");
+    }
+    const QString qss = QStringLiteral(
+        "#dq_panel { background-color: %1; color: %5; }"
+        "#dq_panel QLabel { color: %5; background: transparent; }"
+        "#dq_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#dq_panel QScrollArea, #dq_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#dq_panel QFrame#dq_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#dq_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#dq_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    dq_panel->setStyleSheet(qss);
+    QPalette dpal = dq_panel->palette();
+    dpal.setColor(QPalette::Window, QColor(bg));
+    dpal.setColor(QPalette::Base, QColor(tbl_bg));
+    dpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    dpal.setColor(QPalette::Button, QColor(card_bg));
+    dpal.setColor(QPalette::WindowText, QColor(fg));
+    dpal.setColor(QPalette::Text, QColor(fg));
+    dpal.setColor(QPalette::ButtonText, QColor(fg));
+    dq_panel->setPalette(dpal);
+    dq_panel->setAutoFillBackground(true);
+    dq_scroll->setPalette(dpal);
+    dq_scroll->setAutoFillBackground(true);
+    if (dq_scroll->viewport()) {
+      dq_scroll->viewport()->setPalette(dpal);
+      dq_scroll->viewport()->setAutoFillBackground(true);
+    }
+    dq_container->setPalette(dpal);
+    dq_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) dq_panel->setStyle(fusion);
+    for (QWidget* w : dq_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(dpal);
+    }
+  };
+  auto refresh_dq_panel = [&dq_spec, &dq_report, dq_summary, dq_cards_layout, style_dq_panel]() {
+    while (dq_cards_layout->count() > 0) {
+      QLayoutItem* item = dq_cards_layout->takeAt(0);
+      if (item->widget()) delete item->widget();
+      delete item;
+    }
+    const QString verdict_str =
+        dq_report.verdict == s100::DqVerdict::Conformant
+            ? QStringLiteral("CONFORMANT")
+            : (dq_report.verdict == s100::DqVerdict::Warning
+                   ? QStringLiteral("WARNING")
+                   : (dq_report.verdict == s100::DqVerdict::NonConformant
+                          ? QStringLiteral("NON_CONFORMANT")
+                          : QStringLiteral("INVALID")));
+    dq_summary->setText(QStringLiteral("Verdict: %1 | Elements: %2/%3 OK")
+                            .arg(verdict_str)
+                            .arg(dq_report.conformant_element_count)
+                            .arg(dq_report.total_elements));
+    // Card 1: Quality & Lineage Summary
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("dq_card"));
+    sum_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 6, 6, 6);
+    sum_lay->setSpacing(3);
+    sum_lay->addWidget(new QLabel(QStringLiteral("<b>Quality &amp; Lineage Summary</b>")));
+    auto add_line = [sum_lay](const QString& txt) {
+      auto* lb = new QLabel(txt);
+      lb->setWordWrap(true);
+      sum_lay->addWidget(lb);
+    };
+    QString scope_str = QStringLiteral("Dataset");
+    if (!dq_spec.records.empty()) {
+      switch (dq_spec.records.front().scope.level) {
+        case s100::DqScopeLevel::Dataset: scope_str = QStringLiteral("Dataset"); break;
+        case s100::DqScopeLevel::Series: scope_str = QStringLiteral("Series"); break;
+        case s100::DqScopeLevel::Feature: scope_str = QStringLiteral("Feature"); break;
+        case s100::DqScopeLevel::FeatureType: scope_str = QStringLiteral("FeatureType"); break;
+        case s100::DqScopeLevel::Attribute: scope_str = QStringLiteral("Attribute"); break;
+        case s100::DqScopeLevel::AttributeType: scope_str = QStringLiteral("AttributeType"); break;
+        case s100::DqScopeLevel::Tile: scope_str = QStringLiteral("Tile"); break;
+        case s100::DqScopeLevel::Model: scope_str = QStringLiteral("Model"); break;
+      }
+    }
+    add_line(QStringLiteral("Verdict: %1").arg(verdict_str));
+    add_line(QStringLiteral("Records: %1 | Scope: %2 | Lineage: %3")
+                 .arg(dq_report.total_records)
+                 .arg(scope_str)
+                 .arg(dq_report.lineage_count));
+    add_line(QStringLiteral("Elements: Conf=%1 | NonConf=%2")
+                 .arg(dq_report.conformant_element_count)
+                 .arg(dq_report.non_conformant_element_count));
+    add_line(QStringLiteral("Issues: Inv=%1 | NonConf=%2 | Warn=%3")
+                 .arg(dq_report.invalid_issue_count)
+                 .arg(dq_report.non_conformant_issue_count)
+                 .arg(dq_report.warning_issue_count));
+    dq_cards_layout->addWidget(sum_card);
+    // Card 2: Quality Elements & Results Table
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("dq_card"));
+    tbl_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 6, 6, 6);
+    tbl_lay->setSpacing(4);
+    tbl_lay->addWidget(new QLabel(QStringLiteral("<b>Quality Elements &amp; Results Table</b>")));
+    const int total_rows = static_cast<int>(dq_report.element_summaries.size());
+    auto* tbl = new QTableWidget(total_rows, 4);
+    tbl->setHorizontalHeaderLabels({QStringLiteral("Cat"), QStringLiteral("Measure"),
+                                    QStringLiteral("Result"), QStringLiteral("Status")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setColumnWidth(0, 62);
+    tbl->setColumnWidth(1, 74);
+    tbl->setColumnWidth(2, 78);
+    tbl->setColumnWidth(3, 56);
+    tbl->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    tbl->horizontalHeader()->setFixedHeight(22);
+    auto cat_short = [](s100::DqCategory c) -> QString {
+      switch (c) {
+        case s100::DqCategory::Completeness: return QStringLiteral("Complete");
+        case s100::DqCategory::LogicalConsistency: return QStringLiteral("Logical");
+        case s100::DqCategory::PositionalAccuracy: return QStringLiteral("Position");
+        case s100::DqCategory::TemporalAccuracy: return QStringLiteral("Temporal");
+        case s100::DqCategory::ThematicAccuracy: return QStringLiteral("Thematic");
+      }
+      return QStringLiteral("Quality");
+    };
+    auto st_short = [](s100::DqVerdict v) -> QString {
+      switch (v) {
+        case s100::DqVerdict::Conformant: return QStringLiteral("PASS");
+        case s100::DqVerdict::Warning: return QStringLiteral("WARN");
+        case s100::DqVerdict::NonConformant: return QStringLiteral("NONCONF");
+        case s100::DqVerdict::Invalid: return QStringLiteral("INVALID");
+      }
+      return QStringLiteral("PASS");
+    };
+    for (int r = 0; r < total_rows; ++r) {
+      const auto& es = dq_report.element_summaries[static_cast<std::size_t>(r)];
+      tbl->setItem(r, 0, new QTableWidgetItem(cat_short(es.category)));
+      tbl->setItem(r, 1, new QTableWidgetItem(QString::fromStdString(es.measure_label)));
+      tbl->setItem(r, 2, new QTableWidgetItem(QString::fromStdString(es.result_summary)));
+      tbl->setItem(r, 3, new QTableWidgetItem(st_short(es.status)));
+      tbl->setRowHeight(r, 20);
+    }
+    tbl->setFixedHeight(22 + total_rows * 20 + 4);
+    tbl_lay->addWidget(tbl);
+    dq_cards_layout->addWidget(tbl_card);
+    dq_cards_layout->addStretch();
+    style_dq_panel();
+  };
+  auto relayout_dq_split = [split, layer_list, dq_panel]() {
+    if (!dq_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = dq_panel->maximumWidth() < 10000 ? dq_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+      const int g_idx = split->indexOf(dq_panel);
+      if (g_idx >= 0 && g_idx < sizes.size()) sizes[g_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(dq_close, &QPushButton::clicked, dq_panel,
+                   [dq_panel]() { dq_panel->setVisible(false); });
+  auto* dq_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+J")), &win);
+  QObject::connect(dq_shortcut, &QShortcut::activated, dq_panel,
+                   [dq_panel, refresh_dq_panel, relayout_dq_split, split]() {
+                     const bool show = !dq_panel->isVisible();
+                     if (show) refresh_dq_panel();
+                     dq_panel->setVisible(show);
+                     if (show) {
+                       relayout_dq_split();
+                       QTimer::singleShot(0, split, relayout_dq_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -11724,6 +11992,10 @@ int main(int argc, char** argv) {
       if (odx_panel->isVisible()) {
         refresh_odx_panel();
       }
+      style_dq_panel();
+      if (dq_panel->isVisible()) {
+        refresh_dq_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -11854,6 +12126,7 @@ int main(int argc, char** argv) {
     style_ic_panel();
     style_lp_panel();
     style_odx_panel();
+    style_dq_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -12973,6 +13246,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_odx) {
     const std::string dump = s100::format_online_data_exchange_text(odx_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (dq_loaded) {
+    refresh_dq_panel();
+    dq_panel->setVisible(true);
+    relayout_dq_split();
+    QTimer::singleShot(0, split, relayout_dq_split);
+  }
+  if (cli_dump_dq) {
+    const std::string dump = s100::format_data_quality_text(dq_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&

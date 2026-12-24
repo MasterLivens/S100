@@ -160,6 +160,7 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_interoperability_catalogue$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_language_packs$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_online_data_exchange$"
+          ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_data_quality$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen

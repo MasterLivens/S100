@@ -97,6 +97,7 @@ add_library(s100_core
   src/core/interoperability_catalogue.cpp
   src/core/language_packs.cpp
   src/core/online_data_exchange.cpp
+  src/core/data_quality.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -343,6 +344,10 @@ add_test(NAME s100_language_packs COMMAND $<TARGET_FILE:s100_language_packs_test
 add_executable(s100_online_data_exchange_tests tests/test_online_data_exchange.cpp)
 target_link_libraries(s100_online_data_exchange_tests PRIVATE s100_core)
 add_test(NAME s100_online_data_exchange COMMAND $<TARGET_FILE:s100_online_data_exchange_tests>)
+
+add_executable(s100_data_quality_tests tests/test_data_quality.cpp)
+target_link_libraries(s100_data_quality_tests PRIVATE s100_core)
+add_test(NAME s100_data_quality COMMAND $<TARGET_FILE:s100_data_quality_tests>)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -771,6 +776,13 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_online_data_exchange
     COMMAND $<TARGET_FILE:s100_viewer_online_data_exchange_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_online_data_exchange PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
+    TIMEOUT 120)
+  add_executable(s100_viewer_data_quality_tests tests/test_viewer_data_quality.cpp)
+  target_link_libraries(s100_viewer_data_quality_tests PRIVATE Qt6::Widgets)
+  add_test(NAME viewer_data_quality
+    COMMAND $<TARGET_FILE:s100_viewer_data_quality_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_data_quality PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare
