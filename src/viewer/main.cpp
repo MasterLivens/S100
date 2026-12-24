@@ -32,6 +32,7 @@
 #include "s100/physical_display.hpp"
 #include "s100/manual_update_catalogue.hpp"
 #include "s100/display_controls.hpp"
+#include "s100/dataset_updating.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4025,6 +4026,8 @@ int main(int argc, char** argv) {
   bool cli_dump_manual_upd = false;
   QString cli_disp_ctrl_spec;
   bool cli_dump_disp_ctrl = false;
+  QString cli_ds_upd_spec;
+  bool cli_dump_ds_upd = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4561,6 +4564,14 @@ int main(int argc, char** argv) {
       cli_disp_ctrl_spec = QString::fromLocal8Bit(argv[++i]);
     } else if (a == "--dump-display-controls") {
       cli_dump_disp_ctrl = true;
+    } else if (a == "--dataset-updating-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --dataset-updating-spec requires <file>\n");
+        return 2;
+      }
+      cli_ds_upd_spec = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--dump-dataset-updating") {
+      cli_dump_ds_upd = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -5025,6 +5036,24 @@ int main(int argc, char** argv) {
     dc_loaded = true;
   } else if (cli_dump_disp_ctrl) {
     std::fprintf(stderr, "error: --dump-display-controls requires --display-controls-spec <file>\n");
+    return 2;
+  }
+  s100::DatasetUpdatingReport du_report;
+  bool du_loaded = false;
+  if (!cli_ds_upd_spec.isEmpty()) {
+    s100::DatasetUpdatingSpec du_spec;
+    std::string du_err;
+    if (!s100::load_dataset_updating_spec(
+            std::filesystem::path(cli_ds_upd_spec.toStdString()),
+            &du_spec, &du_err)) {
+      std::fprintf(stderr, "error: --dataset-updating-spec '%s': %s\n",
+                   cli_ds_upd_spec.toUtf8().constData(), du_err.c_str());
+      return 2;
+    }
+    du_report = s100::evaluate_dataset_updating(du_spec);
+    du_loaded = true;
+  } else if (cli_dump_ds_upd) {
+    std::fprintf(stderr, "error: --dump-dataset-updating requires --dataset-updating-spec <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -6239,6 +6268,43 @@ int main(int argc, char** argv) {
   }
   dc_panel->setVisible(false);
   split->addWidget(dc_panel);
+  auto* du_panel = new QWidget;
+  du_panel->setObjectName(QStringLiteral("du_panel"));
+  du_panel->setFixedWidth(320);
+  du_panel->setAutoFillBackground(true);
+  du_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* du_layout = new QVBoxLayout(du_panel);
+  du_layout->setContentsMargins(6, 6, 6, 6);
+  du_layout->setSpacing(6);
+  auto* du_hdr_row = new QHBoxLayout;
+  auto* du_title = new QLabel(QStringLiteral("<b>Dataset Updating</b>"));
+  auto* du_close = new QPushButton(QStringLiteral("x"));
+  du_close->setFixedSize(22, 22);
+  du_hdr_row->addWidget(du_title, 1);
+  du_hdr_row->addWidget(du_close, 0);
+  du_layout->addLayout(du_hdr_row);
+  auto* du_summary = new QLabel(QStringLiteral("No scenario loaded"));
+  du_summary->setWordWrap(true);
+  du_layout->addWidget(du_summary);
+  auto* du_scroll = new QScrollArea;
+  du_scroll->setWidgetResizable(true);
+  du_scroll->setFrameShape(QFrame::NoFrame);
+  du_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* du_container = new QWidget;
+  auto* du_cards_layout = new QVBoxLayout(du_container);
+  du_cards_layout->setContentsMargins(2, 2, 2, 2);
+  du_cards_layout->setSpacing(8);
+  du_cards_layout->addStretch();
+  du_scroll->setWidget(du_container);
+  du_layout->addWidget(du_scroll, 1);
+  if (QStyle* du_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    du_panel->setStyle(du_fusion);
+    for (QWidget* w : du_panel->findChildren<QWidget*>()) {
+      w->setStyle(du_fusion);
+    }
+  }
+  du_panel->setVisible(false);
+  split->addWidget(du_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -10039,6 +10105,202 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_dc_split);
                      }
                    });
+  auto style_du_panel = [&palette_name, du_panel, du_scroll, du_container]() {
+    QString bg = QStringLiteral("#f5f7fa");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#e6ecf2");
+    QString fg = QStringLiteral("#1a1f26");
+    QString border = QStringLiteral("#c5cfd9");
+    if (palette_name == QLatin1String("Dusk")) {
+      bg = QStringLiteral("#2c3846");
+      card_bg = QStringLiteral("#354354");
+      tbl_bg = QStringLiteral("#2f3c4b");
+      hdr_bg = QStringLiteral("#3d4d60");
+      fg = QStringLiteral("#dce4ec");
+      border = QStringLiteral("#56697e");
+    } else if (palette_name == QLatin1String("Night")) {
+      bg = QStringLiteral("#141a22");
+      card_bg = QStringLiteral("#1b232e");
+      tbl_bg = QStringLiteral("#18202a");
+      hdr_bg = QStringLiteral("#222d3b");
+      fg = QStringLiteral("#c2cedb");
+      border = QStringLiteral("#344456");
+    }
+    const QString qss = QStringLiteral(
+        "#du_panel { background-color: %1; color: %5; }"
+        "#du_panel QLabel { color: %5; background: transparent; }"
+        "#du_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#du_panel QScrollArea, #du_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#du_panel QFrame#du_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#du_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#du_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    du_panel->setStyleSheet(qss);
+    QPalette upal = du_panel->palette();
+    upal.setColor(QPalette::Window, QColor(bg));
+    upal.setColor(QPalette::Base, QColor(tbl_bg));
+    upal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    upal.setColor(QPalette::Button, QColor(card_bg));
+    upal.setColor(QPalette::WindowText, QColor(fg));
+    upal.setColor(QPalette::Text, QColor(fg));
+    upal.setColor(QPalette::ButtonText, QColor(fg));
+    du_panel->setPalette(upal);
+    du_panel->setAutoFillBackground(true);
+    du_scroll->setPalette(upal);
+    du_scroll->setAutoFillBackground(true);
+    if (du_scroll->viewport()) {
+      du_scroll->viewport()->setPalette(upal);
+      du_scroll->viewport()->setAutoFillBackground(true);
+    }
+    du_container->setPalette(upal);
+    du_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) du_panel->setStyle(fusion);
+    for (QWidget* w : du_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(upal);
+    }
+  };
+  auto refresh_du_panel = [&du_report, du_summary, du_cards_layout, style_du_panel]() {
+    while (du_cards_layout->count() > 0) {
+      QLayoutItem* item = du_cards_layout->takeAt(0);
+      if (item->widget()) delete item->widget();
+      delete item;
+    }
+    const QString verdict_str =
+        du_report.verdict == s100::DatasetUpdatingVerdict::Pass
+            ? QStringLiteral("PASS")
+            : (du_report.verdict == s100::DatasetUpdatingVerdict::PassWithNotices
+                   ? QStringLiteral("PASS_WITH_NOTICES")
+                   : QStringLiteral("ATTENTION_REQUIRED"));
+    du_summary->setText(QStringLiteral("Applied: %1 | Rej: %2 | Disc: %3")
+                            .arg(du_report.applied_count)
+                            .arg(du_report.rejected_count)
+                            .arg(du_report.discarded_count));
+    // Card 1: Updating Governance Summary
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("du_card"));
+    sum_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 6, 6, 6);
+    sum_lay->setSpacing(3);
+    sum_lay->addWidget(new QLabel(QStringLiteral("<b>Updating Governance Summary</b>")));
+    auto add_line = [sum_lay](const QString& txt) {
+      auto* lb = new QLabel(txt);
+      lb->setWordWrap(true);
+      sum_lay->addWidget(lb);
+    };
+    add_line(QStringLiteral("Verdict: %1").arg(verdict_str));
+    add_line(QStringLiteral("Counts: App=%1 | Rej=%2 | Disc=%3 | Canc=%4")
+                 .arg(du_report.applied_count)
+                 .arg(du_report.rejected_count)
+                 .arg(du_report.discarded_count)
+                 .arg(du_report.cancelled_count));
+    add_line(QStringLiteral("Status: %1")
+                 .arg(du_report.not_up_to_date_indication
+                          ? QString::fromStdString(du_report.not_up_to_date_text)
+                          : QStringLiteral("Chart information up to date")));
+    add_line(QStringLiteral("Cancel Policy: %1 (%2 notice)")
+                 .arg(du_report.cancelled_policy == s100::CancelledDatasetPolicy::BlockView
+                          ? QStringLiteral("BlockView")
+                          : QStringLiteral("ViewWithWarning"))
+                 .arg(du_report.cancelled_notices.size()));
+    add_line(QStringLiteral("SECOM: %1/%2 Sel | %3 Act | %4 Ack")
+                 .arg(du_report.secom_selected_services)
+                 .arg(du_report.secom_total_services)
+                 .arg(du_report.secom_active_subscriptions)
+                 .arg(du_report.secom_receipt_acks.size()));
+    du_cards_layout->addWidget(sum_card);
+    // Card 2: Update Log & Authority Summary Table
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("du_card"));
+    tbl_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 6, 6, 6);
+    tbl_lay->setSpacing(4);
+    tbl_lay->addWidget(new QLabel(QStringLiteral("<b>Update Log &amp; Authority Summary</b>")));
+    const int nrows = static_cast<int>(du_report.log_entries.size());
+    auto* tbl = new QTableWidget(nrows, 4);
+    tbl->setHorizontalHeaderLabels({QStringLiteral("Dataset"), QStringLiteral("Ed/U"),
+                                    QStringLiteral("Type"), QStringLiteral("Result")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setColumnWidth(0, 96);
+    tbl->setColumnWidth(1, 38);
+    tbl->setColumnWidth(2, 42);
+    tbl->setColumnWidth(3, 94);
+    tbl->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    tbl->horizontalHeader()->setFixedHeight(22);
+    auto disp_short = [](s100::UpdateDisposition d) -> QString {
+      switch (d) {
+        case s100::UpdateDisposition::Applied: return QStringLiteral("APPLIED");
+        case s100::UpdateDisposition::RejectedAuthIntegrity: return QStringLiteral("AUTH FAIL");
+        case s100::UpdateDisposition::RejectedSequenceGap: return QStringLiteral("SEQ GAP");
+        case s100::UpdateDisposition::RejectedDuplicateOrStale: return QStringLiteral("DUP/STALE");
+        case s100::UpdateDisposition::DiscardedNotInSysdb: return QStringLiteral("DISCARD");
+        case s100::UpdateDisposition::CancelledBlocked: return QStringLiteral("CANC-BLK");
+        case s100::UpdateDisposition::CancelledViewWithWarning: return QStringLiteral("CANC-WARN");
+      }
+      return QStringLiteral("OTHER");
+    };
+    for (int r = 0; r < nrows; ++r) {
+      const auto& le = du_report.log_entries[static_cast<std::size_t>(r)];
+      tbl->setItem(r, 0, new QTableWidgetItem(QString::fromStdString(le.dataset_id)));
+      tbl->setItem(r, 1, new QTableWidgetItem(QStringLiteral("%1/%2").arg(le.edition_number).arg(le.update_number)));
+      tbl->setItem(r, 2, new QTableWidgetItem(le.application_type == s100::UpdateApplicationType::Automatic ? QStringLiteral("Auto") : QStringLiteral("Man")));
+      tbl->setItem(r, 3, new QTableWidgetItem(disp_short(le.disposition)));
+      tbl->setRowHeight(r, 20);
+    }
+    tbl->setFixedHeight(22 + nrows * 20 + 4);
+    tbl_lay->addWidget(tbl);
+    if (!du_report.authority_summaries.empty()) {
+      QStringList parts;
+      for (const auto& asr : du_report.authority_summaries) {
+        parts << QStringLiteral("%1 (%2 ds, %3 upd)")
+                     .arg(QString::fromStdString(asr.issuing_authority))
+                     .arg(asr.affected_datasets.size())
+                     .arg(asr.update_numbers.size());
+      }
+      auto* auth_lbl = new QLabel(QStringLiteral("Authorities: ") + parts.join(QStringLiteral("; ")));
+      auth_lbl->setWordWrap(true);
+      tbl_lay->addWidget(auth_lbl);
+    }
+    du_cards_layout->addWidget(tbl_card);
+    du_cards_layout->addStretch();
+    style_du_panel();
+  };
+  auto relayout_du_split = [split, layer_list, du_panel]() {
+    if (!du_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = du_panel->maximumWidth() < 10000 ? du_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+      const int u_idx = split->indexOf(du_panel);
+      if (u_idx >= 0 && u_idx < sizes.size()) sizes[u_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(du_close, &QPushButton::clicked, du_panel,
+                   [du_panel]() { du_panel->setVisible(false); });
+  auto* du_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+U")), &win);
+  QObject::connect(du_shortcut, &QShortcut::activated, du_panel,
+                   [du_panel, refresh_du_panel, relayout_du_split, split]() {
+                     const bool show = !du_panel->isVisible();
+                     if (show) refresh_du_panel();
+                     du_panel->setVisible(show);
+                     if (show) {
+                       relayout_du_split();
+                       QTimer::singleShot(0, split, relayout_du_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -10403,6 +10665,10 @@ int main(int argc, char** argv) {
       if (dc_panel->isVisible()) {
         refresh_dc_panel();
       }
+      style_du_panel();
+      if (du_panel->isVisible()) {
+        refresh_du_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -10529,6 +10795,7 @@ int main(int argc, char** argv) {
     style_pd_panel();
     style_mu_panel();
     style_dc_panel();
+    style_du_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -11588,6 +11855,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_disp_ctrl) {
     const std::string dump = s100::format_display_controls_text(dc_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (du_loaded) {
+    refresh_du_panel();
+    du_panel->setVisible(true);
+    relayout_du_split();
+    QTimer::singleShot(0, split, relayout_du_split);
+  }
+  if (cli_dump_ds_upd) {
+    const std::string dump = s100::format_dataset_updating_text(du_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
