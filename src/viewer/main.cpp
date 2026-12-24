@@ -30,6 +30,7 @@
 #include "s100/import_sse.hpp"
 #include "s100/colour_tolerance.hpp"
 #include "s100/physical_display.hpp"
+#include "s100/manual_update_catalogue.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4019,6 +4020,8 @@ int main(int argc, char** argv) {
   bool cli_dump_colour_tol = false;
   QString cli_phys_disp_spec;
   bool cli_dump_phys_disp = false;
+  QString cli_manual_upd_spec;
+  bool cli_dump_manual_upd = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4539,6 +4542,14 @@ int main(int argc, char** argv) {
       cli_phys_disp_spec = QString::fromLocal8Bit(argv[++i]);
     } else if (a == "--dump-physical-display") {
       cli_dump_phys_disp = true;
+    } else if (a == "--manual-updates-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --manual-updates-spec requires <file>\n");
+        return 2;
+      }
+      cli_manual_upd_spec = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--dump-manual-updates") {
+      cli_dump_manual_upd = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4967,6 +4978,24 @@ int main(int argc, char** argv) {
     pd_loaded = true;
   } else if (cli_dump_phys_disp) {
     std::fprintf(stderr, "error: --dump-physical-display requires --physical-display-spec <file>\n");
+    return 2;
+  }
+  s100::ManualUpdatesReport mu_report;
+  bool mu_loaded = false;
+  if (!cli_manual_upd_spec.isEmpty()) {
+    s100::ManualUpdatesScenario mu_scenario;
+    std::string mu_err;
+    if (!s100::load_manual_updates_spec_file(
+            std::filesystem::path(cli_manual_upd_spec.toStdString()),
+            &mu_scenario, &mu_err) ||
+        !s100::evaluate_manual_updates(mu_scenario, &mu_report, &mu_err)) {
+      std::fprintf(stderr, "error: --manual-updates-spec '%s': %s\n",
+                   cli_manual_upd_spec.toUtf8().constData(), mu_err.c_str());
+      return 2;
+    }
+    mu_loaded = true;
+  } else if (cli_dump_manual_upd) {
+    std::fprintf(stderr, "error: --dump-manual-updates requires --manual-updates-spec <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -6107,6 +6136,43 @@ int main(int argc, char** argv) {
   }
   pd_panel->setVisible(false);
   split->addWidget(pd_panel);
+  auto* mu_panel = new QWidget;
+  mu_panel->setObjectName(QStringLiteral("mu_panel"));
+  mu_panel->setFixedWidth(320);
+  mu_panel->setAutoFillBackground(true);
+  mu_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* mu_layout = new QVBoxLayout(mu_panel);
+  mu_layout->setContentsMargins(6, 6, 6, 6);
+  mu_layout->setSpacing(6);
+  auto* mu_hdr_row = new QHBoxLayout;
+  auto* mu_title = new QLabel(QStringLiteral("<b>Manual Updates</b>"));
+  auto* mu_close = new QPushButton(QStringLiteral("x"));
+  mu_close->setFixedSize(22, 22);
+  mu_hdr_row->addWidget(mu_title, 1);
+  mu_hdr_row->addWidget(mu_close, 0);
+  mu_layout->addLayout(mu_hdr_row);
+  auto* mu_summary = new QLabel(QStringLiteral("No scenario loaded"));
+  mu_summary->setWordWrap(true);
+  mu_layout->addWidget(mu_summary);
+  auto* mu_scroll = new QScrollArea;
+  mu_scroll->setWidgetResizable(true);
+  mu_scroll->setFrameShape(QFrame::NoFrame);
+  mu_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* mu_container = new QWidget;
+  auto* mu_cards_layout = new QVBoxLayout(mu_container);
+  mu_cards_layout->setContentsMargins(2, 2, 2, 2);
+  mu_cards_layout->setSpacing(8);
+  mu_cards_layout->addStretch();
+  mu_scroll->setWidget(mu_container);
+  mu_layout->addWidget(mu_scroll, 1);
+  if (QStyle* mu_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    mu_panel->setStyle(mu_fusion);
+    for (QWidget* w : mu_panel->findChildren<QWidget*>()) {
+      w->setStyle(mu_fusion);
+    }
+  }
+  mu_panel->setVisible(false);
+  split->addWidget(mu_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -9472,6 +9538,212 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_pd_split);
                      }
                    });
+  auto style_mu_panel = [&palette_name, mu_panel, mu_scroll, mu_container]() {
+    QString bg = QStringLiteral("#eef2f6");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#dde6f0");
+    QString fg = QStringLiteral("#182028");
+    QString bd = QStringLiteral("#8fa0b2");
+    if (palette_name.compare(QStringLiteral("Dusk"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#2c3846");
+      card_bg = QStringLiteral("#364556");
+      tbl_bg = QStringLiteral("#2f3d4c");
+      hdr_bg = QStringLiteral("#3f5064");
+      fg = QStringLiteral("#e2eaf2");
+      bd = QStringLiteral("#5c7086");
+    } else if (palette_name.compare(QStringLiteral("Night"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#10161d");
+      card_bg = QStringLiteral("#161f29");
+      tbl_bg = QStringLiteral("#121a22");
+      hdr_bg = QStringLiteral("#1d2834");
+      fg = QStringLiteral("#c4d2e0");
+      bd = QStringLiteral("#344557");
+    }
+    const QString qss = QStringLiteral(
+        "#mu_panel { background-color: %1; color: %5; }"
+        "#mu_panel QLabel { color: %5; background: transparent; }"
+        "#mu_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#mu_panel QScrollArea, #mu_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#mu_panel QFrame#mu_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#mu_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#mu_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, bd);
+    mu_panel->setStyleSheet(qss);
+    QPalette mpal = mu_panel->palette();
+    mpal.setColor(QPalette::Window, QColor(bg));
+    mpal.setColor(QPalette::Base, QColor(tbl_bg));
+    mpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    mpal.setColor(QPalette::Button, QColor(card_bg));
+    mpal.setColor(QPalette::WindowText, QColor(fg));
+    mpal.setColor(QPalette::Text, QColor(fg));
+    mpal.setColor(QPalette::ButtonText, QColor(fg));
+    mu_panel->setPalette(mpal);
+    mu_panel->setAutoFillBackground(true);
+    if (mu_scroll && mu_scroll->viewport()) {
+      mu_scroll->setPalette(mpal);
+      mu_scroll->viewport()->setPalette(mpal);
+      mu_scroll->viewport()->setAutoFillBackground(true);
+    }
+    if (mu_container) {
+      mu_container->setPalette(mpal);
+      mu_container->setAutoFillBackground(true);
+    }
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) mu_panel->setStyle(fusion);
+    for (QWidget* w : mu_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(mpal);
+    }
+  };
+  auto refresh_mu_panel = [&mu_report, mu_summary, mu_cards_layout, style_mu_panel]() {
+    while (mu_cards_layout->count() > 0) {
+      QLayoutItem* item = mu_cards_layout->takeAt(0);
+      if (item->widget()) item->widget()->deleteLater();
+      delete item;
+    }
+    auto make_card = [&]() {
+      auto* card = new QFrame;
+      card->setObjectName(QStringLiteral("mu_card"));
+      card->setFrameShape(QFrame::StyledPanel);
+      card->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
+      auto* cl = new QVBoxLayout(card);
+      cl->setContentsMargins(6, 5, 6, 5);
+      cl->setSpacing(3);
+      return std::make_pair(card, cl);
+    };
+    auto act_short = [](s100::ManualUpdateAction a) -> QString {
+      switch (a) {
+        case s100::ManualUpdateAction::Add: return QStringLiteral("ADD");
+        case s100::ManualUpdateAction::Delete: return QStringLiteral("DEL");
+        case s100::ManualUpdateAction::Modify: return QStringLiteral("MOD");
+      }
+      return QStringLiteral("ADD");
+    };
+    auto alert_short = [](s100::ManualUpdateAlertLevel lvl) -> QString {
+      switch (lvl) {
+        case s100::ManualUpdateAlertLevel::None: return QStringLiteral("NONE");
+        case s100::ManualUpdateAlertLevel::Indication: return QStringLiteral("IND");
+        case s100::ManualUpdateAlertLevel::Warning: return QStringLiteral("WARN");
+        case s100::ManualUpdateAlertLevel::Alarm: return QStringLiteral("ALARM");
+      }
+      return QStringLiteral("NONE");
+    };
+
+    mu_summary->setText(
+        QStringLiteral("Active: %1 | Arch: %2 | Alarm: %3")
+            .arg(mu_report.active_count)
+            .arg(mu_report.archived_count)
+            .arg(mu_report.alarm_count));
+
+    // Card 1: Manual Updates Summary
+    {
+      auto [card, cl] = make_card();
+      cl->addWidget(new QLabel(QStringLiteral("<b>Manual Updates Summary</b>")));
+      auto* l1 = new QLabel(
+          QStringLiteral("Catalogue: %1 Symbols (8P/3C/3S)")
+              .arg(mu_report.catalogue_symbol_count));
+      l1->setWordWrap(true);
+      cl->addWidget(l1);
+      auto* l2 = new QLabel(
+          QStringLiteral("Safety Contour: %1 m | ENC: Preserved")
+              .arg(mu_report.safety_contour_m, 0, 'f', 1));
+      l2->setWordWrap(true);
+      cl->addWidget(l2);
+      auto* l3 = new QLabel(
+          QStringLiteral("Active: %1 | Archived: %2 | Valid: %3/%4")
+              .arg(mu_report.active_count)
+              .arg(mu_report.archived_count)
+              .arg(mu_report.valid_count)
+              .arg(mu_report.total_count));
+      l3->setWordWrap(true);
+      cl->addWidget(l3);
+      auto* l4 = new QLabel(
+          QStringLiteral("Alerts: Alarm=%1 | Warn=%2 | Ind=%3")
+              .arg(mu_report.alarm_count)
+              .arg(mu_report.warning_count)
+              .arg(mu_report.indication_count));
+      l4->setWordWrap(true);
+      cl->addWidget(l4);
+      mu_cards_layout->addWidget(card);
+    }
+
+    // Card 2: Updates & Alerts Table
+    {
+      auto [card, cl] = make_card();
+      cl->addWidget(new QLabel(QStringLiteral("<b>Updates &amp; Alerts Table</b>")));
+      if (mu_report.results.empty()) {
+        cl->addWidget(new QLabel(QStringLiteral("No manual updates loaded.")));
+      } else {
+        auto* tbl = new QTableWidget(static_cast<int>(mu_report.results.size()), 5);
+        tbl->setHorizontalHeaderLabels({QStringLiteral("ID"), QStringLiteral("Act"),
+                                        QStringLiteral("Symbol"), QStringLiteral("Alert"),
+                                        QStringLiteral("Status")});
+        tbl->verticalHeader()->setVisible(false);
+        tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        tbl->setSelectionMode(QAbstractItemView::NoSelection);
+        tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        tbl->setColumnWidth(0, 44);
+        tbl->setColumnWidth(1, 32);
+        tbl->setColumnWidth(2, 92);
+        tbl->setColumnWidth(3, 46);
+        tbl->setColumnWidth(4, 56);
+        for (int r = 0; r < static_cast<int>(mu_report.results.size()); ++r) {
+          const auto& entry = mu_report.results[r];
+          tbl->setRowHeight(r, 22);
+          const QString sym_txt = entry.resolved_symbol_name.empty()
+                                      ? QString::fromStdString(entry.spec.symbol_key)
+                                      : QString::fromStdString(entry.resolved_symbol_name);
+          const QString st_txt = !entry.valid
+                                     ? QStringLiteral("INVALID")
+                                     : (entry.spec.archived ? QStringLiteral("ARCH")
+                                                            : QStringLiteral("ACTIVE"));
+          tbl->setItem(r, 0, new QTableWidgetItem(QString::fromStdString(entry.spec.id)));
+          tbl->setItem(r, 1, new QTableWidgetItem(act_short(entry.spec.action)));
+          tbl->setItem(r, 2, new QTableWidgetItem(sym_txt));
+          tbl->setItem(r, 3, new QTableWidgetItem(alert_short(entry.alert_level)));
+          tbl->setItem(r, 4, new QTableWidgetItem(st_txt));
+        }
+        const int total_h = 26 + static_cast<int>(mu_report.results.size()) * 22 + 4;
+        tbl->setFixedHeight(std::min(total_h, 240));
+        cl->addWidget(tbl);
+      }
+      mu_cards_layout->addWidget(card);
+    }
+
+    mu_cards_layout->addStretch();
+    style_mu_panel();
+  };
+  auto relayout_mu_split = [split, layer_list, mu_panel]() {
+    if (!mu_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->isVisible() ? 220 : 0;
+    const int rw = mu_panel->maximumWidth() < 10000 ? mu_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes;
+    for (int k = 0; k < split->count(); ++k) sizes.append(0);
+    if (sizes.size() >= 3) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int m_idx = split->indexOf(mu_panel);
+      if (m_idx >= 0 && m_idx < sizes.size()) sizes[m_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(mu_close, &QPushButton::clicked, mu_panel,
+                   [mu_panel]() { mu_panel->setVisible(false); });
+  auto* mu_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+M")), &win);
+  QObject::connect(mu_shortcut, &QShortcut::activated, mu_panel,
+                   [mu_panel, refresh_mu_panel, relayout_mu_split, split]() {
+                     const bool show = !mu_panel->isVisible();
+                     if (show) refresh_mu_panel();
+                     mu_panel->setVisible(show);
+                     if (show) {
+                       relayout_mu_split();
+                       QTimer::singleShot(0, split, relayout_mu_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -9828,6 +10100,10 @@ int main(int argc, char** argv) {
       if (pd_panel->isVisible()) {
         refresh_pd_panel();
       }
+      style_mu_panel();
+      if (mu_panel->isVisible()) {
+        refresh_mu_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -9952,6 +10228,7 @@ int main(int argc, char** argv) {
     style_isse_panel();
     style_ct_panel();
     style_pd_panel();
+    style_mu_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -10981,6 +11258,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_phys_disp) {
     const std::string dump = s100::format_physical_display_text(pd_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (mu_loaded) {
+    refresh_mu_panel();
+    mu_panel->setVisible(true);
+    relayout_mu_split();
+    QTimer::singleShot(0, split, relayout_mu_split);
+  }
+  if (cli_dump_manual_upd) {
+    const std::string dump = s100::format_manual_updates_text(mu_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
