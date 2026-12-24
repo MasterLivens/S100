@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-IMPORT-SSE` 已正式 Closed（`3ed50ae` + CI [51505302782](https://github.com/MasterLivens/S100/actions/runs/51505302782) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-COLOUR-TOLERANCE`**（S-98 §19.3.6 CIE 1976 `L*u*v*` 色度转换公差、Table 7 例外与仪器化校准验证按需面板，含 4 场景截图门禁）。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-COLOUR-TOLERANCE` 已正式 Closed（`23a5234` + CI [51508689366](https://github.com/MasterLivens/S100/actions/runs/51508689366) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-PHYSICAL-DISPLAY`**（S-98 §19.1 & §10.1.2–§10.1.3 物理显示合规、最小分辨率/符号像素下限、缩放尺寸守恒与重绘时间门禁按需面板，含 4 场景截图门禁）。
 
 ## 1. 负责人与角色
 
@@ -10,7 +10,7 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **`IHO-S100-COLOUR-TOLERANCE`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`colour-tolerance-contract.md`](colour-tolerance-contract.md)。CTest **`s100_colour_tolerance`** + **`viewer_colour_tolerance`**。 |
+| 当前 Active | **`IHO-S100-PHYSICAL-DISPLAY`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`physical-display-contract.md`](physical-display-contract.md)。CTest **`s100_physical_display`** + **`viewer_physical_display`**。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
@@ -18,21 +18,21 @@
 | 项 | 值 |
 |----|----|
 | 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2026-12-24 12:17（Asia/Shanghai） |
-| 分支 | 本地 `arch-docs`（`IHO-S100-COLOUR-TOLERANCE` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
-| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-colour-tolerance/BRIEF.md` 冻结 `IHO-S100-COLOUR-TOLERANCE` 合同并同步 3 份核心文档（同时补录 `IHO-S100-IMPORT-SSE` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
+| 记录时间 | 2026-12-24 12:40（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（`IHO-S100-PHYSICAL-DISPLAY` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
+| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-physical-display/BRIEF.md` 冻结 `IHO-S100-PHYSICAL-DISPLAY` 合同并同步 3 份核心文档（同时补录 `IHO-S100-COLOUR-TOLERANCE` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-24 12:17（Asia/Shanghai）对账：远端 `main` 现为 `3ed50ae`（`IHO-S100-IMPORT-SSE` 正式 Closed，CI 双绿）。本 Open 合同基于 `3ed50ae` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
+以下为 2026-12-24 12:40（Asia/Shanghai）对账：远端 `main` 现为 `23a5234`（`IHO-S100-COLOUR-TOLERANCE` 正式 Closed，CI 双绿）。本 Open 合同基于 `23a5234` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `3ed50aefafe46a767157112955dd324e557b4e02`（`IHO-S100-IMPORT-SSE` 合同+代码+测试+CI 合并交付）。CI [51505302782](https://github.com/MasterLivens/S100/actions/runs/51505302782) Ubuntu+Win 双绿（2026-12-24 12:09:27 / 12:10:52 Asia/Shanghai；Ubuntu 109/109，Windows 73/73 + 31 viewer tests = 104/104，均含 `s100_import_sse` 与 `viewer_import_sse` Passed）。 |
+| 远端 `origin/main` | `23a5234f199d55b8e169236e7f2d25679493ff5f`（`IHO-S100-COLOUR-TOLERANCE` 合同+代码+测试+CI 合并交付）。CI [51508689366](https://github.com/MasterLivens/S100/actions/runs/51508689366) Ubuntu+Win 双绿（2026-12-24 12:33:10 / 12:35:03 Asia/Shanghai；Ubuntu 111/111，Windows 74/74 + 32 viewer tests = 106/106，均含 `s100_colour_tolerance` 与 `viewer_colour_tolerance` Passed）。 |
 | FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
-| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `3ed50ae`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
-| 前序 Closed | **`IHO-S100-IMPORT-SSE`**（`3ed50ae`）。**`IHO-S100-CHECK-AREA-EXT`**（`1cfd523`）。**`IHO-S100-WLA-ROUTE`**（`a3e7fa7`）。**`IHO-S100-PICK-GOVERNANCE`**（`c28243e`）。**`IHO-S100-DATA-LIMITS`**（`21428a1`）。**`IHO-S100-OFFICIAL-PRIORITY`**（`87d73f9`）。**`IHO-S100-LANGUAGE-SELECTION`**（`3803ddb`）。**`IHO-S100-DUAL-FUEL`**（`0e0f6ae`）。**`IHO-S100-PROJECTED-DATA`**（`1ec8048`）。**`IHO-S100-DATASET-OVERLAPS`**（`ad5b844`）。**`IHO-S100-CONTEXT-PARAMETERS`**（`8308478`）。**`IHO-S100-CATALOGUE-REGISTRY`**（`e23f742`）。**`IHO-S100-TIDAL-STREAM-PANEL`**（`7270fc4`）。**`IHO-S100-SUPPORT-FILES`**（`f1626a5`）。**`IHO-S100-DISPLAY-CALIBRATION`**（`09b91e7`）。**`IHO-S100-ALERTS-ROUTE-CHECK`**（`2d2a6b2`）。**`IHO-S100-GRAPHICAL-INDEX`**（`24dcc5f`）。**`IHO-S100-UPDATE-REVIEW`**（`aa0f756`）。**`IHO-S100-UPDATE-STATUS-REPORT`**（`9ef8aba`）。**`IHO-S100-IMO-LEGEND`**（`e79375d`）。**`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
+| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `23a5234`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
+| 前序 Closed | **`IHO-S100-COLOUR-TOLERANCE`**（`23a5234`）。**`IHO-S100-IMPORT-SSE`**（`3ed50ae`）。**`IHO-S100-CHECK-AREA-EXT`**（`1cfd523`）。**`IHO-S100-WLA-ROUTE`**（`a3e7fa7`）。**`IHO-S100-PICK-GOVERNANCE`**（`c28243e`）。**`IHO-S100-DATA-LIMITS`**（`21428a1`）。**`IHO-S100-OFFICIAL-PRIORITY`**（`87d73f9`）。**`IHO-S100-LANGUAGE-SELECTION`**（`3803ddb`）。**`IHO-S100-DUAL-FUEL`**（`0e0f6ae`）。**`IHO-S100-PROJECTED-DATA`**（`1ec8048`）。**`IHO-S100-DATASET-OVERLAPS`**（`ad5b844`）。**`IHO-S100-CONTEXT-PARAMETERS`**（`8308478`）。**`IHO-S100-CATALOGUE-REGISTRY`**（`e23f742`）。**`IHO-S100-TIDAL-STREAM-PANEL`**（`7270fc4`）。**`IHO-S100-SUPPORT-FILES`**（`f1626a5`）。**`IHO-S100-DISPLAY-CALIBRATION`**（`09b91e7`）。**`IHO-S100-ALERTS-ROUTE-CHECK`**（`2d2a6b2`）。**`IHO-S100-GRAPHICAL-INDEX`**（`24dcc5f`）。**`IHO-S100-UPDATE-REVIEW`**（`aa0f756`）。**`IHO-S100-UPDATE-STATUS-REPORT`**（`9ef8aba`）。**`IHO-S100-IMO-LEGEND`**（`e79375d`）。**`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
 
 ## 4. 当前文档工作与实现进度
 
@@ -62,14 +62,15 @@
 - **已完成（正式 Closed）：** `IHO-S100-WLA-ROUTE`（合并交付 `a3e7fa7` + CI 51495328122 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-CHECK-AREA-EXT`（合并交付 `1cfd523` + CI 51499836298 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-IMPORT-SSE`（合并交付 `3ed50ae` + CI 51505302782 双绿）。
-- **进行中：** `IHO-S100-COLOUR-TOLERANCE`（S-98 §19.3.6 CIE 1976 `L*u*v*` 色度转换公差、Table 7 例外与仪器化校准验证按需面板；合同 `docs/colour-tolerance-contract.md`，CTest `s100_colour_tolerance` + `viewer_colour_tolerance`）。
+- **已完成（正式 Closed）：** `IHO-S100-COLOUR-TOLERANCE`（合并交付 `23a5234` + CI 51508689366 双绿）。
+- **进行中：** `IHO-S100-PHYSICAL-DISPLAY`（S-98 §19.1 & §10.1.2–§10.1.3 物理显示合规、最小分辨率/符号像素下限、缩放尺寸守恒与重绘时间门禁按需面板；合同 `docs/physical-display-contract.md`，CTest `s100_physical_display` + `viewer_physical_display`）。
 - **不在进行：** WLA Option 3 航线联动；Pick Report `[S-102]`/`[WLA ...]` 格式化；航行记录/报警；WMO S-411/S-412；SECOM 在线下载；Part 16 IC XML；改官方 `catalogues/` XML、单图幅路径或 `mm_to_px`；重开已 Closed 项；发明再下一项 case-id。
 
 ## 5. 安排与未指派项
 
 | 项 | 状态 |
 |----|------|
-| Active | **`IHO-S100-COLOUR-TOLERANCE`**（本地 `arch-docs` 合同已冻结，交 Eng 合并实现代码+测试后送 Tester 全量审核与 4 场景截图验收） |
+| Active | **`IHO-S100-PHYSICAL-DISPLAY`**（本地 `arch-docs` 合同已冻结，交 Eng 合并实现代码+测试后送 Tester 全量审核与 4 场景截图验收） |
 | 登记的再下一项 | **TBD**（候选：Pick Report `[S-102]`/`[WLA ...]`、航线/报警或 SECOM 在线同步，均未起 case-id） |
 | 交付流程 | 一刀一推 + 截图门禁：Eng 合并实现后交 Tester 一次性审核 + Release CTest + 对比截图 + `APPROVE_PUSH` |
 
@@ -77,7 +78,7 @@
 
 | 项 | 类别 | 说明 |
 |----|------|------|
-| 无阻碍 | **已核实（本快照）** | `IHO-S100-COLOUR-TOLERANCE` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具 4 场景对比截图）。 |
+| 无阻碍 | **已核实（本快照）** | `IHO-S100-PHYSICAL-DISPLAY` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具 4 场景对比截图）。 |
 
 ## 7. 移交、暂停、回到本团队的规程
 
@@ -645,4 +646,15 @@
 - **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
 - **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 4 场景对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
 - **未决选择：** 再下一项 TBD（真实硬件分光光度计采集、ICC/LUT 写入、既有 `display_calibration.*` 改写不在本项，不提前起 case-id）。
+- **所有权确认：** 原团队继续（MIN YE 授权，2026-12-24）。
+
+### 2026-12-24 12:40（Asia/Shanghai）— `IHO-S100-COLOUR-TOLERANCE` 正式 Closed + 冻结 `IHO-S100-PHYSICAL-DISPLAY` 合同（一刀一推本地交付）
+
+- **记录人：** SoftwareArchitecture
+- **已核实：** `origin/main` = `23a5234f199d55b8e169236e7f2d25679493ff5f`（`IHO-S100-COLOUR-TOLERANCE` 正式 Closed，CI [51508689366](https://github.com/MasterLivens/S100/actions/runs/51508689366) 双绿：Ubuntu 12:33:10 111/111 / Windows 12:35:03 74/74 + 32 viewer tests = 106/106）。
+- **本轮产出（本地 `arch-docs`，不推送）：** 依据 Planner BRIEF `/workspace/research/iho-s100-physical-display/BRIEF.md` 新增 `docs/physical-display-contract.md`（rev 1，Open）并同步 `docs/testing/iho-ctest-case-ids.md`、`docs/PROJECT_STATUS.md`（同步补录 `IHO-S100-COLOUR-TOLERANCE` Closed）。
+- **架构冻结：** case-id = `IHO-S100-PHYSICAL-DISPLAY`；纯 C++17 零 Qt / 零外部依赖核心模块 `include/s100/physical_display.hpp` + `src/core/physical_display.cpp`（CTest `s100_physical_display`）实现 S-98 §19.1 & §10.1.2–§10.1.3 有效海图区 `>= 270×270 mm` 与自适应最小分辨率 `L = 864/s`、`nominal_mm × 3.20` 最小符号像素下限与 `CHKSYM01` `5.0 mm` ±1 物理像素公差、缩放尺寸守恒（缩小严禁减小符号与文字）、航线监控 `< 5 s` 重绘门禁与海员突发按需重绘双条件豁免（`PassWithNotice`）、零外部依赖 UTF-8 INI 解析与确定性文本报告；Qt6 Viewer（CTest `viewer_physical_display`，Windows CI 精确放开 `^viewer_physical_display$`，双平台 MUST NOT SKIP）opt-in 接入 `--physical-display-spec`/`--dump-physical-display`（非法退码 `2`）与默认折叠 `Ctrl+Shift+D` 右侧 `<= 320 px` Fusion 暗色面板 + `split->setSizes` 即时/延后排布 + Day/Dusk/Night 亮度分级（`dusk < day - 20`、`night < dusk`、`night < 60`，顶栏零增宽，严格 `1280×800`）；截图导出变量 `S100_VIEWER_PHYSICAL_DISPLAY_OUT_DIR`（4 场景对比图：`pd_default_off.png`、`pd_day_panel.png`、`pd_dusk_panel.png`、`pd_night_panel.png`）；不改 `catalogues/`、`security/`、全局 `mm_to_px`、`display_calibration.*`、`colour_tolerance.*`、`import_sse.*`、`check_area_extension.*`、`wla_route.*`、`alerts.*`、`pick.*`、`sysdb.*` 及所有已闭环模块，既有 111 项 CTest 零回归。
+- **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
+- **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 4 场景对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
+- **未决选择：** 再下一项 TBD（读取系统 EDID/物理显示器驱动、改造海图渲染管线缩放器、改写 `display_calibration.*` 不在本项，不提前起 case-id）。
 - **所有权确认：** 原团队继续（MIN YE 授权，2026-12-24）。
