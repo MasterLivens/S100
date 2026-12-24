@@ -150,6 +150,7 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_data_limits$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_pick_governance$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_wla_route$"
+          ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_check_area_extension$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen

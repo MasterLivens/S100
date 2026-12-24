@@ -26,6 +26,7 @@
 #include "s100/data_limits.hpp"
 #include "s100/pick_governance.hpp"
 #include "s100/wla_route.hpp"
+#include "s100/check_area_extension.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4007,6 +4008,8 @@ int main(int argc, char** argv) {
   bool cli_dump_pick_governance = false;
   QString cli_wla_route_spec;
   bool cli_dump_wla_route = false;
+  QString cli_check_area_ext_spec;
+  bool cli_dump_check_area_ext = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4495,6 +4498,14 @@ int main(int argc, char** argv) {
       cli_wla_route_spec = QString::fromLocal8Bit(argv[++i]);
     } else if (a == "--dump-wla-route") {
       cli_dump_wla_route = true;
+    } else if (a == "--check-area-ext-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --check-area-ext-spec requires <file>\n");
+        return 2;
+      }
+      cli_check_area_ext_spec = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--dump-check-area-ext") {
+      cli_dump_check_area_ext = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4851,6 +4862,24 @@ int main(int argc, char** argv) {
     wlar_loaded = true;
   } else if (cli_dump_wla_route) {
     std::fprintf(stderr, "error: --dump-wla-route requires --wla-route-spec <file>\n");
+    return 2;
+  }
+  s100::CheckAreaExtensionReport cae_report;
+  bool cae_loaded = false;
+  if (!cli_check_area_ext_spec.isEmpty()) {
+    s100::CheckAreaExtensionScenario cae_scenario;
+    std::string cae_err;
+    if (!s100::load_check_area_extension_spec_file(
+            std::filesystem::path(cli_check_area_ext_spec.toStdString()),
+            &cae_scenario, &cae_err)) {
+      std::fprintf(stderr, "error: --check-area-ext-spec '%s': %s\n",
+                   cli_check_area_ext_spec.toUtf8().constData(), cae_err.c_str());
+      return 2;
+    }
+    cae_report = s100::evaluate_check_area_extension(cae_scenario);
+    cae_loaded = true;
+  } else if (cli_dump_check_area_ext) {
+    std::fprintf(stderr, "error: --dump-check-area-ext requires --check-area-ext-spec <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -5841,6 +5870,45 @@ int main(int argc, char** argv) {
   }
   wlar_panel->setVisible(false);
   split->addWidget(wlar_panel);
+
+  // S-98 §12.10.6-§12.10.9 Check Area Accuracy panel (opt-in, collapsed by default, Ctrl+Shift+E)
+  auto* cae_panel = new QWidget;
+  cae_panel->setObjectName(QStringLiteral("cae_panel"));
+  cae_panel->setFixedWidth(320);
+  cae_panel->setAutoFillBackground(true);
+  cae_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* cae_layout = new QVBoxLayout(cae_panel);
+  cae_layout->setContentsMargins(6, 6, 6, 6);
+  cae_layout->setSpacing(6);
+  auto* cae_header = new QHBoxLayout;
+  auto* cae_title = new QLabel(QStringLiteral("<b>Check Area Accuracy</b>"));
+  auto* cae_close = new QPushButton(QStringLiteral("×"));
+  cae_close->setFixedSize(22, 22);
+  cae_header->addWidget(cae_title);
+  cae_header->addStretch();
+  cae_header->addWidget(cae_close);
+  cae_layout->addLayout(cae_header);
+  auto* cae_summary = new QLabel(QStringLiteral("Segs: 0 | Trans: 0 | ExtOnly: 0"));
+  cae_summary->setWordWrap(true);
+  cae_layout->addWidget(cae_summary);
+  auto* cae_scroll = new QScrollArea;
+  cae_scroll->setWidgetResizable(true);
+  cae_scroll->setFrameShape(QFrame::NoFrame);
+  auto* cae_container = new QWidget;
+  auto* cae_cards_layout = new QVBoxLayout(cae_container);
+  cae_cards_layout->setContentsMargins(2, 2, 2, 2);
+  cae_cards_layout->setSpacing(8);
+  cae_cards_layout->addStretch();
+  cae_scroll->setWidget(cae_container);
+  cae_layout->addWidget(cae_scroll, 1);
+  if (QStyle* cae_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    cae_panel->setStyle(cae_fusion);
+    for (QWidget* w : cae_panel->findChildren<QWidget*>()) {
+      w->setStyle(cae_fusion);
+    }
+  }
+  cae_panel->setVisible(false);
+  split->addWidget(cae_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -8334,6 +8402,219 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_wlar_split);
                      }
                    });
+  auto style_cae_panel = [&palette_name, cae_panel, cae_scroll, cae_container]() {
+    QColor bg, card_bg, table_bg, hdr_bg, fg, border;
+    if (palette_name == QStringLiteral("Night")) {
+      bg = QColor(14, 18, 24);
+      card_bg = QColor(20, 26, 34);
+      table_bg = QColor(16, 20, 28);
+      hdr_bg = QColor(26, 34, 44);
+      fg = QColor(205, 218, 232);
+      border = QColor(48, 60, 76);
+    } else if (palette_name == QStringLiteral("Dusk")) {
+      bg = QColor(46, 56, 70);
+      card_bg = QColor(56, 68, 84);
+      table_bg = QColor(50, 62, 76);
+      hdr_bg = QColor(64, 78, 96);
+      fg = QColor(228, 236, 246);
+      border = QColor(88, 104, 124);
+    } else {
+      bg = QColor(232, 240, 248);
+      card_bg = QColor(246, 250, 254);
+      table_bg = QColor(255, 255, 255);
+      hdr_bg = QColor(214, 228, 244);
+      fg = QColor(20, 30, 42);
+      border = QColor(168, 186, 206);
+    }
+    const QString qss = QStringLiteral(
+        "#cae_panel { background-color: %1; color: %5; }"
+        "#cae_panel QLabel { color: %5; background: transparent; }"
+        "#cae_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#cae_panel QScrollArea, #cae_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#cae_panel QFrame#cae_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#cae_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#cae_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+                            .arg(bg.name(), card_bg.name(), table_bg.name(), hdr_bg.name(), fg.name(), border.name());
+    cae_panel->setStyleSheet(qss);
+    QPalette cpal = cae_panel->palette();
+    cpal.setColor(QPalette::Window, bg);
+    cpal.setColor(QPalette::Base, table_bg);
+    cpal.setColor(QPalette::AlternateBase, card_bg);
+    cpal.setColor(QPalette::Button, card_bg);
+    cpal.setColor(QPalette::WindowText, fg);
+    cpal.setColor(QPalette::Text, fg);
+    cpal.setColor(QPalette::ButtonText, fg);
+    cae_panel->setPalette(cpal);
+    cae_scroll->setPalette(cpal);
+    if (cae_scroll->viewport()) {
+      cae_scroll->viewport()->setAutoFillBackground(true);
+      cae_scroll->viewport()->setPalette(cpal);
+    }
+    cae_container->setAutoFillBackground(true);
+    cae_container->setPalette(cpal);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) cae_panel->setStyle(fusion);
+    for (QWidget* w : cae_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(cpal);
+    }
+  };
+  auto refresh_cae_panel = [&cae_report, cae_summary, cae_cards_layout, style_cae_panel]() {
+    while (cae_cards_layout->count() > 0) {
+      QLayoutItem* item = cae_cards_layout->takeAt(0);
+      if (item->widget()) delete item->widget();
+      delete item;
+    }
+    cae_summary->setText(
+        QStringLiteral("Segs: %1 | Trans: %2 | ExtOnly: %3")
+            .arg(cae_report.segments.size())
+            .arg(cae_report.boundary_transition_count)
+            .arg(cae_report.extended_only_hit_count));
+
+    // Section 1: Check Area Summary
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("cae_card"));
+    sum_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 6, 6, 6);
+    sum_lay->setSpacing(4);
+    sum_lay->addWidget(new QLabel(QStringLiteral("<b>Check Area Summary</b>")));
+    const QString mode_s =
+        (cae_report.config.mode == s100::CheckAreaMode::RoutePlan)
+            ? QStringLiteral("RoutePlan")
+            : QStringLiteral("RouteMonitor");
+    QString depth_s = QStringLiteral("S-101 Only");
+    if (cae_report.config.depth_data_mode == s100::DepthDataMode::S102Substituted) {
+      depth_s = QStringLiteral("S-102 Sub");
+    } else if (cae_report.config.depth_data_mode == s100::DepthDataMode::S102AndS104Adjusted) {
+      depth_s = QStringLiteral("S-102+S-104");
+    }
+    auto* sum_lbl = new QLabel(
+        QStringLiteral("Mode: %1 | Depth: %2<br>"
+                       "Accuracy: %3 | d_base: %4 m<br>"
+                       "Effective: %5..%6 m | Trans: %7<br>"
+                       "Hazards: Base=%8 | Ext-Only=%9")
+            .arg(mode_s, depth_s)
+            .arg(cae_report.config.take_accuracy_into_account ? QStringLiteral("ON") : QStringLiteral("OFF"))
+            .arg(QString::number(cae_report.config.base_distance_m, 'f', 0))
+            .arg(QString::number(cae_report.min_effective_distance_m, 'f', 0))
+            .arg(QString::number(cae_report.max_effective_distance_m, 'f', 0))
+            .arg(cae_report.boundary_transition_count)
+            .arg(cae_report.base_hit_count)
+            .arg(cae_report.extended_only_hit_count));
+    sum_lbl->setWordWrap(true);
+    sum_lay->addWidget(sum_lbl);
+    cae_cards_layout->addWidget(sum_card);
+
+    // Section 2: Zone Segments & Hazards Table
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("cae_card"));
+    tbl_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 6, 6, 6);
+    tbl_lay->setSpacing(4);
+    tbl_lay->addWidget(new QLabel(QStringLiteral("<b>Zone Segments &amp; Hazards Table</b>")));
+
+    struct Row { QString item; QString src; QString ext; QString st; };
+    std::vector<Row> rows;
+    for (std::size_t i = 0; i < cae_report.segments.size(); ++i) {
+      const auto& s = cae_report.segments[i];
+      QString src_s = QStringLiteral("OFF");
+      switch (s.source) {
+        case s100::ExtensionSource::Disabled: src_s = QStringLiteral("OFF"); break;
+        case s100::ExtensionSource::S101Table3: src_s = QStringLiteral("S101_T3"); break;
+        case s100::ExtensionSource::S101ExplicitHpu: src_s = QStringLiteral("S101_HPU"); break;
+        case s100::ExtensionSource::S102Qbc: src_s = QStringLiteral("S102_QBC"); break;
+        case s100::ExtensionSource::S101FallbackFromS102: src_s = QStringLiteral("S101_FB"); break;
+        case s100::ExtensionSource::S102QbcPlusS104: src_s = QStringLiteral("QBC+S104"); break;
+        case s100::ExtensionSource::S101FallbackPlusS104: src_s = QStringLiteral("FB+S104"); break;
+      }
+      rows.push_back({QStringLiteral("%1..%2m")
+                          .arg(QString::number(s.s_start_m, 'f', 0))
+                          .arg(QString::number(s.s_end_m, 'f', 0)),
+                      src_s,
+                      QStringLiteral("%1+%2=%3")
+                          .arg(QString::number(cae_report.config.base_distance_m, 'f', 0))
+                          .arg(QString::number(s.total_extension_m, 'f', 0))
+                          .arg(QString::number(s.effective_distance_m, 'f', 0)),
+                      QStringLiteral("SEG #%1").arg(i + 1)});
+    }
+    for (const auto& h : cae_report.hazards) {
+      QString st_s = QStringLiteral("CLEAR");
+      if (h.status == s100::HazardCheckStatus::BaseHit) st_s = QStringLiteral("BASE_HIT");
+      else if (h.status == s100::HazardCheckStatus::ExtendedOnly) st_s = QStringLiteral("EXT_ONLY");
+      rows.push_back({QString::fromUtf8(h.hazard_name.c_str()),
+                      QStringLiteral("Hazard"),
+                      QStringLiteral("d=%1/%2m")
+                          .arg(QString::number(h.min_distance_m, 'f', 0))
+                          .arg(QString::number(h.segment_effective_distance_m, 'f', 0)),
+                      st_s});
+    }
+
+    const int n = static_cast<int>(rows.size());
+    if (n == 0) {
+      auto* none_lbl = new QLabel(QStringLiteral("No scenario loaded (--check-area-ext-spec)."));
+      none_lbl->setWordWrap(true);
+      tbl_lay->addWidget(none_lbl);
+    } else {
+      auto* tbl = new QTableWidget(n, 4);
+      tbl->setHorizontalHeaderLabels({QStringLiteral("Item"), QStringLiteral("Source"),
+                                      QStringLiteral("Ext/Dist"), QStringLiteral("Status")});
+      tbl->verticalHeader()->setVisible(false);
+      tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+      tbl->setSelectionMode(QAbstractItemView::NoSelection);
+      tbl->setWordWrap(false);
+      tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+      tbl->horizontalHeader()->setStretchLastSection(true);
+      tbl->setColumnWidth(0, 68);
+      tbl->setColumnWidth(1, 68);
+      tbl->setColumnWidth(2, 72);
+      tbl->setColumnWidth(3, 58);
+      for (int r = 0; r < n; ++r) {
+        const auto& row = rows[static_cast<std::size_t>(r)];
+        tbl->setItem(r, 0, new QTableWidgetItem(row.item));
+        tbl->setItem(r, 1, new QTableWidgetItem(row.src));
+        tbl->setItem(r, 2, new QTableWidgetItem(row.ext));
+        tbl->setItem(r, 3, new QTableWidgetItem(row.st));
+        tbl->setRowHeight(r, 22);
+      }
+      const int tbl_h = tbl->horizontalHeader()->sizeHint().height() + 23 * n + 16;
+      tbl->setFixedHeight(std::min(360, std::max(72, tbl_h)));
+      tbl_lay->addWidget(tbl);
+    }
+    cae_cards_layout->addWidget(tbl_card);
+    cae_cards_layout->addStretch();
+    style_cae_panel();
+  };
+  auto relayout_cae_split = [split, layer_list, cae_panel]() {
+    if (!cae_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = cae_panel->maximumWidth() < 10000 ? cae_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes;
+    for (int k = 0; k < split->count(); ++k) sizes.append(0);
+    if (sizes.size() >= 3) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int c_idx = split->indexOf(cae_panel);
+      if (c_idx >= 0 && c_idx < sizes.size()) sizes[c_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(cae_close, &QPushButton::clicked, cae_panel,
+                   [cae_panel]() { cae_panel->setVisible(false); });
+  auto* cae_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+E")), &win);
+  QObject::connect(cae_shortcut, &QShortcut::activated, cae_panel,
+                   [cae_panel, refresh_cae_panel, relayout_cae_split, split]() {
+                     const bool show = !cae_panel->isVisible();
+                     if (show) refresh_cae_panel();
+                     cae_panel->setVisible(show);
+                     if (show) {
+                       relayout_cae_split();
+                       QTimer::singleShot(0, split, relayout_cae_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -8674,6 +8955,10 @@ int main(int argc, char** argv) {
       if (wlar_panel->isVisible()) {
         refresh_wlar_panel();
       }
+      style_cae_panel();
+      if (cae_panel->isVisible()) {
+        refresh_cae_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -8794,6 +9079,7 @@ int main(int argc, char** argv) {
     style_dl_panel();
     style_pg_panel();
     style_wlar_panel();
+    style_cae_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -9763,6 +10049,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_wla_route) {
     const std::string dump = s100::format_wla_route_text(wlar_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (cae_loaded) {
+    refresh_cae_panel();
+    cae_panel->setVisible(true);
+    relayout_cae_split();
+    QTimer::singleShot(0, split, relayout_cae_split);
+  }
+  if (cli_dump_check_area_ext) {
+    const std::string dump = s100::format_check_area_extension_text(cae_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
