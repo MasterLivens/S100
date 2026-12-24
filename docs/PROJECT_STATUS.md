@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-OFFICIAL-PRIORITY` 已正式 Closed（`87d73f9` + CI [51349056627](https://github.com/MasterLivens/S100/actions/runs/51349056627) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-DATA-LIMITS`**（S-98 §12.5 ENC `NODATA03`/`NODTA` 无数据区、`NONHODAT` 单侧非官方边界与非 ENC S-100 产品独立限界治理按需面板，含 4 场景截图门禁）。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-DATA-LIMITS` 已正式 Closed（`21428a1` + CI [51482628318](https://github.com/MasterLivens/S100/actions/runs/51482628318) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-PICK-GOVERNANCE`**（S-98 §15.1 & §15.3 Cursor Pick Report 格式化、私有属性过滤、`interoperabilityIdentifier` 合并、绘制顺序排序与 Hover-Over 按需面板，含 4 场景截图门禁）。
 
 ## 1. 负责人与角色
 
@@ -10,7 +10,7 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **`IHO-S100-DATA-LIMITS`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`data-limits-contract.md`](data-limits-contract.md)。CTest **`s100_data_limits`** + **`viewer_data_limits`**。 |
+| 当前 Active | **`IHO-S100-PICK-GOVERNANCE`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`pick-governance-contract.md`](pick-governance-contract.md)。CTest **`s100_pick_governance`** + **`viewer_pick_governance`**。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
@@ -18,21 +18,21 @@
 | 项 | 值 |
 |----|----|
 | 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2026-12-23 22:08（Asia/Shanghai） |
-| 分支 | 本地 `arch-docs`（`IHO-S100-DATA-LIMITS` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
-| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-data-limits/BRIEF.md` 冻结 `IHO-S100-DATA-LIMITS` 合同并同步 3 份核心文档（同时补录 `IHO-S100-OFFICIAL-PRIORITY` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
+| 记录时间 | 2026-12-24 09:40（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（`IHO-S100-PICK-GOVERNANCE` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
+| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-pick-governance/BRIEF.md` 冻结 `IHO-S100-PICK-GOVERNANCE` 合同并同步 3 份核心文档（同时补录 `IHO-S100-DATA-LIMITS` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-23 22:08（Asia/Shanghai）对账：远端 `main` 现为 `87d73f9`（`IHO-S100-OFFICIAL-PRIORITY` 正式 Closed，CI 双绿）。本 Open 合同基于 `87d73f9` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
+以下为 2026-12-24 09:40（Asia/Shanghai）对账：远端 `main` 现为 `21428a1`（`IHO-S100-DATA-LIMITS` 正式 Closed，CI 双绿）。本 Open 合同基于 `21428a1` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `87d73f9fcf1227c1290feb41931e7bb8dfc069c4`（`IHO-S100-OFFICIAL-PRIORITY` 合同+代码+测试+CI 合并交付）。CI [51349056627](https://github.com/MasterLivens/S100/actions/runs/51349056627) Ubuntu+Win 双绿（2026-12-23 22:00:01 / 22:04:50 Asia/Shanghai；Ubuntu 99/99，Windows 68/68 + 26 viewer tests = 94/94，均含 `s100_official_priority` 与 `viewer_official_priority` Passed）。 |
+| 远端 `origin/main` | `21428a1176d83f3bcaa5b994c2c652c451bd4e46`（`IHO-S100-DATA-LIMITS` 合同+代码+测试+CI 合并交付）。CI [51482628318](https://github.com/MasterLivens/S100/actions/runs/51482628318) Ubuntu+Win 双绿（2026-12-24 09:34:04 / 09:35:32 Asia/Shanghai；Ubuntu 101/101，Windows 69/69 + 27 viewer tests = 96/96，均含 `s100_data_limits` 与 `viewer_data_limits` Passed）。 |
 | FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
-| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `87d73f9`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
-| 前序 Closed | **`IHO-S100-OFFICIAL-PRIORITY`**（`87d73f9`）。**`IHO-S100-LANGUAGE-SELECTION`**（`3803ddb`）。**`IHO-S100-DUAL-FUEL`**（`0e0f6ae`）。**`IHO-S100-PROJECTED-DATA`**（`1ec8048`）。**`IHO-S100-DATASET-OVERLAPS`**（`ad5b844`）。**`IHO-S100-CONTEXT-PARAMETERS`**（`8308478`）。**`IHO-S100-CATALOGUE-REGISTRY`**（`e23f742`）。**`IHO-S100-TIDAL-STREAM-PANEL`**（`7270fc4`）。**`IHO-S100-SUPPORT-FILES`**（`f1626a5`）。**`IHO-S100-DISPLAY-CALIBRATION`**（`09b91e7`）。**`IHO-S100-ALERTS-ROUTE-CHECK`**（`2d2a6b2`）。**`IHO-S100-GRAPHICAL-INDEX`**（`24dcc5f`）。**`IHO-S100-UPDATE-REVIEW`**（`aa0f756`）。**`IHO-S100-UPDATE-STATUS-REPORT`**（`9ef8aba`）。**`IHO-S100-IMO-LEGEND`**（`e79375d`）。**`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
+| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `21428a1`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
+| 前序 Closed | **`IHO-S100-DATA-LIMITS`**（`21428a1`）。**`IHO-S100-OFFICIAL-PRIORITY`**（`87d73f9`）。**`IHO-S100-LANGUAGE-SELECTION`**（`3803ddb`）。**`IHO-S100-DUAL-FUEL`**（`0e0f6ae`）。**`IHO-S100-PROJECTED-DATA`**（`1ec8048`）。**`IHO-S100-DATASET-OVERLAPS`**（`ad5b844`）。**`IHO-S100-CONTEXT-PARAMETERS`**（`8308478`）。**`IHO-S100-CATALOGUE-REGISTRY`**（`e23f742`）。**`IHO-S100-TIDAL-STREAM-PANEL`**（`7270fc4`）。**`IHO-S100-SUPPORT-FILES`**（`f1626a5`）。**`IHO-S100-DISPLAY-CALIBRATION`**（`09b91e7`）。**`IHO-S100-ALERTS-ROUTE-CHECK`**（`2d2a6b2`）。**`IHO-S100-GRAPHICAL-INDEX`**（`24dcc5f`）。**`IHO-S100-UPDATE-REVIEW`**（`aa0f756`）。**`IHO-S100-UPDATE-STATUS-REPORT`**（`9ef8aba`）。**`IHO-S100-IMO-LEGEND`**（`e79375d`）。**`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
 
 ## 4. 当前文档工作与实现进度
 
@@ -57,14 +57,15 @@
 - **已完成（正式 Closed）：** `IHO-S100-DUAL-FUEL`（合并交付 `0e0f6ae` + CI 51336300056 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-LANGUAGE-SELECTION`（合并交付 `3803ddb` + CI 51343995232 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-OFFICIAL-PRIORITY`（合并交付 `87d73f9` + CI 51349056627 双绿）。
-- **进行中：** `IHO-S100-DATA-LIMITS`（S-98 §12.5 ENC `NODATA03`/`NODTA` 无数据区、`NONHODAT` 单侧非官方边界与非 ENC S-100 产品独立限界治理按需面板；合同 `docs/data-limits-contract.md`，CTest `s100_data_limits` + `viewer_data_limits`）。
+- **已完成（正式 Closed）：** `IHO-S100-DATA-LIMITS`（合并交付 `21428a1` + CI 51482628318 双绿）。
+- **进行中：** `IHO-S100-PICK-GOVERNANCE`（S-98 §15.1 & §15.3 Cursor Pick Report 格式化、私有属性过滤、`interoperabilityIdentifier` 合并、绘制顺序排序与 Hover-Over 按需面板；合同 `docs/pick-governance-contract.md`，CTest `s100_pick_governance` + `viewer_pick_governance`）。
 - **不在进行：** WLA Option 3 航线联动；Pick Report `[S-102]`/`[WLA ...]` 格式化；航行记录/报警；WMO S-411/S-412；SECOM 在线下载；Part 16 IC XML；改官方 `catalogues/` XML、单图幅路径或 `mm_to_px`；重开已 Closed 项；发明再下一项 case-id。
 
 ## 5. 安排与未指派项
 
 | 项 | 状态 |
 |----|------|
-| Active | **`IHO-S100-DATA-LIMITS`**（本地 `arch-docs` 合同已冻结，交 Eng 合并实现代码+测试后送 Tester 全量审核与 4 场景截图验收） |
+| Active | **`IHO-S100-PICK-GOVERNANCE`**（本地 `arch-docs` 合同已冻结，交 Eng 合并实现代码+测试后送 Tester 全量审核与 4 场景截图验收） |
 | 登记的再下一项 | **TBD**（候选：Pick Report `[S-102]`/`[WLA ...]`、航线/报警或 SECOM 在线同步，均未起 case-id） |
 | 交付流程 | 一刀一推 + 截图门禁：Eng 合并实现后交 Tester 一次性审核 + Release CTest + 对比截图 + `APPROVE_PUSH` |
 
@@ -72,7 +73,7 @@
 
 | 项 | 类别 | 说明 |
 |----|------|------|
-| 无阻碍 | **已核实（本快照）** | `IHO-S100-DATA-LIMITS` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具 4 场景对比截图）。 |
+| 无阻碍 | **已核实（本快照）** | `IHO-S100-PICK-GOVERNANCE` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具 4 场景对比截图）。 |
 
 ## 7. 移交、暂停、回到本团队的规程
 
@@ -586,3 +587,14 @@
 - **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 4 场景对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
 - **未决选择：** 再下一项 TBD（既有 `overscale_nodata` 渲染循环改写、向 `catalogues/` 写入新 SVG 资产不在本项，不提前起 case-id）。
 - **所有权确认：** 原团队继续（MIN YE 授权，2026-12-23）。
+
+### 2026-12-24 09:40（Asia/Shanghai）— `IHO-S100-DATA-LIMITS` 正式 Closed + 冻结 `IHO-S100-PICK-GOVERNANCE` 合同（一刀一推本地交付）
+
+- **记录人：** SoftwareArchitecture
+- **已核实：** `origin/main` = `21428a1176d83f3bcaa5b994c2c652c451bd4e46`（`IHO-S100-DATA-LIMITS` 正式 Closed，CI [51482628318](https://github.com/MasterLivens/S100/actions/runs/51482628318) 双绿：Ubuntu 09:34:04 101/101 / Windows 09:35:32 69/69 + 27 viewer tests = 96/96）。
+- **本轮产出（本地 `arch-docs`，不推送）：** 依据 Planner BRIEF `/workspace/research/iho-s100-pick-governance/BRIEF.md` 新增 `docs/pick-governance-contract.md`（rev 1，Open）并同步 `docs/testing/iho-ctest-case-ids.md`、`docs/PROJECT_STATUS.md`（同步补录 `IHO-S100-DATA-LIMITS` Closed）。
+- **架构冻结：** case-id = `IHO-S100-PICK-GOVERNANCE`；纯 C++17 零 Qt 核心模块 `include/s100/pick_governance.hpp` + `src/core/pick_governance.cpp`（CTest `s100_pick_governance`）实现无补零数值格式化与单位、枚举名称与语言包译名、严格 `DD-MMM-YYYY`（`JAN`..`DEC`）日期格式化、活动相交绘制指令过滤（开启视图组下的 `"no symbol"` 保留）、FC `Private` 属性过滤（缺省 `Public`）、拾取区空间对象属性与四类关联（`Information`/`Feature`/`Aggregation`/`Composition`）、`interoperabilityIdentifier` 强制合并、最高有效相交绘制优先级排序（未相交或非活动高优先级指令不参与排序）、`show_fc_descriptions` 与 `hover_over_enabled` 开关、零外部依赖 UTF-8 INI 解析与确定性文本报告；Qt6 Viewer（CTest `viewer_pick_governance`，Windows CI 精确放开 `^viewer_pick_governance$`，双平台 MUST NOT SKIP）opt-in 接入 `--pick-governance-spec`/`--dump-pick-governance`（非法退码 `2`）与默认折叠 `Ctrl+Shift+Q` 右侧 `<= 320 px` Fusion 暗色面板 + `split->setSizes` 即时/延后排布 + Day/Dusk/Night 亮度分级（`dusk < day - 20`、`night < dusk`、`night < 60`，顶栏零增宽，严格 `1280×800`）；截图导出变量 `S100_VIEWER_PICK_GOVERNANCE_OUT_DIR`（4 场景对比图：`pg_default_off.png`、`pg_day_panel.png`、`pg_dusk_panel.png`、`pg_night_panel.png`）；不改 `catalogues/`、全局 `mm_to_px`、`pick.*`、`sysdb.*`、`sysdb_pick_report.*`、`host_adapter.*`、`data_limits.*`、`official_priority.*` 及所有已闭环模块，既有 101 项 CTest 零回归。
+- **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
+- **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 4 场景对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
+- **未决选择：** 再下一项 TBD（既有 `pick.cpp`/`sysdb_pick_report.cpp` 画布点击处理改写、默认画布实时鼠标悬停弹窗不在本项，不提前起 case-id）。
+- **所有权确认：** 原团队继续（MIN YE 授权，2026-12-24）。
