@@ -31,6 +31,7 @@
 #include "s100/colour_tolerance.hpp"
 #include "s100/physical_display.hpp"
 #include "s100/manual_update_catalogue.hpp"
+#include "s100/display_controls.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4022,6 +4023,8 @@ int main(int argc, char** argv) {
   bool cli_dump_phys_disp = false;
   QString cli_manual_upd_spec;
   bool cli_dump_manual_upd = false;
+  QString cli_disp_ctrl_spec;
+  bool cli_dump_disp_ctrl = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4550,6 +4553,14 @@ int main(int argc, char** argv) {
       cli_manual_upd_spec = QString::fromLocal8Bit(argv[++i]);
     } else if (a == "--dump-manual-updates") {
       cli_dump_manual_upd = true;
+    } else if (a == "--display-controls-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --display-controls-spec requires <file>\n");
+        return 2;
+      }
+      cli_disp_ctrl_spec = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--dump-display-controls") {
+      cli_dump_disp_ctrl = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4996,6 +5007,24 @@ int main(int argc, char** argv) {
     mu_loaded = true;
   } else if (cli_dump_manual_upd) {
     std::fprintf(stderr, "error: --dump-manual-updates requires --manual-updates-spec <file>\n");
+    return 2;
+  }
+  s100::DisplayControlsReport dc_report;
+  bool dc_loaded = false;
+  if (!cli_disp_ctrl_spec.isEmpty()) {
+    s100::DisplayControlsScenario dc_scenario;
+    std::string dc_err;
+    if (!s100::load_display_controls_spec_file(
+            std::filesystem::path(cli_disp_ctrl_spec.toStdString()),
+            &dc_scenario, &dc_err) ||
+        !s100::evaluate_display_controls(dc_scenario, &dc_report, &dc_err)) {
+      std::fprintf(stderr, "error: --display-controls-spec '%s': %s\n",
+                   cli_disp_ctrl_spec.toUtf8().constData(), dc_err.c_str());
+      return 2;
+    }
+    dc_loaded = true;
+  } else if (cli_dump_disp_ctrl) {
+    std::fprintf(stderr, "error: --dump-display-controls requires --display-controls-spec <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -6173,6 +6202,43 @@ int main(int argc, char** argv) {
   }
   mu_panel->setVisible(false);
   split->addWidget(mu_panel);
+  auto* dc_panel = new QWidget;
+  dc_panel->setObjectName(QStringLiteral("dc_panel"));
+  dc_panel->setFixedWidth(320);
+  dc_panel->setAutoFillBackground(true);
+  dc_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* dc_layout = new QVBoxLayout(dc_panel);
+  dc_layout->setContentsMargins(6, 6, 6, 6);
+  dc_layout->setSpacing(6);
+  auto* dc_hdr_row = new QHBoxLayout;
+  auto* dc_title = new QLabel(QStringLiteral("<b>Display Controls</b>"));
+  auto* dc_close = new QPushButton(QStringLiteral("x"));
+  dc_close->setFixedSize(22, 22);
+  dc_hdr_row->addWidget(dc_title, 1);
+  dc_hdr_row->addWidget(dc_close, 0);
+  dc_layout->addLayout(dc_hdr_row);
+  auto* dc_summary = new QLabel(QStringLiteral("No scenario loaded"));
+  dc_summary->setWordWrap(true);
+  dc_layout->addWidget(dc_summary);
+  auto* dc_scroll = new QScrollArea;
+  dc_scroll->setWidgetResizable(true);
+  dc_scroll->setFrameShape(QFrame::NoFrame);
+  dc_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* dc_container = new QWidget;
+  auto* dc_cards_layout = new QVBoxLayout(dc_container);
+  dc_cards_layout->setContentsMargins(2, 2, 2, 2);
+  dc_cards_layout->setSpacing(8);
+  dc_cards_layout->addStretch();
+  dc_scroll->setWidget(dc_container);
+  dc_layout->addWidget(dc_scroll, 1);
+  if (QStyle* dc_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    dc_panel->setStyle(dc_fusion);
+    for (QWidget* w : dc_panel->findChildren<QWidget*>()) {
+      w->setStyle(dc_fusion);
+    }
+  }
+  dc_panel->setVisible(false);
+  split->addWidget(dc_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -9744,6 +9810,235 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_mu_split);
                      }
                    });
+  auto style_dc_panel = [&palette_name, dc_panel, dc_scroll, dc_container]() {
+    QString bg = QStringLiteral("#f5f7fa");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#e6ecf2");
+    QString fg = QStringLiteral("#1a1f26");
+    QString border = QStringLiteral("#c5cfd9");
+    if (palette_name == QLatin1String("Dusk")) {
+      bg = QStringLiteral("#2c3846");
+      card_bg = QStringLiteral("#354354");
+      tbl_bg = QStringLiteral("#2f3c4b");
+      hdr_bg = QStringLiteral("#3d4d60");
+      fg = QStringLiteral("#dce4ec");
+      border = QStringLiteral("#56697e");
+    } else if (palette_name == QLatin1String("Night")) {
+      bg = QStringLiteral("#141a22");
+      card_bg = QStringLiteral("#1b232e");
+      tbl_bg = QStringLiteral("#18202a");
+      hdr_bg = QStringLiteral("#222d3b");
+      fg = QStringLiteral("#c2cedb");
+      border = QStringLiteral("#344456");
+    }
+    const QString qss = QStringLiteral(
+        "#dc_panel { background-color: %1; color: %5; }"
+        "#dc_panel QLabel { color: %5; background: transparent; }"
+        "#dc_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#dc_panel QScrollArea, #dc_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#dc_panel QFrame#dc_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#dc_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#dc_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    dc_panel->setStyleSheet(qss);
+    QPalette dpal = dc_panel->palette();
+    dpal.setColor(QPalette::Window, QColor(bg));
+    dpal.setColor(QPalette::Base, QColor(tbl_bg));
+    dpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    dpal.setColor(QPalette::Button, QColor(card_bg));
+    dpal.setColor(QPalette::WindowText, QColor(fg));
+    dpal.setColor(QPalette::Text, QColor(fg));
+    dpal.setColor(QPalette::ButtonText, QColor(fg));
+    dc_panel->setPalette(dpal);
+    dc_panel->setAutoFillBackground(true);
+    dc_scroll->setPalette(dpal);
+    dc_scroll->setAutoFillBackground(true);
+    if (dc_scroll->viewport()) {
+      dc_scroll->viewport()->setPalette(dpal);
+      dc_scroll->viewport()->setAutoFillBackground(true);
+    }
+    dc_container->setPalette(dpal);
+    dc_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) dc_panel->setStyle(fusion);
+    for (QWidget* w : dc_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(dpal);
+    }
+  };
+  auto refresh_dc_panel = [&dc_report, dc_summary, dc_cards_layout, style_dc_panel]() {
+    while (dc_cards_layout->count() > 0) {
+      QLayoutItem* item = dc_cards_layout->takeAt(0);
+      if (item->widget()) delete item->widget();
+      delete item;
+    }
+    const QString verdict_str =
+        dc_report.verdict == s100::DisplayControlsVerdict::Pass
+            ? QStringLiteral("PASS")
+            : (dc_report.verdict == s100::DisplayControlsVerdict::PassWithWarning
+                   ? QStringLiteral("PASS_WITH_WARNING")
+                   : QStringLiteral("FAIL"));
+    dc_summary->setText(QStringLiteral("Verdict: %1 | RGB: %2/%3/%4")
+                            .arg(verdict_str)
+                            .arg(dc_report.red_steps)
+                            .arg(dc_report.green_steps)
+                            .arg(dc_report.blue_steps));
+    auto lighting_lbl = [](s100::BridgeLighting l) -> QString {
+      switch (l) {
+        case s100::BridgeLighting::BrightSunlight: return QStringLiteral("Bright Sun");
+        case s100::BridgeLighting::GeneralDaylight: return QStringLiteral("Daylight");
+        case s100::BridgeLighting::Twilight: return QStringLiteral("Twilight");
+        case s100::BridgeLighting::NightDarkenedBridge: return QStringLiteral("Night");
+      }
+      return QStringLiteral("Unknown");
+    };
+    auto table_lbl = [](s100::DisplayColourTable t) -> QString {
+      switch (t) {
+        case s100::DisplayColourTable::Day: return QStringLiteral("Day");
+        case s100::DisplayColourTable::Dusk: return QStringLiteral("Dusk");
+        case s100::DisplayColourTable::Night: return QStringLiteral("Night");
+      }
+      return QStringLiteral("Unknown");
+    };
+    auto mode_lbl = [](s100::DisplayControlMode m) -> QString {
+      return m == s100::DisplayControlMode::SingleBrilliance
+                 ? QStringLiteral("Single Brilliance")
+                 : QStringLiteral("Contrast & Brightness");
+    };
+    auto ch_lbl = [](s100::DisplayControlChannelKind k) -> QString {
+      switch (k) {
+        case s100::DisplayControlChannelKind::Brilliance: return QStringLiteral("Brilliance");
+        case s100::DisplayControlChannelKind::Contrast: return QStringLiteral("Contrast");
+        case s100::DisplayControlChannelKind::Brightness: return QStringLiteral("Brightness");
+      }
+      return QStringLiteral("Channel");
+    };
+    // Card 1: Controls Compliance Summary
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("dc_card"));
+    sum_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 6, 6, 6);
+    sum_lay->setSpacing(3);
+    auto* sum_hdr = new QLabel(QStringLiteral("<b>Controls Compliance Summary</b>"));
+    sum_lay->addWidget(sum_hdr);
+    auto add_line = [sum_lay](const QString& txt) {
+      auto* lb = new QLabel(txt);
+      lb->setWordWrap(true);
+      sum_lay->addWidget(lb);
+    };
+    add_line(QStringLiteral("Lighting / Table: %1 / %2 (%3)")
+                 .arg(lighting_lbl(dc_report.lighting))
+                 .arg(table_lbl(dc_report.colour_table))
+                 .arg(dc_report.lighting_table_ok ? QStringLiteral("OK") : QStringLiteral("FAIL")));
+    add_line(QStringLiteral("Control Mode: %1").arg(mode_lbl(dc_report.control_mode)));
+    add_line(QStringLiteral("Calibration: %1")
+                 .arg(dc_report.uncalibrated_warning ? QStringLiteral("Uncalibrated Warning")
+                                                     : QStringLiteral("Calibrated")));
+    add_line(QStringLiteral("BLKADJ01: %1 | Black Level: %2")
+                 .arg((dc_report.blkadj_trigger_ok && dc_report.blkadj_callable_on_demand)
+                          ? QStringLiteral("OK")
+                          : QStringLiteral("FAIL"))
+                 .arg(dc_report.black_level_ok ? QStringLiteral("OK") : QStringLiteral("CUTOFF")));
+    add_line(QStringLiteral("RGB Steps: %1/%2/%3 (%4)")
+                 .arg(dc_report.red_steps)
+                 .arg(dc_report.green_steps)
+                 .arg(dc_report.blue_steps)
+                 .arg(dc_report.rgb_capability_ok ? QStringLiteral("OK") : QStringLiteral("FAIL")));
+    add_line(QStringLiteral("Overall Verdict: %1").arg(verdict_str));
+    dc_cards_layout->addWidget(sum_card);
+    // Card 2: Controls & Checks Table
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("dc_card"));
+    tbl_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 6, 6, 6);
+    tbl_lay->setSpacing(4);
+    auto* tbl_hdr = new QLabel(QStringLiteral("<b>Controls &amp; Checks Table</b>"));
+    tbl_lay->addWidget(tbl_hdr);
+    const int total_rows = static_cast<int>(dc_report.channel_results.size()) + 4;
+    auto* tbl = new QTableWidget(total_rows, 4);
+    tbl->setHorizontalHeaderLabels({QStringLiteral("Item"), QStringLiteral("Cur"),
+                                    QStringLiteral("Cal/Req"), QStringLiteral("Status")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setColumnWidth(0, 74);
+    tbl->setColumnWidth(1, 76);
+    tbl->setColumnWidth(2, 60);
+    tbl->setColumnWidth(3, 60);
+    tbl->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    tbl->horizontalHeader()->setFixedHeight(22);
+    int row = 0;
+    auto set_row = [tbl](int r, const QString& c0, const QString& c1,
+                         const QString& c2, const QString& c3) {
+      tbl->setItem(r, 0, new QTableWidgetItem(c0));
+      tbl->setItem(r, 1, new QTableWidgetItem(c1));
+      tbl->setItem(r, 2, new QTableWidgetItem(c2));
+      tbl->setItem(r, 3, new QTableWidgetItem(c3));
+      tbl->setRowHeight(r, 20);
+    };
+    for (const auto& cr : dc_report.channel_results) {
+      const QString st = !cr.infra_ok
+                             ? QStringLiteral("FAIL")
+                             : (cr.is_uncalibrated ? QStringLiteral("WARN") : QStringLiteral("CAL"));
+      set_row(row++, ch_lbl(cr.spec.kind),
+              QStringLiteral("%1%").arg(cr.spec.current_pct, 0, 'f', 1),
+              QStringLiteral("%1%").arg(cr.spec.calibrated_pct, 0, 'f', 1), st);
+    }
+    set_row(row++, QStringLiteral("Light/Table"), table_lbl(dc_report.colour_table),
+            lighting_lbl(dc_report.lighting),
+            dc_report.lighting_table_ok ? QStringLiteral("PASS") : QStringLiteral("FAIL"));
+    set_row(row++, QStringLiteral("BLKADJ01"),
+            dc_report.blkadj_required ? QStringLiteral("Req") : QStringLiteral("Opt"),
+            QStringLiteral("On-Dem"),
+            (dc_report.blkadj_trigger_ok && dc_report.blkadj_callable_on_demand)
+                ? QStringLiteral("PASS") : QStringLiteral("FAIL"));
+    set_row(row++, QStringLiteral("Black Lvl"),
+            dc_report.black_level_ok ? QStringLiteral("Visible") : QStringLiteral("Cutoff"),
+            QStringLiteral("Visible"),
+            dc_report.black_level_ok ? QStringLiteral("PASS") : QStringLiteral("FAIL"));
+    set_row(row++, QStringLiteral("RGB Steps"),
+            QStringLiteral("%1/%2/%3").arg(dc_report.red_steps).arg(dc_report.green_steps).arg(dc_report.blue_steps),
+            QStringLiteral(">=256"),
+            dc_report.rgb_capability_ok ? QStringLiteral("PASS") : QStringLiteral("FAIL"));
+    tbl->setFixedHeight(22 + total_rows * 20 + 4);
+    tbl_lay->addWidget(tbl);
+    dc_cards_layout->addWidget(tbl_card);
+    dc_cards_layout->addStretch();
+    style_dc_panel();
+  };
+  auto relayout_dc_split = [split, layer_list, dc_panel]() {
+    if (!dc_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = dc_panel->maximumWidth() < 10000 ? dc_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+      const int d_idx = split->indexOf(dc_panel);
+      if (d_idx >= 0 && d_idx < sizes.size()) sizes[d_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(dc_close, &QPushButton::clicked, dc_panel,
+                   [dc_panel]() { dc_panel->setVisible(false); });
+  auto* dc_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+L")), &win);
+  QObject::connect(dc_shortcut, &QShortcut::activated, dc_panel,
+                   [dc_panel, refresh_dc_panel, relayout_dc_split, split]() {
+                     const bool show = !dc_panel->isVisible();
+                     if (show) refresh_dc_panel();
+                     dc_panel->setVisible(show);
+                     if (show) {
+                       relayout_dc_split();
+                       QTimer::singleShot(0, split, relayout_dc_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -10104,6 +10399,10 @@ int main(int argc, char** argv) {
       if (mu_panel->isVisible()) {
         refresh_mu_panel();
       }
+      style_dc_panel();
+      if (dc_panel->isVisible()) {
+        refresh_dc_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -10229,6 +10528,7 @@ int main(int argc, char** argv) {
     style_ct_panel();
     style_pd_panel();
     style_mu_panel();
+    style_dc_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -11273,6 +11573,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_manual_upd) {
     const std::string dump = s100::format_manual_updates_text(mu_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (dc_loaded) {
+    refresh_dc_panel();
+    dc_panel->setVisible(true);
+    relayout_dc_split();
+    QTimer::singleShot(0, split, relayout_dc_split);
+  }
+  if (cli_dump_disp_ctrl) {
+    const std::string dump = s100::format_display_controls_text(dc_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&

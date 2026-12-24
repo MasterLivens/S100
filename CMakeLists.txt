@@ -92,6 +92,7 @@ add_library(s100_core
   src/core/colour_tolerance.cpp
   src/core/physical_display.cpp
   src/core/manual_update_catalogue.cpp
+  src/core/display_controls.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -318,6 +319,10 @@ add_test(NAME s100_physical_display COMMAND $<TARGET_FILE:s100_physical_display_
 add_executable(s100_manual_updates_tests tests/test_manual_updates.cpp)
 target_link_libraries(s100_manual_updates_tests PRIVATE s100_core)
 add_test(NAME s100_manual_updates COMMAND $<TARGET_FILE:s100_manual_updates_tests>)
+
+add_executable(s100_display_controls_tests tests/test_display_controls.cpp)
+target_link_libraries(s100_display_controls_tests PRIVATE s100_core)
+add_test(NAME s100_display_controls COMMAND $<TARGET_FILE:s100_display_controls_tests>)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -711,6 +716,13 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_manual_updates
     COMMAND $<TARGET_FILE:s100_viewer_manual_updates_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_manual_updates PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
+    TIMEOUT 120)
+  add_executable(s100_viewer_display_controls_tests tests/test_viewer_display_controls.cpp)
+  target_link_libraries(s100_viewer_display_controls_tests PRIVATE Qt6::Widgets)
+  add_test(NAME viewer_display_controls
+    COMMAND $<TARGET_FILE:s100_viewer_display_controls_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_display_controls PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare
