@@ -27,6 +27,7 @@
 #include "s100/pick_governance.hpp"
 #include "s100/wla_route.hpp"
 #include "s100/check_area_extension.hpp"
+#include "s100/import_sse.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4010,6 +4011,8 @@ int main(int argc, char** argv) {
   bool cli_dump_wla_route = false;
   QString cli_check_area_ext_spec;
   bool cli_dump_check_area_ext = false;
+  QString cli_import_sse_spec;
+  bool cli_dump_import_sse = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4506,6 +4509,14 @@ int main(int argc, char** argv) {
       cli_check_area_ext_spec = QString::fromLocal8Bit(argv[++i]);
     } else if (a == "--dump-check-area-ext") {
       cli_dump_check_area_ext = true;
+    } else if (a == "--import-sse-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --import-sse-spec requires <file>\n");
+        return 2;
+      }
+      cli_import_sse_spec = QString::fromLocal8Bit(argv[++i]);
+    } else if (a == "--dump-import-sse") {
+      cli_dump_import_sse = true;
     } else if (a == "--update-review") {
       cli_ur_enabled = true;
     } else if (a == "--update-base") {
@@ -4880,6 +4891,24 @@ int main(int argc, char** argv) {
     cae_loaded = true;
   } else if (cli_dump_check_area_ext) {
     std::fprintf(stderr, "error: --dump-check-area-ext requires --check-area-ext-spec <file>\n");
+    return 2;
+  }
+  s100::ImportSseReport isse_report;
+  bool isse_loaded = false;
+  if (!cli_import_sse_spec.isEmpty()) {
+    s100::ImportSseScenario isse_scenario;
+    std::string isse_err;
+    if (!s100::load_import_sse_spec_file(
+            std::filesystem::path(cli_import_sse_spec.toStdString()),
+            &isse_scenario, &isse_err)) {
+      std::fprintf(stderr, "error: --import-sse-spec '%s': %s\n",
+                   cli_import_sse_spec.toUtf8().constData(), isse_err.c_str());
+      return 2;
+    }
+    isse_report = s100::evaluate_import_sse(isse_scenario);
+    isse_loaded = true;
+  } else if (cli_dump_import_sse) {
+    std::fprintf(stderr, "error: --dump-import-sse requires --import-sse-spec <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -5909,6 +5938,43 @@ int main(int argc, char** argv) {
   }
   cae_panel->setVisible(false);
   split->addWidget(cae_panel);
+  auto* isse_panel = new QWidget;
+  isse_panel->setObjectName(QStringLiteral("isse_panel"));
+  isse_panel->setFixedWidth(320);
+  isse_panel->setAutoFillBackground(true);
+  isse_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* isse_layout = new QVBoxLayout(isse_panel);
+  isse_layout->setContentsMargins(6, 6, 6, 6);
+  isse_layout->setSpacing(6);
+  auto* isse_hdr_row = new QHBoxLayout;
+  auto* isse_title = new QLabel(QStringLiteral("<b>Import SSE Gate</b>"));
+  auto* isse_close = new QPushButton(QStringLiteral("x"));
+  isse_close->setFixedSize(22, 22);
+  isse_hdr_row->addWidget(isse_title, 1);
+  isse_hdr_row->addWidget(isse_close, 0);
+  isse_layout->addLayout(isse_hdr_row);
+  auto* isse_summary = new QLabel(QStringLiteral("No scenario loaded"));
+  isse_summary->setWordWrap(true);
+  isse_layout->addWidget(isse_summary);
+  auto* isse_scroll = new QScrollArea;
+  isse_scroll->setWidgetResizable(true);
+  isse_scroll->setFrameShape(QFrame::NoFrame);
+  isse_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* isse_container = new QWidget;
+  auto* isse_cards_layout = new QVBoxLayout(isse_container);
+  isse_cards_layout->setContentsMargins(2, 2, 2, 2);
+  isse_cards_layout->setSpacing(8);
+  isse_cards_layout->addStretch();
+  isse_scroll->setWidget(isse_container);
+  isse_layout->addWidget(isse_scroll, 1);
+  if (QStyle* isse_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    isse_panel->setStyle(isse_fusion);
+    for (QWidget* w : isse_panel->findChildren<QWidget*>()) {
+      w->setStyle(isse_fusion);
+    }
+  }
+  isse_panel->setVisible(false);
+  split->addWidget(isse_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -8615,6 +8681,215 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_cae_split);
                      }
                    });
+  auto style_isse_panel = [&palette_name, isse_panel, isse_scroll, isse_container]() {
+    QString bg = QStringLiteral("#eef2f6");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#dde6f0");
+    QString fg = QStringLiteral("#182028");
+    QString bd = QStringLiteral("#8fa0b2");
+    if (palette_name.compare(QStringLiteral("Dusk"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#2c3846");
+      card_bg = QStringLiteral("#364556");
+      tbl_bg = QStringLiteral("#2f3d4c");
+      hdr_bg = QStringLiteral("#3f5064");
+      fg = QStringLiteral("#e2eaf2");
+      bd = QStringLiteral("#5c7086");
+    } else if (palette_name.compare(QStringLiteral("Night"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#10161d");
+      card_bg = QStringLiteral("#161f29");
+      tbl_bg = QStringLiteral("#121a22");
+      hdr_bg = QStringLiteral("#1d2834");
+      fg = QStringLiteral("#c4d2e0");
+      bd = QStringLiteral("#344557");
+    }
+    const QString qss = QStringLiteral(
+        "#isse_panel { background-color: %1; color: %5; }"
+        "#isse_panel QLabel { color: %5; background: transparent; }"
+        "#isse_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#isse_panel QScrollArea, #isse_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#isse_panel QFrame#isse_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#isse_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#isse_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, bd);
+    isse_panel->setStyleSheet(qss);
+    QPalette ipal = isse_panel->palette();
+    ipal.setColor(QPalette::Window, QColor(bg));
+    ipal.setColor(QPalette::Base, QColor(tbl_bg));
+    ipal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    ipal.setColor(QPalette::Button, QColor(card_bg));
+    ipal.setColor(QPalette::WindowText, QColor(fg));
+    ipal.setColor(QPalette::Text, QColor(fg));
+    ipal.setColor(QPalette::ButtonText, QColor(fg));
+    isse_panel->setPalette(ipal);
+    isse_panel->setAutoFillBackground(true);
+    if (isse_scroll && isse_scroll->viewport()) {
+      isse_scroll->setPalette(ipal);
+      isse_scroll->viewport()->setPalette(ipal);
+      isse_scroll->viewport()->setAutoFillBackground(true);
+    }
+    if (isse_container) {
+      isse_container->setPalette(ipal);
+      isse_container->setAutoFillBackground(true);
+    }
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) isse_panel->setStyle(fusion);
+    for (QWidget* w : isse_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(ipal);
+    }
+  };
+  auto refresh_isse_panel = [&isse_report, isse_summary, isse_cards_layout, style_isse_panel]() {
+    while (isse_cards_layout->count() > 0) {
+      QLayoutItem* item = isse_cards_layout->takeAt(0);
+      if (item->widget()) item->widget()->deleteLater();
+      delete item;
+    }
+    auto make_card = [&]() {
+      auto* card = new QFrame;
+      card->setObjectName(QStringLiteral("isse_card"));
+      card->setFrameShape(QFrame::StyledPanel);
+      card->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
+      auto* cl = new QVBoxLayout(card);
+      cl->setContentsMargins(6, 5, 6, 5);
+      cl->setSpacing(3);
+      return std::make_pair(card, cl);
+    };
+    auto verdict_label = [](s100::ExchangeSetVerdict v) -> QString {
+      switch (v) {
+        case s100::ExchangeSetVerdict::Accepted: return QStringLiteral("ACCEPTED");
+        case s100::ExchangeSetVerdict::ViewWithPermanentWarning: return QStringLiteral("VIEW_WITH_WARNING");
+        case s100::ExchangeSetVerdict::Rejected: return QStringLiteral("REJECTED");
+      }
+      return QStringLiteral("REJECTED");
+    };
+    auto stage_label = [](s100::ImportStage st) -> QString {
+      switch (st) {
+        case s100::ImportStage::None: return QStringLiteral("NONE");
+        case s100::ImportStage::Stage1_CatalogAndSaTrust: return QStringLiteral("S1");
+        case s100::ImportStage::Stage2_PermitAndClock: return QStringLiteral("S2");
+        case s100::ImportStage::Stage3_ResourceMultiSig: return QStringLiteral("S3");
+        case s100::ImportStage::Stage4_SchemaAndCatalogue: return QStringLiteral("S4");
+        case s100::ImportStage::Stage5_UpdateAndCurrency: return QStringLiteral("S5");
+      }
+      return QStringLiteral("NONE");
+    };
+    auto disp_label = [](s100::SseDisposition d) -> QString {
+      switch (d) {
+        case s100::SseDisposition::RejectImport: return QStringLiteral("REJECT");
+        case s100::SseDisposition::RejectResource: return QStringLiteral("REJECT");
+        case s100::SseDisposition::PermanentNavWarning: return QStringLiteral("PERM_WARN");
+        case s100::SseDisposition::Warning: return QStringLiteral("WARN");
+      }
+      return QStringLiteral("REJECT");
+    };
+
+    const QString ex_id = isse_report.exchange_set_id.empty()
+                              ? QStringLiteral("NONE")
+                              : QString::fromStdString(isse_report.exchange_set_id);
+    isse_summary->setText(
+        QStringLiteral("%1 | Diag: %2 | PermWarn: %3")
+            .arg(verdict_label(isse_report.verdict))
+            .arg(isse_report.diagnostics.size())
+            .arg(isse_report.permanent_warning_count));
+
+    // Card 1: Import Gate Summary
+    {
+      auto [card, cl] = make_card();
+      cl->addWidget(new QLabel(QStringLiteral("<b>Import Gate Summary</b>")));
+      auto* set_lbl = new QLabel(
+          QStringLiteral("Set: %1\nVerdict: %2")
+              .arg(ex_id, verdict_label(isse_report.verdict)));
+      set_lbl->setWordWrap(true);
+      cl->addWidget(set_lbl);
+      cl->addWidget(new QLabel(
+          QStringLiteral("Halted: %1 | Installed: %2 | ViewWarn: %3")
+              .arg(stage_label(isse_report.halted_at_stage))
+              .arg(isse_report.accepted_count)
+              .arg(isse_report.viewable_with_warning_count)));
+      cl->addWidget(new QLabel(
+          QStringLiteral("Rejected: %1 | Perm-Warn: %2 | Warn: %3")
+              .arg(isse_report.rejected_count)
+              .arg(isse_report.permanent_warning_count)
+              .arg(isse_report.warning_count)));
+      if (!isse_report.permanent_warning_banners.empty()) {
+        auto* banner = new QLabel(
+            QStringLiteral("<b>NAV BANNER:</b> %1")
+                .arg(QString::fromStdString(isse_report.permanent_warning_banners.front())));
+        banner->setWordWrap(true);
+        cl->addWidget(banner);
+      }
+      isse_cards_layout->addWidget(card);
+    }
+
+    // Card 2: SSE Diagnostics Table
+    {
+      auto [card, cl] = make_card();
+      cl->addWidget(new QLabel(QStringLiteral("<b>SSE Diagnostics Table</b>")));
+      if (isse_report.diagnostics.empty()) {
+        cl->addWidget(new QLabel(QStringLiteral("No SSE diagnostics (clean import).")));
+      } else {
+        auto* tbl = new QTableWidget(static_cast<int>(isse_report.diagnostics.size()), 4);
+        tbl->setHorizontalHeaderLabels({QStringLiteral("Code"), QStringLiteral("Stg"),
+                                        QStringLiteral("Disp"), QStringLiteral("Target")});
+        tbl->verticalHeader()->setVisible(false);
+        tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        tbl->setSelectionMode(QAbstractItemView::NoSelection);
+        tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        tbl->setColumnWidth(0, 54);
+        tbl->setColumnWidth(1, 30);
+        tbl->setColumnWidth(2, 72);
+        tbl->setColumnWidth(3, 114);
+        int row = 0;
+        for (const auto& d : isse_report.diagnostics) {
+          tbl->setRowHeight(row, 22);
+          tbl->setItem(row, 0, new QTableWidgetItem(
+              QString::fromUtf8(s100::get_sse_spec(d.code).canonical_code)));
+          tbl->setItem(row, 1, new QTableWidgetItem(stage_label(d.stage)));
+          tbl->setItem(row, 2, new QTableWidgetItem(disp_label(d.disposition)));
+          tbl->setItem(row, 3, new QTableWidgetItem(QString::fromStdString(d.target)));
+          ++row;
+        }
+        const int total_h = 26 + static_cast<int>(isse_report.diagnostics.size()) * 22 + 4;
+        tbl->setFixedHeight(std::min(total_h, 240));
+        cl->addWidget(tbl);
+      }
+      isse_cards_layout->addWidget(card);
+    }
+
+    isse_cards_layout->addStretch();
+    style_isse_panel();
+  };
+  auto relayout_isse_split = [split, layer_list, isse_panel]() {
+    if (!isse_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->isVisible() ? 220 : 0;
+    const int rw = isse_panel->maximumWidth() < 10000 ? isse_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes;
+    for (int k = 0; k < split->count(); ++k) sizes.append(0);
+    if (sizes.size() >= 3) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int i_idx = split->indexOf(isse_panel);
+      if (i_idx >= 0 && i_idx < sizes.size()) sizes[i_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(isse_close, &QPushButton::clicked, isse_panel,
+                   [isse_panel]() { isse_panel->setVisible(false); });
+  auto* isse_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+X")), &win);
+  QObject::connect(isse_shortcut, &QShortcut::activated, isse_panel,
+                   [isse_panel, refresh_isse_panel, relayout_isse_split, split]() {
+                     const bool show = !isse_panel->isVisible();
+                     if (show) refresh_isse_panel();
+                     isse_panel->setVisible(show);
+                     if (show) {
+                       relayout_isse_split();
+                       QTimer::singleShot(0, split, relayout_isse_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -8959,6 +9234,10 @@ int main(int argc, char** argv) {
       if (cae_panel->isVisible()) {
         refresh_cae_panel();
       }
+      style_isse_panel();
+      if (isse_panel->isVisible()) {
+        refresh_isse_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -9080,6 +9359,7 @@ int main(int argc, char** argv) {
     style_pg_panel();
     style_wlar_panel();
     style_cae_panel();
+    style_isse_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -10064,6 +10344,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_check_area_ext) {
     const std::string dump = s100::format_check_area_extension_text(cae_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (isse_loaded) {
+    refresh_isse_panel();
+    isse_panel->setVisible(true);
+    relayout_isse_split();
+    QTimer::singleShot(0, split, relayout_isse_split);
+  }
+  if (cli_dump_import_sse) {
+    const std::string dump = s100::format_import_sse_text(isse_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
