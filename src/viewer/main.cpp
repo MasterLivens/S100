@@ -34,6 +34,7 @@
 #include "s100/display_controls.hpp"
 #include "s100/dataset_updating.hpp"
 #include "s100/interoperability_catalogue.hpp"
+#include "s100/language_packs.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4031,6 +4032,8 @@ int main(int argc, char** argv) {
   bool cli_dump_ds_upd = false;
   QString cli_interop_spec;
   bool cli_dump_interop = false;
+  QString cli_langpack_spec;
+  bool cli_dump_langpack = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4762,6 +4765,18 @@ int main(int argc, char** argv) {
       cli_dump_interop = true;
       continue;
     }
+    if (a == "--langpack-spec") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --langpack-spec requires <file>\n");
+        return 2;
+      }
+      cli_langpack_spec = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-langpack") {
+      cli_dump_langpack = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -5288,6 +5303,24 @@ int main(int argc, char** argv) {
     ic_loaded = true;
   } else if (cli_dump_interop) {
     std::fprintf(stderr, "error: --dump-interop requires --interop-spec <file>\n");
+    return 2;
+  }
+  s100::LanguagePacksReport lp_report;
+  bool lp_loaded = false;
+  if (!cli_langpack_spec.isEmpty()) {
+    s100::LanguagePacksSpec lp_spec;
+    std::string lp_err;
+    if (!s100::load_language_packs_spec(
+            std::filesystem::path(cli_langpack_spec.toStdString()),
+            &lp_spec, &lp_err)) {
+      std::fprintf(stderr, "error: --langpack-spec '%s': %s\n",
+                   cli_langpack_spec.toUtf8().constData(), lp_err.c_str());
+      return 2;
+    }
+    lp_report = s100::evaluate_language_packs(lp_spec);
+    lp_loaded = true;
+  } else if (cli_dump_langpack) {
+    std::fprintf(stderr, "error: --dump-langpack requires --langpack-spec <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -6576,6 +6609,43 @@ int main(int argc, char** argv) {
   }
   ic_panel->setVisible(false);
   split->addWidget(ic_panel);
+  auto* lp_panel = new QWidget;
+  lp_panel->setObjectName(QStringLiteral("lp_panel"));
+  lp_panel->setFixedWidth(320);
+  lp_panel->setAutoFillBackground(true);
+  lp_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* lp_layout = new QVBoxLayout(lp_panel);
+  lp_layout->setContentsMargins(6, 6, 6, 6);
+  lp_layout->setSpacing(6);
+  auto* lp_hdr_row = new QHBoxLayout;
+  auto* lp_title = new QLabel(QStringLiteral("<b>Language Packs</b>"));
+  auto* lp_close = new QPushButton(QStringLiteral("x"));
+  lp_close->setFixedSize(22, 22);
+  lp_hdr_row->addWidget(lp_title, 1);
+  lp_hdr_row->addWidget(lp_close, 0);
+  lp_layout->addLayout(lp_hdr_row);
+  auto* lp_summary = new QLabel(QStringLiteral("No scenario loaded"));
+  lp_summary->setWordWrap(true);
+  lp_layout->addWidget(lp_summary);
+  auto* lp_scroll = new QScrollArea;
+  lp_scroll->setWidgetResizable(true);
+  lp_scroll->setFrameShape(QFrame::NoFrame);
+  lp_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* lp_container = new QWidget;
+  auto* lp_cards_layout = new QVBoxLayout(lp_container);
+  lp_cards_layout->setContentsMargins(2, 2, 2, 2);
+  lp_cards_layout->setSpacing(8);
+  lp_cards_layout->addStretch();
+  lp_scroll->setWidget(lp_container);
+  lp_layout->addWidget(lp_scroll, 1);
+  if (QStyle* lp_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    lp_panel->setStyle(lp_fusion);
+    for (QWidget* w : lp_panel->findChildren<QWidget*>()) {
+      w->setStyle(lp_fusion);
+    }
+  }
+  lp_panel->setVisible(false);
+  split->addWidget(lp_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -10768,6 +10838,202 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_ic_split);
                      }
                    });
+  auto style_lp_panel = [&palette_name, lp_panel, lp_scroll, lp_container]() {
+    QString bg = QStringLiteral("#f5f7fa");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#e6ecf2");
+    QString fg = QStringLiteral("#1a1f26");
+    QString border = QStringLiteral("#c5cfd9");
+    if (palette_name == QLatin1String("Dusk")) {
+      bg = QStringLiteral("#2c3846");
+      card_bg = QStringLiteral("#354354");
+      tbl_bg = QStringLiteral("#2f3c4b");
+      hdr_bg = QStringLiteral("#3d4d60");
+      fg = QStringLiteral("#dce4ec");
+      border = QStringLiteral("#56697e");
+    } else if (palette_name == QLatin1String("Night")) {
+      bg = QStringLiteral("#141a22");
+      card_bg = QStringLiteral("#1b232e");
+      tbl_bg = QStringLiteral("#18202a");
+      hdr_bg = QStringLiteral("#222d3b");
+      fg = QStringLiteral("#c2cedb");
+      border = QStringLiteral("#344456");
+    }
+    const QString qss = QStringLiteral(
+        "#lp_panel { background-color: %1; color: %5; }"
+        "#lp_panel QLabel { color: %5; background: transparent; }"
+        "#lp_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#lp_panel QScrollArea, #lp_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#lp_panel QFrame#lp_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#lp_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#lp_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    lp_panel->setStyleSheet(qss);
+    QPalette lpal = lp_panel->palette();
+    lpal.setColor(QPalette::Window, QColor(bg));
+    lpal.setColor(QPalette::Base, QColor(tbl_bg));
+    lpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    lpal.setColor(QPalette::Button, QColor(card_bg));
+    lpal.setColor(QPalette::WindowText, QColor(fg));
+    lpal.setColor(QPalette::Text, QColor(fg));
+    lpal.setColor(QPalette::ButtonText, QColor(fg));
+    lp_panel->setPalette(lpal);
+    lp_panel->setAutoFillBackground(true);
+    lp_scroll->setPalette(lpal);
+    lp_scroll->setAutoFillBackground(true);
+    if (lp_scroll->viewport()) {
+      lp_scroll->viewport()->setPalette(lpal);
+      lp_scroll->viewport()->setAutoFillBackground(true);
+    }
+    lp_container->setPalette(lpal);
+    lp_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) lp_panel->setStyle(fusion);
+    for (QWidget* w : lp_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(lpal);
+    }
+  };
+  auto refresh_lp_panel = [&lp_report, lp_summary, lp_cards_layout, style_lp_panel]() {
+    while (lp_cards_layout->count() > 0) {
+      QLayoutItem* item = lp_cards_layout->takeAt(0);
+      if (item->widget()) delete item->widget();
+      delete item;
+    }
+    const QString verdict_str =
+        lp_report.verdict == s100::LpVerdict::Pass
+            ? QStringLiteral("PASS")
+            : (lp_report.verdict == s100::LpVerdict::PartialFallback
+                   ? QStringLiteral("PARTIAL_FALLBACK")
+                   : (lp_report.verdict == s100::LpVerdict::FallbackToSource
+                          ? QStringLiteral("FALLBACK_TO_SOURCE")
+                          : QStringLiteral("CONFLICT_DETECTED")));
+    lp_summary->setText(QStringLiteral("Lang: %1 (fb: %2) | Cov: %3%")
+                            .arg(QString::fromStdString(lp_report.requested_language))
+                            .arg(QString::fromStdString(lp_report.fallback_language))
+                            .arg(lp_report.coverage_pct, 0, 'f', 1));
+    // Card 1: Language Pack Summary
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("lp_card"));
+    sum_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 6, 6, 6);
+    sum_lay->setSpacing(3);
+    sum_lay->addWidget(new QLabel(QStringLiteral("<b>Language Pack Summary</b>")));
+    auto add_line = [sum_lay](const QString& txt) {
+      auto* lb = new QLabel(txt);
+      lb->setWordWrap(true);
+      sum_lay->addWidget(lb);
+    };
+    add_line(QStringLiteral("Target / Fallback: %1 / %2")
+                 .arg(QString::fromStdString(lp_report.requested_language))
+                 .arg(QString::fromStdString(lp_report.fallback_language)));
+    add_line(QStringLiteral("Verdict: %1 | Coverage: %2%")
+                 .arg(verdict_str)
+                 .arg(lp_report.coverage_pct, 0, 'f', 1));
+    add_line(QStringLiteral("Applied: %1/%2 | Fallback: %3")
+                 .arg(lp_report.applied_count)
+                 .arg(lp_report.total_source_nodes)
+                 .arg(lp_report.fallback_count));
+    add_line(QStringLiteral("Drift: %1 | Skip: %2 | Unres: %3")
+                 .arg(lp_report.drift_count)
+                 .arg(lp_report.skipped_status_count)
+                 .arg(lp_report.unresolved_path_count));
+    add_line(QStringLiteral("Conflicts: Dup=%1 | Mismatch=%2")
+                 .arg(lp_report.duplicate_pack_conflicts)
+                 .arg(lp_report.resource_mismatch_count));
+    lp_cards_layout->addWidget(sum_card);
+    // Card 2: Translations & Audit Table
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("lp_card"));
+    tbl_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 6, 6, 6);
+    tbl_lay->setSpacing(4);
+    tbl_lay->addWidget(new QLabel(QStringLiteral("<b>Translations &amp; Audit Table</b>")));
+    const int total_rows = static_cast<int>(lp_report.resolved_nodes.size() + lp_report.audit_entries.size());
+    auto* tbl = new QTableWidget(total_rows, 4);
+    tbl->setHorizontalHeaderLabels({QStringLiteral("Res"), QStringLiteral("Path"),
+                                    QStringLiteral("Text"), QStringLiteral("Status")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setColumnWidth(0, 58);
+    tbl->setColumnWidth(1, 78);
+    tbl->setColumnWidth(2, 74);
+    tbl->setColumnWidth(3, 60);
+    tbl->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    tbl->horizontalHeader()->setFixedHeight(22);
+    auto disp_short = [](s100::LpItemDisposition d) -> QString {
+      switch (d) {
+        case s100::LpItemDisposition::Applied: return QStringLiteral("APPLIED");
+        case s100::LpItemDisposition::SourceFallback: return QStringLiteral("FALLBACK");
+        case s100::LpItemDisposition::SkippedNew: return QStringLiteral("SKIP-NEW");
+        case s100::LpItemDisposition::SkippedModified: return QStringLiteral("SKIP-MOD");
+        case s100::LpItemDisposition::SkippedDeleted: return QStringLiteral("SKIP-DEL");
+        case s100::LpItemDisposition::OriginalTextDrift: return QStringLiteral("DRIFT");
+        case s100::LpItemDisposition::EmptyTranslation: return QStringLiteral("EMPTY");
+        case s100::LpItemDisposition::PathNotFound: return QStringLiteral("NO-PATH");
+        case s100::LpItemDisposition::AmbiguousPath: return QStringLiteral("AMBIG");
+        case s100::LpItemDisposition::ResourceMismatch: return QStringLiteral("MISMATCH");
+        case s100::LpItemDisposition::DuplicatePackRejected: return QStringLiteral("DUP-PACK");
+      }
+      return QStringLiteral("FALLBACK");
+    };
+    int row = 0;
+    for (const auto& rn : lp_report.resolved_nodes) {
+      tbl->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(rn.resource_id)));
+      tbl->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(rn.path)));
+      tbl->setItem(row, 2, new QTableWidgetItem(QString::fromStdString(rn.final_text)));
+      tbl->setItem(row, 3, new QTableWidgetItem(disp_short(rn.disposition)));
+      tbl->setRowHeight(row, 20);
+      ++row;
+    }
+    for (const auto& ae : lp_report.audit_entries) {
+      tbl->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(ae.resource_id)));
+      tbl->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(ae.path)));
+      tbl->setItem(row, 2, new QTableWidgetItem(QString::fromStdString(ae.package_id)));
+      tbl->setItem(row, 3, new QTableWidgetItem(disp_short(ae.disposition)));
+      tbl->setRowHeight(row, 20);
+      ++row;
+    }
+    tbl->setFixedHeight(22 + total_rows * 20 + 4);
+    tbl_lay->addWidget(tbl);
+    lp_cards_layout->addWidget(tbl_card);
+    lp_cards_layout->addStretch();
+    style_lp_panel();
+  };
+  auto relayout_lp_split = [split, layer_list, lp_panel]() {
+    if (!lp_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = lp_panel->maximumWidth() < 10000 ? lp_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+      const int g_idx = split->indexOf(lp_panel);
+      if (g_idx >= 0 && g_idx < sizes.size()) sizes[g_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(lp_close, &QPushButton::clicked, lp_panel,
+                   [lp_panel]() { lp_panel->setVisible(false); });
+  auto* lp_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+G")), &win);
+  QObject::connect(lp_shortcut, &QShortcut::activated, lp_panel,
+                   [lp_panel, refresh_lp_panel, relayout_lp_split, split]() {
+                     const bool show = !lp_panel->isVisible();
+                     if (show) refresh_lp_panel();
+                     lp_panel->setVisible(show);
+                     if (show) {
+                       relayout_lp_split();
+                       QTimer::singleShot(0, split, relayout_lp_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -11140,6 +11406,10 @@ int main(int argc, char** argv) {
       if (ic_panel->isVisible()) {
         refresh_ic_panel();
       }
+      style_lp_panel();
+      if (lp_panel->isVisible()) {
+        refresh_lp_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -11268,6 +11538,7 @@ int main(int argc, char** argv) {
     style_dc_panel();
     style_du_panel();
     style_ic_panel();
+    style_lp_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -12357,6 +12628,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_interop) {
     const std::string dump = s100::format_interoperability_text(ic_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (lp_loaded) {
+    refresh_lp_panel();
+    lp_panel->setVisible(true);
+    relayout_lp_split();
+    QTimer::singleShot(0, split, relayout_lp_split);
+  }
+  if (cli_dump_langpack) {
+    const std::string dump = s100::format_language_packs_text(lp_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
