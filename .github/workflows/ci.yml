@@ -153,6 +153,7 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_check_area_extension$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_import_sse$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_colour_tolerance$"
+          ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_physical_display$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen
