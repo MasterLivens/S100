@@ -109,6 +109,7 @@ add_library(s100_core
   src/core/conceptual_schema.cpp
   src/core/product_specifications.cpp
   src/core/register_management.cpp
+  src/core/concept_data_dictionary.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -397,6 +398,9 @@ add_test(NAME s100_product_specifications COMMAND $<TARGET_FILE:s100_product_spe
 add_executable(s100_register_management_tests tests/test_register_management.cpp)
 target_link_libraries(s100_register_management_tests PRIVATE s100_core)
 add_test(NAME s100_register_management COMMAND $<TARGET_FILE:s100_register_management_tests>)
+add_executable(s100_concept_data_dictionary_tests tests/test_concept_data_dictionary.cpp)
+target_link_libraries(s100_concept_data_dictionary_tests PRIVATE s100_core)
+add_test(NAME s100_concept_data_dictionary COMMAND $<TARGET_FILE:s100_concept_data_dictionary_tests>)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -909,6 +913,13 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_register_management
     COMMAND $<TARGET_FILE:s100_viewer_register_management_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_register_management PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
+    TIMEOUT 120)
+  add_executable(s100_viewer_concept_data_dictionary_tests tests/test_viewer_concept_data_dictionary.cpp)
+  target_link_libraries(s100_viewer_concept_data_dictionary_tests PRIVATE Qt6::Widgets)
+  add_test(NAME viewer_concept_data_dictionary
+    COMMAND $<TARGET_FILE:s100_viewer_concept_data_dictionary_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_concept_data_dictionary PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare

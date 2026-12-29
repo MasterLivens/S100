@@ -48,6 +48,7 @@
 #include "s100/conceptual_schema.hpp"
 #include "s100/product_specifications.hpp"
 #include "s100/register_management.hpp"
+#include "s100/concept_data_dictionary.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4073,6 +4074,8 @@ int main(int argc, char** argv) {
   bool cli_dump_product_spec = false;
   QString cli_register_spec;
   bool cli_dump_register = false;
+  QString cli_concept_dd;
+  bool cli_dump_concept_dd = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4972,6 +4975,18 @@ int main(int argc, char** argv) {
       cli_dump_register = true;
       continue;
     }
+    if (a == "--concept-dd") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --concept-dd requires <file>\n");
+        return 2;
+      }
+      cli_concept_dd = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-concept-dd") {
+      cli_dump_concept_dd = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -5748,6 +5763,24 @@ int main(int argc, char** argv) {
     re_loaded = true;
   } else if (cli_dump_register) {
     std::fprintf(stderr, "error: --dump-register requires --register-spec <file>\n");
+    return 2;
+  }
+  s100::ConceptDataDictionarySpec cd_spec;
+  s100::ConceptDataDictionaryReport cd_report;
+  bool cd_loaded = false;
+  if (!cli_concept_dd.isEmpty()) {
+    std::string cd_err;
+    if (!s100::load_concept_data_dictionary_file(
+            std::filesystem::path(cli_concept_dd.toStdString()),
+            &cd_spec, &cd_err)) {
+      std::fprintf(stderr, "error: --concept-dd '%s': %s\n",
+                   cli_concept_dd.toUtf8().constData(), cd_err.c_str());
+      return 2;
+    }
+    cd_report = s100::evaluate_concept_data_dictionary(cd_spec);
+    cd_loaded = true;
+  } else if (cli_dump_concept_dd) {
+    std::fprintf(stderr, "error: --dump-concept-dd requires --concept-dd <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -7554,6 +7587,43 @@ int main(int argc, char** argv) {
   }
   re_panel->setVisible(false);
   split->addWidget(re_panel);
+  auto* cd_panel = new QWidget;
+  cd_panel->setObjectName(QStringLiteral("cd_panel"));
+  cd_panel->setFixedWidth(320);
+  cd_panel->setAutoFillBackground(true);
+  cd_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* cd_layout = new QVBoxLayout(cd_panel);
+  cd_layout->setContentsMargins(6, 6, 6, 6);
+  cd_layout->setSpacing(6);
+  auto* cd_hdr_row = new QHBoxLayout;
+  auto* cd_title = new QLabel(QStringLiteral("<b>Concept &amp; Data Dictionary (Part 2a)</b>"));
+  auto* cd_close = new QPushButton(QStringLiteral("x"));
+  cd_close->setFixedSize(22, 22);
+  cd_hdr_row->addWidget(cd_title, 1);
+  cd_hdr_row->addWidget(cd_close, 0);
+  cd_layout->addLayout(cd_hdr_row);
+  auto* cd_summary = new QLabel(QStringLiteral("No Part 2a dictionary loaded"));
+  cd_summary->setWordWrap(true);
+  cd_layout->addWidget(cd_summary);
+  auto* cd_scroll = new QScrollArea;
+  cd_scroll->setWidgetResizable(true);
+  cd_scroll->setFrameShape(QFrame::NoFrame);
+  cd_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* cd_container = new QWidget;
+  auto* cd_cards_layout = new QVBoxLayout(cd_container);
+  cd_cards_layout->setContentsMargins(2, 2, 2, 2);
+  cd_cards_layout->setSpacing(8);
+  cd_cards_layout->addStretch();
+  cd_scroll->setWidget(cd_container);
+  cd_layout->addWidget(cd_scroll, 1);
+  if (QStyle* cd_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    cd_panel->setStyle(cd_fusion);
+    for (QWidget* w : cd_panel->findChildren<QWidget*>()) {
+      w->setStyle(cd_fusion);
+    }
+  }
+  cd_panel->setVisible(false);
+  split->addWidget(cd_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -14382,6 +14452,184 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_re_split);
                      }
                    });
+  auto style_cd_panel = [&palette_name, cd_panel, cd_scroll, cd_container]() {
+    const bool is_night = (palette_name.compare(QStringLiteral("Night"), Qt::CaseInsensitive) == 0);
+    const bool is_dusk = (palette_name.compare(QStringLiteral("Dusk"), Qt::CaseInsensitive) == 0);
+    const QString bg = is_night ? QStringLiteral("#12161c")
+                                : (is_dusk ? QStringLiteral("#2c333d")
+                                           : QStringLiteral("#f4f6f9"));
+    const QString card_bg = is_night ? QStringLiteral("#1a2029")
+                                     : (is_dusk ? QStringLiteral("#363f4b")
+                                                : QStringLiteral("#ffffff"));
+    const QString tbl_bg = is_night ? QStringLiteral("#161b22")
+                                    : (is_dusk ? QStringLiteral("#313944")
+                                               : QStringLiteral("#fbfcfe"));
+    const QString hdr_bg = is_night ? QStringLiteral("#222a36")
+                                    : (is_dusk ? QStringLiteral("#3e4856")
+                                               : QStringLiteral("#e4e9f0"));
+    const QString fg = is_night ? QStringLiteral("#d8e0ea")
+                                : (is_dusk ? QStringLiteral("#e8edf3")
+                                           : QStringLiteral("#1b2430"));
+    const QString brd = is_night ? QStringLiteral("#2c3645")
+                                 : (is_dusk ? QStringLiteral("#4b5666")
+                                            : QStringLiteral("#c7d0dc"));
+    const QString qss = QStringLiteral(
+        "#cd_panel { background-color: %1; color: %5; }"
+        "#cd_panel QLabel { color: %5; background: transparent; }"
+        "#cd_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#cd_panel QScrollArea, #cd_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#cd_panel QFrame#cd_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#cd_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#cd_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, brd);
+    cd_panel->setStyleSheet(qss);
+    QPalette dpal = cd_panel->palette();
+    dpal.setColor(QPalette::Window, QColor(bg));
+    dpal.setColor(QPalette::Base, QColor(tbl_bg));
+    dpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    dpal.setColor(QPalette::Button, QColor(hdr_bg));
+    dpal.setColor(QPalette::WindowText, QColor(fg));
+    dpal.setColor(QPalette::Text, QColor(fg));
+    dpal.setColor(QPalette::ButtonText, QColor(fg));
+    cd_panel->setPalette(dpal);
+    cd_panel->setAutoFillBackground(true);
+    cd_scroll->setPalette(dpal);
+    cd_scroll->setAutoFillBackground(true);
+    if (cd_scroll->viewport()) {
+      cd_scroll->viewport()->setPalette(dpal);
+      cd_scroll->viewport()->setAutoFillBackground(true);
+    }
+    cd_container->setPalette(dpal);
+    cd_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) cd_panel->setStyle(fusion);
+    for (QWidget* w : cd_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(dpal);
+    }
+  };
+  auto refresh_cd_panel = [&cd_spec, &cd_report, cd_summary, cd_cards_layout, style_cd_panel]() {
+    while (QLayoutItem* it = cd_cards_layout->takeAt(0)) {
+      if (QWidget* w = it->widget()) delete w;
+      delete it;
+    }
+    const QString vstr = (cd_report.verdict == s100::CdVerdict::Valid)
+                             ? QStringLiteral("VALID")
+                             : (cd_report.verdict == s100::CdVerdict::Warning
+                                    ? QStringLiteral("WARNING")
+                                    : QStringLiteral("INVALID"));
+    cd_summary->setText(QStringLiteral("Verdict: %1 | %2 v%3")
+                            .arg(vstr,
+                                 QString::fromStdString(cd_report.register_name),
+                                 QString::fromStdString(cd_report.version)));
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("cd_card"));
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 5, 6, 5);
+    sum_lay->setSpacing(3);
+    auto add_line = [sum_lay](const QString& txt) {
+      auto* l = new QLabel(txt);
+      l->setWordWrap(true);
+      QFont f = l->font();
+      f.setPointSize(8);
+      l->setFont(f);
+      sum_lay->addWidget(l);
+    };
+    add_line(QStringLiteral("<b>Concept &amp; Data Dictionary Summary</b>"));
+    add_line(QStringLiteral("Concepts:%1 Feat:%2 Info:%3")
+                 .arg(cd_report.concept_count)
+                 .arg(cd_report.feature_count)
+                 .arg(cd_report.information_count));
+    add_line(QStringLiteral("Simp:%1 Cplx:%2 Enum:%3 | Err:%4 Wrn:%5")
+                 .arg(cd_report.simple_attribute_count)
+                 .arg(cd_report.complex_attribute_count)
+                 .arg(cd_report.enumerated_value_count)
+                 .arg(cd_report.invalid_issue_count)
+                 .arg(cd_report.warning_issue_count));
+    cd_cards_layout->addWidget(sum_card);
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("cd_card"));
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 5, 6, 5);
+    tbl_lay->setSpacing(4);
+    auto* tbl_hdr = new QLabel(QStringLiteral("<b>Dictionary Entries &amp; Diagnostics</b>"));
+    tbl_lay->addWidget(tbl_hdr);
+    struct CdRow { QString kind; QString item; QString detail; QString st; };
+    std::vector<CdRow> rows;
+    for (const auto& f : cd_spec.features) {
+      rows.push_back({QStringLiteral("FEAT"), QString::fromStdString(f.camel_case),
+                      QStringLiteral("Concept #%1").arg(f.concept_reference), QStringLiteral("OK")});
+    }
+    for (const auto& sa : cd_spec.simple_attributes) {
+      rows.push_back({QStringLiteral("ATTR"), QString::fromStdString(sa.camel_case),
+                      sa.value_type == s100::CdAttributeValueType::Enumeration ? QStringLiteral("enumeration")
+                          : (sa.value_type == s100::CdAttributeValueType::S100CodeList ? QStringLiteral("S100_CodeList")
+                                                                                      : QStringLiteral("simple")),
+                      QStringLiteral("OK")});
+    }
+    for (const auto& ca : cd_spec.complex_attributes) {
+      rows.push_back({QStringLiteral("CPLX"), QString::fromStdString(ca.camel_case),
+                      QStringLiteral("%1 sub-attr(s)").arg(ca.sub_attributes.size()), QStringLiteral("OK")});
+    }
+    for (const auto& d : cd_report.diagnostics) {
+      rows.push_back({QStringLiteral("DIAG"), QString::fromStdString(d.clause),
+                      QString::fromStdString(d.code),
+                      d.severity == s100::CdIssueSeverity::Invalid ? QStringLiteral("ERR") : QStringLiteral("WRN")});
+    }
+    const int total_rows = static_cast<int>(rows.size());
+    auto* tbl = new QTableWidget(total_rows, 4);
+    tbl->setHorizontalHeaderLabels({QStringLiteral("Kind"), QStringLiteral("Item"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->horizontalHeader()->setFixedHeight(22);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setColumnWidth(0, 38);
+    tbl->setColumnWidth(1, 74);
+    tbl->setColumnWidth(2, 122);
+    tbl->setColumnWidth(3, 30);
+    for (int r = 0; r < total_rows; ++r) {
+      tbl->setRowHeight(r, 20);
+      tbl->setItem(r, 0, new QTableWidgetItem(rows[r].kind));
+      tbl->setItem(r, 1, new QTableWidgetItem(rows[r].item));
+      tbl->setItem(r, 2, new QTableWidgetItem(rows[r].detail));
+      tbl->setItem(r, 3, new QTableWidgetItem(rows[r].st));
+    }
+    tbl->setFixedHeight(24 + total_rows * 20 + 10);
+    tbl_lay->addWidget(tbl);
+    cd_cards_layout->addWidget(tbl_card);
+    cd_cards_layout->addStretch();
+    style_cd_panel();
+  };
+  auto relayout_cd_split = [split, layer_list, cd_panel]() {
+    if (!cd_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = cd_panel->maximumWidth() < 10000 ? cd_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+      const int g_idx = split->indexOf(cd_panel);
+      if (g_idx >= 0 && g_idx < sizes.size()) sizes[g_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(cd_close, &QPushButton::clicked, cd_panel,
+                   [cd_panel]() { cd_panel->setVisible(false); });
+  auto* cd_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+K")), &win);
+  QObject::connect(cd_shortcut, &QShortcut::activated, cd_panel,
+                   [cd_panel, refresh_cd_panel, relayout_cd_split, split]() {
+                     const bool show = !cd_panel->isVisible();
+                     if (show) refresh_cd_panel();
+                     cd_panel->setVisible(show);
+                     if (show) {
+                       relayout_cd_split();
+                       QTimer::singleShot(0, split, relayout_cd_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -14810,6 +15058,10 @@ int main(int argc, char** argv) {
       if (re_panel->isVisible()) {
         refresh_re_panel();
       }
+      style_cd_panel();
+      if (cd_panel->isVisible()) {
+        refresh_cd_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -14952,6 +15204,7 @@ int main(int argc, char** argv) {
     style_csl_panel();
     style_ps_panel();
     style_re_panel();
+    style_cd_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -16251,6 +16504,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_register) {
     const std::string dump = s100::format_register_management_text(re_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (cd_loaded) {
+    refresh_cd_panel();
+    cd_panel->setVisible(true);
+    relayout_cd_split();
+    QTimer::singleShot(0, split, relayout_cd_split);
+  }
+  if (cli_dump_concept_dd) {
+    const std::string dump = s100::format_concept_data_dictionary_text(cd_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&

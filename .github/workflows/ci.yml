@@ -172,6 +172,7 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_conceptual_schema$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_product_specifications$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_register_management$"
+          ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_concept_data_dictionary$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen
