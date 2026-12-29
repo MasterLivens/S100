@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-GFM` 已正式 Closed（`e7daeb5` + CI [52491639756](https://github.com/MasterLivens/S100/actions/runs/52491639756) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-IMAGERY-GRIDDED-DATA`**（S-100 Part 8 影像与格网数据空间模型与覆盖校验核心与按需检查面板，含 4 场景截图门禁）。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-IMAGERY-GRIDDED-DATA` 已正式 Closed（`3011078` + CI [52501341353](https://github.com/MasterLivens/S100/actions/runs/52501341353) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-CONCEPTUAL-SCHEMA`**（S-100 Part 1 概念模式语言、基础数据类型与 UML Profile 校验核心与按需检查面板，含 4 场景截图门禁）。
 
 ## 1. 负责人与角色
 
@@ -10,7 +10,7 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **`IHO-S100-IMAGERY-GRIDDED-DATA`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`imagery-gridded-data-contract.md`](imagery-gridded-data-contract.md)。CTest **`s100_imagery_gridded_data`** + **`viewer_imagery_gridded_data`**。 |
+| 当前 Active | **`IHO-S100-CONCEPTUAL-SCHEMA`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`conceptual-schema-contract.md`](conceptual-schema-contract.md)。CTest **`s100_conceptual_schema`** + **`viewer_conceptual_schema`**。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
@@ -18,21 +18,21 @@
 | 项 | 值 |
 |----|----|
 | 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2026-12-29 17:46（Asia/Shanghai） |
-| 分支 | 本地 `arch-docs`（`IHO-S100-IMAGERY-GRIDDED-DATA` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
-| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-imagery-gridded-data/BRIEF.md` 冻结 `IHO-S100-IMAGERY-GRIDDED-DATA` 合同并同步 3 份核心文档（同时补录 `IHO-S100-GFM` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
+| 记录时间 | 2026-12-29 18:48（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（`IHO-S100-CONCEPTUAL-SCHEMA` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
+| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-conceptual-schema/BRIEF.md` 冻结 `IHO-S100-CONCEPTUAL-SCHEMA` 合同并同步 3 份核心文档（同时补录 `IHO-S100-IMAGERY-GRIDDED-DATA` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-29 17:46（Asia/Shanghai）对账：远端 `main` 现为 `e7daeb5`（`IHO-S100-GFM` 正式 Closed，CI 双绿）。本 Open 合同基于 `e7daeb5` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
+以下为 2026-12-29 18:48（Asia/Shanghai）对账：远端 `main` 现为 `3011078`（`IHO-S100-IMAGERY-GRIDDED-DATA` 正式 Closed，CI 双绿）。本 Open 合同基于 `3011078` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `e7daeb5a5de6fb3b9542143d7fb1a50cc56686df`（`IHO-S100-GFM` 合同+代码+测试+CI 合并交付）。CI [52491639756](https://github.com/MasterLivens/S100/actions/runs/52491639756) Ubuntu+Win 双绿（2026-12-29 17:41:48 / 17:42:24 Asia/Shanghai；Ubuntu 141/141，Windows 89/89 + 47 viewer tests = 136/136，均含 `s100_gfm` 与 `viewer_gfm` Passed）。 |
+| 远端 `origin/main` | `30110787a0a571e6bb7a628dc4f07c655045588b`（`IHO-S100-IMAGERY-GRIDDED-DATA` 合同+代码+测试+CI 合并交付）。CI [52501341353](https://github.com/MasterLivens/S100/actions/runs/52501341353) Ubuntu+Win 双绿（2026-12-29 18:38:08 / 18:45:10 Asia/Shanghai；Ubuntu 143/143，Windows 90/90 + 48 viewer tests = 138/138，均含 `s100_imagery_gridded_data` 与 `viewer_imagery_gridded_data` Passed）。 |
 | FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
-| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `e7daeb5`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
-| 前序 Closed | **`IHO-S100-GFM`**（`e7daeb5`）。**`IHO-S100-SPATIAL-SCHEMA`**（`7bddf7b`）。**`IHO-S100-CORE-METADATA`**（`9c95677`）。**`IHO-S100-IMAGERY-GRIDDED-METADATA`**（`d527be5`）。**`IHO-S100-GML-DATA-FORMAT`**（`a4acf88`）。**`IHO-S100-DATA-PROTECTION-PERMITS`**（`fe6be7f`）。**`IHO-S100-CRS`**（`f6a3fa8`）。**`IHO-S100-DATA-QUALITY`**（`96fa7fc`）。**`IHO-S100-ONLINE-EXCHANGE`**（`862fe95`）。**`IHO-S100-LANGUAGE-PACKS`**（`677e209`）。**`IHO-S100-INTEROP-CATALOGUE`**（`5a75ceb`）。**`IHO-S100-DATASET-UPDATING`**（`da0a899`）。**`IHO-S100-DISPLAY-CONTROLS`**（`c26a015`）。**`IHO-S100-MANUAL-UPDATES`**（`d989716`）。**`IHO-S100-PHYSICAL-DISPLAY`**（`fb621d5`）。**`IHO-S100-COLOUR-TOLERANCE`**（`23a5234`）。**`IHO-S100-IMPORT-SSE`**（`3ed50ae`）。**`IHO-S100-CHECK-AREA-EXT`**（`1cfd523`）。**`IHO-S100-WLA-ROUTE`**（`a3e7fa7`）。**`IHO-S100-PICK-GOVERNANCE`**（`c28243e`）。**`IHO-S100-DATA-LIMITS`**（`21428a1`）。**`IHO-S100-OFFICIAL-PRIORITY`**（`87d73f9`）。**`IHO-S100-LANGUAGE-SELECTION`**（`3803ddb`）。**`IHO-S100-DUAL-FUEL`**（`0e0f6ae`）。**`IHO-S100-PROJECTED-DATA`**（`1ec8048`）。**`IHO-S100-DATASET-OVERLAPS`**（`ad5b844`）。**`IHO-S100-CONTEXT-PARAMETERS`**（`8308478`）。**`IHO-S100-CATALOGUE-REGISTRY`**（`e23f742`）。**`IHO-S100-TIDAL-STREAM-PANEL`**（`7270fc4`）。**`IHO-S100-SUPPORT-FILES`**（`f1626a5`）。**`IHO-S100-DISPLAY-CALIBRATION`**（`09b91e7`）。**`IHO-S100-ALERTS-ROUTE-CHECK`**（`2d2a6b2`）。**`IHO-S100-GRAPHICAL-INDEX`**（`24dcc5f`）。**`IHO-S100-UPDATE-REVIEW`**（`aa0f756`）。**`IHO-S100-UPDATE-STATUS-REPORT`**（`9ef8aba`）。**`IHO-S100-IMO-LEGEND`**（`e79375d`）。**`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
+| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `3011078`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
+| 前序 Closed | **`IHO-S100-IMAGERY-GRIDDED-DATA`**（`3011078`）。**`IHO-S100-GFM`**（`e7daeb5`）。**`IHO-S100-SPATIAL-SCHEMA`**（`7bddf7b`）。**`IHO-S100-CORE-METADATA`**（`9c95677`）。**`IHO-S100-IMAGERY-GRIDDED-METADATA`**（`d527be5`）。**`IHO-S100-GML-DATA-FORMAT`**（`a4acf88`）。**`IHO-S100-DATA-PROTECTION-PERMITS`**（`fe6be7f`）。**`IHO-S100-CRS`**（`f6a3fa8`）。**`IHO-S100-DATA-QUALITY`**（`96fa7fc`）。**`IHO-S100-ONLINE-EXCHANGE`**（`862fe95`）。**`IHO-S100-LANGUAGE-PACKS`**（`677e209`）。**`IHO-S100-INTEROP-CATALOGUE`**（`5a75ceb`）。**`IHO-S100-DATASET-UPDATING`**（`da0a899`）。**`IHO-S100-DISPLAY-CONTROLS`**（`c26a015`）。**`IHO-S100-MANUAL-UPDATES`**（`d989716`）。**`IHO-S100-PHYSICAL-DISPLAY`**（`fb621d5`）。**`IHO-S100-COLOUR-TOLERANCE`**（`23a5234`）。**`IHO-S100-IMPORT-SSE`**（`3ed50ae`）。**`IHO-S100-CHECK-AREA-EXT`**（`1cfd523`）。**`IHO-S100-WLA-ROUTE`**（`a3e7fa7`）。**`IHO-S100-PICK-GOVERNANCE`**（`c28243e`）。**`IHO-S100-DATA-LIMITS`**（`21428a1`）。**`IHO-S100-OFFICIAL-PRIORITY`**（`87d73f9`）。**`IHO-S100-LANGUAGE-SELECTION`**（`3803ddb`）。**`IHO-S100-DUAL-FUEL`**（`0e0f6ae`）。**`IHO-S100-PROJECTED-DATA`**（`1ec8048`）。**`IHO-S100-DATASET-OVERLAPS`**（`ad5b844`）。**`IHO-S100-CONTEXT-PARAMETERS`**（`8308478`）。**`IHO-S100-CATALOGUE-REGISTRY`**（`e23f742`）。**`IHO-S100-TIDAL-STREAM-PANEL`**（`7270fc4`）。**`IHO-S100-SUPPORT-FILES`**（`f1626a5`）。**`IHO-S100-DISPLAY-CALIBRATION`**（`09b91e7`）。**`IHO-S100-ALERTS-ROUTE-CHECK`**（`2d2a6b2`）。**`IHO-S100-GRAPHICAL-INDEX`**（`24dcc5f`）。**`IHO-S100-UPDATE-REVIEW`**（`aa0f756`）。**`IHO-S100-UPDATE-STATUS-REPORT`**（`9ef8aba`）。**`IHO-S100-IMO-LEGEND`**（`e79375d`）。**`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
 
 ## 4. 当前文档工作与实现进度
 
@@ -78,14 +78,15 @@
 - **已完成（正式 Closed）：** `IHO-S100-CORE-METADATA`（合并交付 `9c95677` + CI 52481193102 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-SPATIAL-SCHEMA`（合并交付 `7bddf7b` + CI 52486757966 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-GFM`（合并交付 `e7daeb5` + CI 52491639756 双绿）。
-- **进行中：** `IHO-S100-IMAGERY-GRIDDED-DATA`（S-100 Part 8 影像与格网数据空间模型与覆盖校验核心与按需检查面板；合同 `docs/imagery-gridded-data-contract.md`，CTest `s100_imagery_gridded_data` + `viewer_imagery_gridded_data`）。
+- **已完成（正式 Closed）：** `IHO-S100-IMAGERY-GRIDDED-DATA`（合并交付 `3011078` + CI 52501341353 双绿）。
+- **进行中：** `IHO-S100-CONCEPTUAL-SCHEMA`（S-100 Part 1 概念模式语言、基础数据类型与 UML Profile 校验核心与按需检查面板；合同 `docs/conceptual-schema-contract.md`，CTest `s100_conceptual_schema` + `viewer_conceptual_schema`）。
 - **不在进行：** WLA Option 3 航线联动；Pick Report `[S-102]`/`[WLA ...]` 格式化；航行记录/报警；WMO S-411/S-412；SECOM 在线下载；Part 16 IC XML；改官方 `catalogues/` XML、单图幅路径或 `mm_to_px`；重开已 Closed 项；发明再下一项 case-id。
 
 ## 5. 安排与未指派项
 
 | 项 | 状态 |
 |----|------|
-| Active | **`IHO-S100-IMAGERY-GRIDDED-DATA`**（本地 `arch-docs` 合同已冻结，交 Eng 合并实现代码+测试后送 Tester 全量审核与 4 场景截图验收） |
+| Active | **`IHO-S100-CONCEPTUAL-SCHEMA`**（本地 `arch-docs` 合同已冻结，交 Eng 合并实现代码+测试后送 Tester 全量审核与 4 场景截图验收） |
 | 登记的再下一项 | **TBD**（候选：Pick Report `[S-102]`/`[WLA ...]`、航线/报警或 SECOM 在线同步，均未起 case-id） |
 | 交付流程 | 一刀一推 + 截图门禁：Eng 合并实现后交 Tester 一次性审核 + Release CTest + 对比截图 + `APPROVE_PUSH` |
 
@@ -93,7 +94,7 @@
 
 | 项 | 类别 | 说明 |
 |----|------|------|
-| 无阻碍 | **已核实（本快照）** | `IHO-S100-IMAGERY-GRIDDED-DATA` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具 4 场景对比截图）。 |
+| 无阻碍 | **已核实（本快照）** | `IHO-S100-CONCEPTUAL-SCHEMA` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具 4 场景对比截图）。 |
 
 ## 7. 移交、暂停、回到本团队的规程
 
@@ -834,6 +835,17 @@
 - **已核实：** `origin/main` = `e7daeb5a5de6fb3b9542143d7fb1a50cc56686df`（`IHO-S100-GFM` 正式 Closed，CI [52491639756](https://github.com/MasterLivens/S100/actions/runs/52491639756) 双绿：Ubuntu 17:41:48 141/141 / Windows 17:42:24 89/89 + 47 viewer tests = 136/136）。
 - **本轮产出（本地 `arch-docs`，不推送）：** 依据 Planner BRIEF `/workspace/research/iho-s100-imagery-gridded-data/BRIEF.md` 新增 `docs/imagery-gridded-data-contract.md`（rev 1，Open）并同步 `docs/testing/iho-ctest-case-ids.md`、`docs/PROJECT_STATUS.md`（同步补录 `IHO-S100-GFM` Closed）。
 - **架构冻结：** case-id = `IHO-S100-IMAGERY-GRIDDED-DATA`；纯 C++17 零 Qt / 零外部与网络依赖核心模块 `include/s100/imagery_gridded_data.hpp` + `src/core/imagery_gridded_data.cpp`（CTest `s100_imagery_gridded_data`，与 `coverage.*`/`imagery_gridded_metadata.*`/`gfm.*`/`spatial_schema.*` 及全部已闭环模块完全正交）实现 S-100 Part 8（Imagery and Gridded Data）：`S100_IF_Collection` 集合元数据（`§8-5.3`）、四类空间结构（`PointSet`/`PointCoverage`/`TINCoverage` 含重心坐标插值/`GridCoverage` 含规则格网、四叉树可变像元格网与 `Georectified` 仿射坐标映射）、`§8-7.7` 三组核心枚举与禁用值严格拦截（`start`/`end`、`linear`/`quadratic`/`cubic`/`lostarea`、非 `linear`/`Morton` 格网排序规则）、`§8-6` 单分块方案与唯一 `tileID`、`§8-13` 要素导向影像与 `Appendix 8-A`（8-A-1～8-A-8）一致性摘要、确定性总判（`Invalid` > `Warning` > `Valid`）、7 节 UTF-8 INI 解析与文本导出；Qt6 Viewer（CTest `viewer_imagery_gridded_data`，Windows CI 精确放开 `^viewer_imagery_gridded_data$`，双平台 MUST NOT SKIP）opt-in 接入扁平 `if (...) { ... continue; }` CLI `--imagery-gridded`/`--dump-imagery-gridded`（非法退码 `2`）与默认折叠 **`Ctrl+Alt+I`** 右侧 `<= 320 px` Fusion 暗色面板 + `split->setSizes` 即时/延后排布 + Day/Dusk/Night 亮度分级（`dusk < day - 20`、`night < dusk`、`night < 60`，顶栏零增宽，严格 `1280×800`）；截图导出变量 `S100_VIEWER_IMAGERY_GRIDDED_OUT_DIR`（4 场景对比图：`igd_default_off.png`、`igd_day_panel.png`、`igd_dusk_panel.png`、`igd_night_panel.png`）；不改 `coverage.*`、`imagery_gridded_metadata.*`、`gfm.*`、`spatial_schema.*`、`catalogues/`、`security/`、全局 `mm_to_px` 及所有已闭环模块，既有 141 项 CTest 零回归。
+- **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
+- **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 4 场景对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
+- **未决选择：** 再下一项 TBD（不提前起 case-id）。
+- **所有权确认：** 原团队继续（MIN YE 授权恢复，2026-12-29）。
+
+### 2026-12-29 18:48（Asia/Shanghai）— `IHO-S100-IMAGERY-GRIDDED-DATA` 正式 Closed + 冻结 `IHO-S100-CONCEPTUAL-SCHEMA` 合同（一刀一推本地交付）
+
+- **记录人：** SoftwareArchitecture
+- **已核实：** `origin/main` = `30110787a0a571e6bb7a628dc4f07c655045588b`（`IHO-S100-IMAGERY-GRIDDED-DATA` 正式 Closed，CI [52501341353](https://github.com/MasterLivens/S100/actions/runs/52501341353) 双绿：Ubuntu 18:38:08 143/143 / Windows 18:45:10 90/90 + 48 viewer tests = 138/138）。
+- **本轮产出（本地 `arch-docs`，不推送）：** 依据 Planner BRIEF `/workspace/research/iho-s100-conceptual-schema/BRIEF.md` 新增 `docs/conceptual-schema-contract.md`（rev 1，Open）并同步 `docs/testing/iho-ctest-case-ids.md`、`docs/PROJECT_STATUS.md`（同步补录 `IHO-S100-IMAGERY-GRIDDED-DATA` Closed）。
+- **架构冻结：** case-id = `IHO-S100-CONCEPTUAL-SCHEMA`；纯 C++17 零 Qt / 零外部与网络依赖核心模块 `include/s100/conceptual_schema.hpp` + `src/core/conceptual_schema.cpp`（CTest `s100_conceptual_schema`，与全部已闭环模块完全正交）实现 S-100 Part 1（Conceptual Schema Language）：Table 1-2 全量原始类型（ISO 8601 `Date`/`Time`/`DateTime` 与 `S100_TruncatedDate`）、`§1-4.5.3` 复杂类型（`UnlimitedInteger`/`S100_Multiplicity`/`S100_NumericRange` 8 类区间闭包与 `interval_contains`/`S100_UnitOfMeasure`/`Measure`/`S100_IndeterminateDate`/`S100_TM_Instant`/`Period`）、Table 1-4 `URI`/`URL`/`URN` 与 RFC 8089 `file:` 支持文件映射（`resolve_support_file_uri`）、`§1-4.3`–`§1-4.10` S-100 UML Profile 建模约束（缺类型/`readOnly` 无初值/`ordered` 用于 `0..1`/重名属性/`composition` 上界 `>1`/`<<Codelist>>` 字典缺 URI 均 `Invalid`，多继承/非 public 可见性/操作/N 元关联给 `Warning`）、确定性总判（`Invalid` > `Warning` > `Valid`）、10 节 UTF-8 INI 解析与文本导出；Qt6 Viewer（CTest `viewer_conceptual_schema`，Windows CI 精确放开 `^viewer_conceptual_schema$`，双平台 MUST NOT SKIP）opt-in 接入扁平 `if (...) { ... continue; }` CLI `--conceptual-schema`/`--dump-conceptual-schema`（非法退码 `2`）与默认折叠 **`Ctrl+Alt+C`** 右侧 `<= 320 px` Fusion 暗色面板 + `split->setSizes` 即时/延后排布 + Day/Dusk/Night 亮度分级（`dusk < day - 20`、`night < dusk`、`night < 60`，顶栏零增宽，严格 `1280×800`）；截图导出变量 `S100_VIEWER_CONCEPTUAL_SCHEMA_OUT_DIR`（4 场景对比图：`csl_default_off.png`、`csl_day_panel.png`、`csl_dusk_panel.png`、`csl_night_panel.png`）；不改 `catalogues/`、`security/`、全局 `mm_to_px` 及所有已闭环模块，既有 143 项 CTest 零回归。
 - **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
 - **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 4 场景对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
 - **未决选择：** 再下一项 TBD（不提前起 case-id）。
