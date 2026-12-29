@@ -49,6 +49,7 @@
 #include "s100/product_specifications.hpp"
 #include "s100/register_management.hpp"
 #include "s100/concept_data_dictionary.hpp"
+#include "s100/portrayal_register.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4076,6 +4077,8 @@ int main(int argc, char** argv) {
   bool cli_dump_register = false;
   QString cli_concept_dd;
   bool cli_dump_concept_dd = false;
+  QString cli_portrayal_reg;
+  bool cli_dump_portrayal_reg = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4987,6 +4990,18 @@ int main(int argc, char** argv) {
       cli_dump_concept_dd = true;
       continue;
     }
+    if (a == "--portrayal-reg") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --portrayal-reg requires <file>\n");
+        return 2;
+      }
+      cli_portrayal_reg = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-portrayal-reg") {
+      cli_dump_portrayal_reg = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -5781,6 +5796,22 @@ int main(int argc, char** argv) {
     cd_loaded = true;
   } else if (cli_dump_concept_dd) {
     std::fprintf(stderr, "error: --dump-concept-dd requires --concept-dd <file>\n");
+    return 2;
+  }
+  s100::PortrayalRegister pr_reg;
+  s100::PortrayalRegisterReport pr_report;
+  bool pr_loaded = false;
+  if (!cli_portrayal_reg.isEmpty()) {
+    std::string pr_err;
+    if (!s100::load_portrayal_register_file(cli_portrayal_reg.toStdString(), pr_reg, pr_err)) {
+      std::fprintf(stderr, "error: --portrayal-reg '%s': %s\n",
+                   cli_portrayal_reg.toUtf8().constData(), pr_err.c_str());
+      return 2;
+    }
+    pr_report = s100::validate_portrayal_register(pr_reg);
+    pr_loaded = true;
+  } else if (cli_dump_portrayal_reg) {
+    std::fprintf(stderr, "error: --dump-portrayal-reg requires --portrayal-reg <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -7624,6 +7655,43 @@ int main(int argc, char** argv) {
   }
   cd_panel->setVisible(false);
   split->addWidget(cd_panel);
+  auto* pr_panel = new QWidget;
+  pr_panel->setObjectName(QStringLiteral("pr_panel"));
+  pr_panel->setFixedWidth(320);
+  pr_panel->setAutoFillBackground(true);
+  pr_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* pr_layout = new QVBoxLayout(pr_panel);
+  pr_layout->setContentsMargins(6, 6, 6, 6);
+  pr_layout->setSpacing(6);
+  auto* pr_hdr_row = new QHBoxLayout;
+  auto* pr_title = new QLabel(QStringLiteral("<b>Portrayal Register (Part 2b)</b>"));
+  auto* pr_close = new QPushButton(QStringLiteral("x"));
+  pr_close->setFixedSize(22, 22);
+  pr_hdr_row->addWidget(pr_title, 1);
+  pr_hdr_row->addWidget(pr_close, 0);
+  pr_layout->addLayout(pr_hdr_row);
+  auto* pr_summary = new QLabel(QStringLiteral("No Part 2b portrayal register loaded"));
+  pr_summary->setWordWrap(true);
+  pr_layout->addWidget(pr_summary);
+  auto* pr_scroll = new QScrollArea;
+  pr_scroll->setWidgetResizable(true);
+  pr_scroll->setFrameShape(QFrame::NoFrame);
+  pr_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* pr_container = new QWidget;
+  auto* pr_cards_layout = new QVBoxLayout(pr_container);
+  pr_cards_layout->setContentsMargins(2, 2, 2, 2);
+  pr_cards_layout->setSpacing(8);
+  pr_cards_layout->addStretch();
+  pr_scroll->setWidget(pr_container);
+  pr_layout->addWidget(pr_scroll, 1);
+  if (QStyle* pr_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    pr_panel->setStyle(pr_fusion);
+    for (QWidget* w : pr_panel->findChildren<QWidget*>()) {
+      w->setStyle(pr_fusion);
+    }
+  }
+  pr_panel->setVisible(false);
+  split->addWidget(pr_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -14630,6 +14698,277 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_cd_split);
                      }
                    });
+  auto style_pr_panel = [&palette_name, pr_panel, pr_scroll, pr_container]() {
+    const bool is_night = (palette_name.compare(QStringLiteral("Night"), Qt::CaseInsensitive) == 0);
+    const bool is_dusk = (palette_name.compare(QStringLiteral("Dusk"), Qt::CaseInsensitive) == 0);
+    const QString bg = is_night ? QStringLiteral("#12161c")
+                                : (is_dusk ? QStringLiteral("#2c333d")
+                                           : QStringLiteral("#f4f6f9"));
+    const QString card_bg = is_night ? QStringLiteral("#1a2029")
+                                     : (is_dusk ? QStringLiteral("#363f4b")
+                                                : QStringLiteral("#ffffff"));
+    const QString tbl_bg = is_night ? QStringLiteral("#161b22")
+                                    : (is_dusk ? QStringLiteral("#313944")
+                                               : QStringLiteral("#fbfcfe"));
+    const QString hdr_bg = is_night ? QStringLiteral("#222a36")
+                                    : (is_dusk ? QStringLiteral("#3e4856")
+                                               : QStringLiteral("#e4e9f0"));
+    const QString fg = is_night ? QStringLiteral("#d8e0ea")
+                                : (is_dusk ? QStringLiteral("#e8edf3")
+                                           : QStringLiteral("#1b2430"));
+    const QString brd = is_night ? QStringLiteral("#2c3645")
+                                 : (is_dusk ? QStringLiteral("#4b5666")
+                                            : QStringLiteral("#c7d0dc"));
+    const QString qss = QStringLiteral(
+        "#pr_panel { background-color: %1; color: %5; }"
+        "#pr_panel QLabel { color: %5; background: transparent; }"
+        "#pr_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#pr_panel QScrollArea, #pr_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#pr_panel QFrame#pr_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#pr_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#pr_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, brd);
+    pr_panel->setStyleSheet(qss);
+    QPalette dpal = pr_panel->palette();
+    dpal.setColor(QPalette::Window, QColor(bg));
+    dpal.setColor(QPalette::Base, QColor(tbl_bg));
+    dpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    dpal.setColor(QPalette::Button, QColor(hdr_bg));
+    dpal.setColor(QPalette::WindowText, QColor(fg));
+    dpal.setColor(QPalette::Text, QColor(fg));
+    dpal.setColor(QPalette::ButtonText, QColor(fg));
+    pr_panel->setPalette(dpal);
+    pr_panel->setAutoFillBackground(true);
+    pr_scroll->setPalette(dpal);
+    pr_scroll->setAutoFillBackground(true);
+    if (pr_scroll->viewport()) {
+      pr_scroll->viewport()->setPalette(dpal);
+      pr_scroll->viewport()->setAutoFillBackground(true);
+    }
+    pr_container->setPalette(dpal);
+    pr_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) pr_panel->setStyle(fusion);
+    for (QWidget* w : pr_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(dpal);
+    }
+  };
+  auto ensure_pr_demo = [&pr_reg, &pr_report, &pr_loaded]() {
+    if (pr_loaded) return;
+    const std::string demo =
+        "[register]\n"
+        "name=IHO Portrayal Register\n"
+        "owner_short_name=IHO\n"
+        "owner_full_name=International Hydrographic Organization\n"
+        "domain_name=portrayal\n"
+        "domain_description=S-100 Part 2b demo\n"
+        "ecdis_intended=true\n"
+        "[schema]\n"
+        "xml_id=symSchema\n"
+        "schema_type=SymbolSchema\n"
+        "xml_schema_ref=symbol.xsd\n"
+        "[visual_item]\n"
+        "xml_id=symBoy\n"
+        "kind=Symbol\n"
+        "item_schema=symSchema\n"
+        "[colour_value]\n"
+        "xml_id=cvBlack\n"
+        "srgb=0,0,0\n"
+        "[colour_palette]\n"
+        "xml_id=palDay\n"
+        "[colour_palette]\n"
+        "xml_id=palDusk\n"
+        "[colour_palette]\n"
+        "xml_id=palNight\n"
+        "[colour_token]\n"
+        "xml_id=tokCHBLK\n"
+        "token=CHBLK\n"
+        "value=cvBlack|palDay|0.0\n"
+        "value=cvBlack|palDusk|0.0\n"
+        "value=cvBlack|palNight|0.0\n"
+        "[font]\n"
+        "xml_id=fontSans\n"
+        "font_file_ref=sans.ttf\n"
+        "font_type=ttf\n"
+        "[display_mode]\n"
+        "xml_id=dmStd\n"
+        "[viewing_group_layer]\n"
+        "xml_id=vglBase\n"
+        "display_modes=dmStd\n"
+        "[viewing_group]\n"
+        "xml_id=vgBase\n"
+        "viewing_group_layers=vglBase\n"
+        "[display_plane]\n"
+        "xml_id=dpUnder\n"
+        "order=1\n"
+        "[drawing_priority]\n"
+        "xml_id=prio1\n"
+        "priority=3\n"
+        "[context_parameter]\n"
+        "xml_id=cpFlag\n"
+        "parameter_type=boolean\n"
+        "default_value=true\n"
+        "[alert_message]\n"
+        "xml_id=msgDepth\n"
+        "text=eng|Depth alert\n"
+        "[alert_highlight]\n"
+        "xml_id=hlDepth\n"
+        "viewing_groups=vgBase\n"
+        "msg=msgDepth\n"
+        "[alert]\n"
+        "xml_id=alertDepth\n"
+        "route_monitor=alarm|msgDepth|hlDepth\n";
+    std::string err;
+    if (s100::parse_portrayal_register_ini(demo, pr_reg, err)) {
+      pr_report = s100::validate_portrayal_register(pr_reg);
+      pr_loaded = true;
+    }
+  };
+  auto refresh_pr_panel = [&pr_reg, &pr_report, &pr_loaded, ensure_pr_demo, pr_summary, pr_cards_layout, style_pr_panel]() {
+    ensure_pr_demo();
+    while (QLayoutItem* it = pr_cards_layout->takeAt(0)) {
+      if (QWidget* w = it->widget()) delete w;
+      delete it;
+    }
+    if (!pr_loaded) {
+      pr_summary->setText(QStringLiteral("No Part 2b portrayal register loaded"));
+      style_pr_panel();
+      return;
+    }
+    const QString vstr = (pr_report.verdict == s100::PrVerdict::Valid)
+                             ? QStringLiteral("VALID")
+                             : (pr_report.verdict == s100::PrVerdict::Warning
+                                    ? QStringLiteral("WARNING")
+                                    : QStringLiteral("INVALID"));
+    pr_summary->setText(QStringLiteral("Verdict: %1 | %2")
+                            .arg(vstr, QString::fromStdString(pr_reg.meta.name)));
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("pr_card"));
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 5, 6, 5);
+    sum_lay->setSpacing(3);
+    auto add_line = [sum_lay](const QString& txt) {
+      auto* l = new QLabel(txt);
+      l->setWordWrap(true);
+      QFont f = l->font();
+      f.setPointSize(8);
+      l->setFont(f);
+      sum_lay->addWidget(l);
+    };
+    add_line(QStringLiteral("<b>Portrayal Register Summary</b>"));
+    add_line(QStringLiteral("Schemas:%1 Visual:%2 Tokens:%3")
+                 .arg(pr_report.schema_count)
+                 .arg(pr_report.visual_item_count)
+                 .arg(pr_report.colour_token_count));
+    add_line(QStringLiteral("Fonts:%1 Display:%2 Alerts:%3 | Err:%4 Wrn:%5")
+                 .arg(pr_report.font_count)
+                 .arg(pr_report.display_control_count)
+                 .arg(pr_report.alert_component_count)
+                 .arg(pr_report.invalid_count)
+                 .arg(pr_report.warning_count));
+    pr_cards_layout->addWidget(sum_card);
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("pr_card"));
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 5, 6, 5);
+    tbl_lay->setSpacing(4);
+    auto* tbl_hdr = new QLabel(QStringLiteral("<b>Register Items &amp; Diagnostics</b>"));
+    tbl_lay->addWidget(tbl_hdr);
+    struct PrRow { QString kind; QString item; QString detail; QString st; };
+    std::vector<PrRow> rows;
+    for (const auto& sc : pr_reg.schemas) {
+      rows.push_back({QStringLiteral("SCH"), QString::fromStdString(sc.xml_id),
+                      QString::fromUtf8(s100::pr_item_type_name(sc.schema_type)), QStringLiteral("OK")});
+    }
+    for (const auto& v : pr_reg.visual_items) {
+      rows.push_back({QStringLiteral("VIS"), QString::fromStdString(v.xml_id),
+                      QString::fromUtf8(s100::pr_item_type_name(v.kind)), QStringLiteral("OK")});
+    }
+    for (const auto& t : pr_reg.colour_tokens) {
+      rows.push_back({QStringLiteral("TOK"), QString::fromStdString(t.xml_id),
+                      QString::fromStdString(t.token), QStringLiteral("OK")});
+    }
+    for (const auto& f : pr_reg.fonts) {
+      rows.push_back({QStringLiteral("FNT"), QString::fromStdString(f.xml_id),
+                      QString::fromStdString(f.font_type_raw), QStringLiteral("OK")});
+    }
+    for (const auto& a : pr_reg.alerts) {
+      rows.push_back({QStringLiteral("ALT"), QString::fromStdString(a.xml_id),
+                      QStringLiteral("alert"), QStringLiteral("OK")});
+    }
+    for (const auto& d : pr_report.issues) {
+      rows.push_back({QStringLiteral("DIAG"), QString::fromStdString(d.subject),
+                      QString::fromStdString(d.code),
+                      d.severity == s100::PrIssueSeverity::Invalid ? QStringLiteral("ERR") : QStringLiteral("WRN")});
+    }
+    const int total_rows = static_cast<int>(rows.size());
+    auto* tbl = new QTableWidget(total_rows, 4);
+    tbl->setHorizontalHeaderLabels({QStringLiteral("Kind"), QStringLiteral("Item"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->horizontalHeader()->setFixedHeight(22);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setWordWrap(true);
+    tbl->setColumnWidth(0, 36);
+    tbl->setColumnWidth(1, 62);
+    tbl->setColumnWidth(2, 148);
+    tbl->setColumnWidth(3, 28);
+    int rows_h = 0;
+    for (int r = 0; r < total_rows; ++r) {
+      const bool diag = rows[r].kind == QStringLiteral("DIAG");
+      const int rh = diag ? 36 : 20;
+      rows_h += rh;
+      tbl->setRowHeight(r, rh);
+      auto* k = new QTableWidgetItem(rows[r].kind);
+      auto* item = new QTableWidgetItem(rows[r].item);
+      auto* detail = new QTableWidgetItem(rows[r].detail);
+      auto* st = new QTableWidgetItem(rows[r].st);
+      if (diag) {
+        item->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        detail->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+      }
+      tbl->setItem(r, 0, k);
+      tbl->setItem(r, 1, item);
+      tbl->setItem(r, 2, detail);
+      tbl->setItem(r, 3, st);
+    }
+    tbl->setFixedHeight(24 + rows_h + 10);
+    tbl_lay->addWidget(tbl);
+    pr_cards_layout->addWidget(tbl_card);
+    pr_cards_layout->addStretch();
+    style_pr_panel();
+  };
+  auto relayout_pr_split = [split, layer_list, pr_panel]() {
+    if (!pr_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = pr_panel->maximumWidth() < 10000 ? pr_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+      const int g_idx = split->indexOf(pr_panel);
+      if (g_idx >= 0 && g_idx < sizes.size()) sizes[g_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(pr_close, &QPushButton::clicked, pr_panel,
+                   [pr_panel]() { pr_panel->setVisible(false); });
+  auto* pr_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+B")), &win);
+  QObject::connect(pr_shortcut, &QShortcut::activated, pr_panel,
+                   [pr_panel, refresh_pr_panel, relayout_pr_split, split]() {
+                     const bool show = !pr_panel->isVisible();
+                     if (show) refresh_pr_panel();
+                     pr_panel->setVisible(show);
+                     if (show) {
+                       relayout_pr_split();
+                       QTimer::singleShot(0, split, relayout_pr_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -15062,6 +15401,10 @@ int main(int argc, char** argv) {
       if (cd_panel->isVisible()) {
         refresh_cd_panel();
       }
+      style_pr_panel();
+      if (pr_panel->isVisible()) {
+        refresh_pr_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -15205,6 +15548,7 @@ int main(int argc, char** argv) {
     style_ps_panel();
     style_re_panel();
     style_cd_panel();
+    style_pr_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -16519,6 +16863,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_concept_dd) {
     const std::string dump = s100::format_concept_data_dictionary_text(cd_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (pr_loaded) {
+    refresh_pr_panel();
+    pr_panel->setVisible(true);
+    relayout_pr_split();
+    QTimer::singleShot(0, split, relayout_pr_split);
+  }
+  if (cli_dump_portrayal_reg) {
+    const std::string dump = s100::format_portrayal_register_summary(pr_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
