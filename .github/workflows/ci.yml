@@ -169,6 +169,7 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_spatial_schema$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_gfm$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_imagery_gridded_data$"
+          ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_conceptual_schema$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen

@@ -106,6 +106,7 @@ add_library(s100_core
   src/core/spatial_schema.cpp
   src/core/gfm.cpp
   src/core/imagery_gridded_data.cpp
+  src/core/conceptual_schema.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -385,6 +386,9 @@ add_test(NAME s100_gfm COMMAND $<TARGET_FILE:s100_gfm_tests>)
 add_executable(s100_imagery_gridded_data_tests tests/test_imagery_gridded_data.cpp)
 target_link_libraries(s100_imagery_gridded_data_tests PRIVATE s100_core)
 add_test(NAME s100_imagery_gridded_data COMMAND $<TARGET_FILE:s100_imagery_gridded_data_tests>)
+add_executable(s100_conceptual_schema_tests tests/test_conceptual_schema.cpp)
+target_link_libraries(s100_conceptual_schema_tests PRIVATE s100_core)
+add_test(NAME s100_conceptual_schema COMMAND $<TARGET_FILE:s100_conceptual_schema_tests>)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -876,6 +880,13 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_imagery_gridded_data
     COMMAND $<TARGET_FILE:s100_viewer_imagery_gridded_data_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_imagery_gridded_data PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
+    TIMEOUT 120)
+  add_executable(s100_viewer_conceptual_schema_tests tests/test_viewer_conceptual_schema.cpp)
+  target_link_libraries(s100_viewer_conceptual_schema_tests PRIVATE Qt6::Widgets)
+  add_test(NAME viewer_conceptual_schema
+    COMMAND $<TARGET_FILE:s100_viewer_conceptual_schema_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_conceptual_schema PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare

@@ -45,6 +45,7 @@
 #include "s100/spatial_schema.hpp"
 #include "s100/gfm.hpp"
 #include "s100/imagery_gridded_data.hpp"
+#include "s100/conceptual_schema.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4064,6 +4065,8 @@ int main(int argc, char** argv) {
   bool cli_dump_gfm = false;
   QString cli_imagery_gridded;
   bool cli_dump_imagery_gridded = false;
+  QString cli_conceptual_schema;
+  bool cli_dump_conceptual_schema = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4927,6 +4930,18 @@ int main(int argc, char** argv) {
       cli_dump_imagery_gridded = true;
       continue;
     }
+    if (a == "--conceptual-schema") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --conceptual-schema requires <file>\n");
+        return 2;
+      }
+      cli_conceptual_schema = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-conceptual-schema") {
+      cli_dump_conceptual_schema = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -5649,6 +5664,24 @@ int main(int argc, char** argv) {
     igd_loaded = true;
   } else if (cli_dump_imagery_gridded) {
     std::fprintf(stderr, "error: --dump-imagery-gridded requires --imagery-gridded <file>\n");
+    return 2;
+  }
+  s100::ConceptualSchemaSpec csl_spec;
+  s100::ConceptualSchemaReport csl_report;
+  bool csl_loaded = false;
+  if (!cli_conceptual_schema.isEmpty()) {
+    std::string csl_err;
+    if (!s100::load_conceptual_schema_file(
+            std::filesystem::path(cli_conceptual_schema.toStdString()),
+            &csl_spec, &csl_err)) {
+      std::fprintf(stderr, "error: --conceptual-schema '%s': %s\n",
+                   cli_conceptual_schema.toUtf8().constData(), csl_err.c_str());
+      return 2;
+    }
+    csl_report = s100::evaluate_conceptual_schema(csl_spec);
+    csl_loaded = true;
+  } else if (cli_dump_conceptual_schema) {
+    std::fprintf(stderr, "error: --dump-conceptual-schema requires --conceptual-schema <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -7344,6 +7377,43 @@ int main(int argc, char** argv) {
   }
   igd_panel->setVisible(false);
   split->addWidget(igd_panel);
+  auto* csl_panel = new QWidget;
+  csl_panel->setObjectName(QStringLiteral("csl_panel"));
+  csl_panel->setFixedWidth(320);
+  csl_panel->setAutoFillBackground(true);
+  csl_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* csl_layout = new QVBoxLayout(csl_panel);
+  csl_layout->setContentsMargins(6, 6, 6, 6);
+  csl_layout->setSpacing(6);
+  auto* csl_hdr_row = new QHBoxLayout;
+  auto* csl_title = new QLabel(QStringLiteral("<b>Conceptual Schema (Part 1)</b>"));
+  auto* csl_close = new QPushButton(QStringLiteral("x"));
+  csl_close->setFixedSize(22, 22);
+  csl_hdr_row->addWidget(csl_title, 1);
+  csl_hdr_row->addWidget(csl_close, 0);
+  csl_layout->addLayout(csl_hdr_row);
+  auto* csl_summary = new QLabel(QStringLiteral("No Part 1 conceptual schema loaded"));
+  csl_summary->setWordWrap(true);
+  csl_layout->addWidget(csl_summary);
+  auto* csl_scroll = new QScrollArea;
+  csl_scroll->setWidgetResizable(true);
+  csl_scroll->setFrameShape(QFrame::NoFrame);
+  csl_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* csl_container = new QWidget;
+  auto* csl_cards_layout = new QVBoxLayout(csl_container);
+  csl_cards_layout->setContentsMargins(2, 2, 2, 2);
+  csl_cards_layout->setSpacing(8);
+  csl_cards_layout->addStretch();
+  csl_scroll->setWidget(csl_container);
+  csl_layout->addWidget(csl_scroll, 1);
+  if (QStyle* csl_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    csl_panel->setStyle(csl_fusion);
+    for (QWidget* w : csl_panel->findChildren<QWidget*>()) {
+      w->setStyle(csl_fusion);
+    }
+  }
+  csl_panel->setVisible(false);
+  split->addWidget(csl_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -13623,6 +13693,183 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_igd_split);
                      }
                    });
+  auto style_csl_panel = [&palette_name, csl_panel, csl_scroll, csl_container]() {
+    const bool is_night = (palette_name.compare(QStringLiteral("Night"), Qt::CaseInsensitive) == 0);
+    const bool is_dusk = (palette_name.compare(QStringLiteral("Dusk"), Qt::CaseInsensitive) == 0);
+    const QString bg = is_night ? QStringLiteral("#12161c")
+                                : (is_dusk ? QStringLiteral("#2c333d")
+                                           : QStringLiteral("#f4f6f9"));
+    const QString card_bg = is_night ? QStringLiteral("#1a2029")
+                                     : (is_dusk ? QStringLiteral("#363f4b")
+                                                : QStringLiteral("#ffffff"));
+    const QString tbl_bg = is_night ? QStringLiteral("#161b22")
+                                    : (is_dusk ? QStringLiteral("#313944")
+                                               : QStringLiteral("#fbfcfe"));
+    const QString hdr_bg = is_night ? QStringLiteral("#222a36")
+                                    : (is_dusk ? QStringLiteral("#3e4856")
+                                               : QStringLiteral("#e4e9f0"));
+    const QString fg = is_night ? QStringLiteral("#d8e0ea")
+                                : (is_dusk ? QStringLiteral("#e8edf3")
+                                           : QStringLiteral("#1b2430"));
+    const QString brd = is_night ? QStringLiteral("#2c3645")
+                                 : (is_dusk ? QStringLiteral("#4b5666")
+                                            : QStringLiteral("#c7d0dc"));
+    const QString qss = QStringLiteral(
+        "#csl_panel { background-color: %1; color: %5; }"
+        "#csl_panel QLabel { color: %5; background: transparent; }"
+        "#csl_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#csl_panel QScrollArea, #csl_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#csl_panel QFrame#csl_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#csl_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#csl_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, brd);
+    csl_panel->setStyleSheet(qss);
+    QPalette cpal = csl_panel->palette();
+    cpal.setColor(QPalette::Window, QColor(bg));
+    cpal.setColor(QPalette::Base, QColor(tbl_bg));
+    cpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    cpal.setColor(QPalette::Button, QColor(hdr_bg));
+    cpal.setColor(QPalette::WindowText, QColor(fg));
+    cpal.setColor(QPalette::Text, QColor(fg));
+    cpal.setColor(QPalette::ButtonText, QColor(fg));
+    csl_panel->setPalette(cpal);
+    csl_panel->setAutoFillBackground(true);
+    csl_scroll->setPalette(cpal);
+    csl_scroll->setAutoFillBackground(true);
+    if (csl_scroll->viewport()) {
+      csl_scroll->viewport()->setPalette(cpal);
+      csl_scroll->viewport()->setAutoFillBackground(true);
+    }
+    csl_container->setPalette(cpal);
+    csl_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) csl_panel->setStyle(fusion);
+    for (QWidget* w : csl_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(cpal);
+    }
+  };
+  auto refresh_csl_panel = [&csl_spec, &csl_report, csl_summary, csl_cards_layout, style_csl_panel]() {
+    while (QLayoutItem* it = csl_cards_layout->takeAt(0)) {
+      if (QWidget* w = it->widget()) delete w;
+      delete it;
+    }
+    const QString vstr = (csl_report.verdict == s100::CslVerdict::Valid)
+                             ? QStringLiteral("VALID")
+                             : (csl_report.verdict == s100::CslVerdict::Warning
+                                    ? QStringLiteral("WARNING")
+                                    : QStringLiteral("INVALID"));
+    csl_summary->setText(QStringLiteral("Verdict: %1 | %2 v%3")
+                             .arg(vstr,
+                                  QString::fromStdString(csl_report.package_name),
+                                  QString::fromStdString(csl_report.version)));
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("csl_card"));
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 5, 6, 5);
+    sum_lay->setSpacing(3);
+    auto add_line = [sum_lay](const QString& txt) {
+      auto* l = new QLabel(txt);
+      l->setWordWrap(true);
+      QFont f = l->font();
+      f.setPointSize(8);
+      l->setFont(f);
+      sum_lay->addWidget(l);
+    };
+    add_line(QStringLiteral("<b>Package, Types &amp; Verdict Summary</b>"));
+    add_line(QStringLiteral("Smp:%1 Rng:%2 Msr:%3 Tmp:%4")
+                 .arg(csl_report.sample_count)
+                 .arg(csl_report.range_count)
+                 .arg(csl_report.measure_count)
+                 .arg(csl_report.temporal_count));
+    add_line(QStringLiteral("Cls:%1 Assoc:%2 | Err:%3 Wrn:%4")
+                 .arg(csl_report.class_count)
+                 .arg(csl_report.association_count)
+                 .arg(csl_report.invalid_issue_count)
+                 .arg(csl_report.warning_issue_count));
+    csl_cards_layout->addWidget(sum_card);
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("csl_card"));
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 5, 6, 5);
+    tbl_lay->setSpacing(4);
+    auto* tbl_hdr = new QLabel(QStringLiteral("<b>Types, UML Profile &amp; Diagnostics</b>"));
+    tbl_lay->addWidget(tbl_hdr);
+    struct CslRow { QString kind; QString item; QString detail; QString st; };
+    std::vector<CslRow> rows;
+    for (const auto& s : csl_spec.value_samples) {
+      rows.push_back({QStringLiteral("VAL"), QString::fromStdString(s.id),
+                      QString::fromStdString(s.literal), QStringLiteral("OK")});
+    }
+    for (const auto& r : csl_spec.ranges) {
+      rows.push_back({QStringLiteral("RNG"), QString::fromStdString(r.id),
+                      QStringLiteral("[%1,%2]").arg(r.lower).arg(r.upper), QStringLiteral("OK")});
+    }
+    for (const auto& c : csl_spec.classes) {
+      rows.push_back({QStringLiteral("CLS"), QString::fromStdString(c.name),
+                      c.stereotype == s100::CslStereotype::Enumeration ? QStringLiteral("<<Enum>>")
+                          : (c.stereotype == s100::CslStereotype::Codelist ? QStringLiteral("<<CL>>") : QStringLiteral("<<Type>>")),
+                      QStringLiteral("OK")});
+    }
+    for (const auto& d : csl_report.diagnostics) {
+      rows.push_back({QStringLiteral("DIAG"), QString::fromStdString(d.clause),
+                      QString::fromStdString(d.code),
+                      d.severity == s100::CslIssueSeverity::Invalid ? QStringLiteral("ERR") : QStringLiteral("WRN")});
+    }
+    const int total_rows = static_cast<int>(rows.size());
+    auto* tbl = new QTableWidget(total_rows, 4);
+    tbl->setHorizontalHeaderLabels({QStringLiteral("Kind"), QStringLiteral("Item"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->horizontalHeader()->setFixedHeight(22);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setColumnWidth(0, 38);
+    tbl->setColumnWidth(1, 74);
+    tbl->setColumnWidth(2, 120);
+    tbl->setColumnWidth(3, 32);
+    for (int r = 0; r < total_rows; ++r) {
+      tbl->setRowHeight(r, 20);
+      tbl->setItem(r, 0, new QTableWidgetItem(rows[r].kind));
+      tbl->setItem(r, 1, new QTableWidgetItem(rows[r].item));
+      tbl->setItem(r, 2, new QTableWidgetItem(rows[r].detail));
+      tbl->setItem(r, 3, new QTableWidgetItem(rows[r].st));
+    }
+    tbl->setFixedHeight(22 + total_rows * 20 + 4);
+    tbl_lay->addWidget(tbl);
+    csl_cards_layout->addWidget(tbl_card);
+    csl_cards_layout->addStretch();
+    style_csl_panel();
+  };
+  auto relayout_csl_split = [split, layer_list, csl_panel]() {
+    if (!csl_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = csl_panel->maximumWidth() < 10000 ? csl_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+      const int g_idx = split->indexOf(csl_panel);
+      if (g_idx >= 0 && g_idx < sizes.size()) sizes[g_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(csl_close, &QPushButton::clicked, csl_panel,
+                   [csl_panel]() { csl_panel->setVisible(false); });
+  auto* csl_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+C")), &win);
+  QObject::connect(csl_shortcut, &QShortcut::activated, csl_panel,
+                   [csl_panel, refresh_csl_panel, relayout_csl_split, split]() {
+                     const bool show = !csl_panel->isVisible();
+                     if (show) refresh_csl_panel();
+                     csl_panel->setVisible(show);
+                     if (show) {
+                       relayout_csl_split();
+                       QTimer::singleShot(0, split, relayout_csl_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -14039,6 +14286,10 @@ int main(int argc, char** argv) {
       if (igd_panel->isVisible()) {
         refresh_igd_panel();
       }
+      style_csl_panel();
+      if (csl_panel->isVisible()) {
+        refresh_csl_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -14178,6 +14429,7 @@ int main(int argc, char** argv) {
     style_sp_panel();
     style_gfm_panel();
     style_igd_panel();
+    style_csl_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -15432,6 +15684,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_imagery_gridded) {
     const std::string dump = s100::format_imagery_gridded_data_text(igd_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (csl_loaded) {
+    refresh_csl_panel();
+    csl_panel->setVisible(true);
+    relayout_csl_split();
+    QTimer::singleShot(0, split, relayout_csl_split);
+  }
+  if (cli_dump_conceptual_schema) {
+    const std::string dump = s100::format_conceptual_schema_text(csl_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
