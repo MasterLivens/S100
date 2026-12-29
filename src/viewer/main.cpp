@@ -40,6 +40,7 @@
 #include "s100/crs.hpp"
 #include "s100/data_protection_permits.hpp"
 #include "s100/gml_data_format.hpp"
+#include "s100/imagery_gridded_metadata.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4049,6 +4050,8 @@ int main(int argc, char** argv) {
   bool cli_dump_permits = false;
   QString cli_gml_dataset;
   bool cli_dump_gml = false;
+  QString cli_imagery_meta;
+  bool cli_dump_imagery_meta = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4852,6 +4855,18 @@ int main(int argc, char** argv) {
       cli_dump_gml = true;
       continue;
     }
+    if (a == "--imagery-meta") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --imagery-meta requires <file>\n");
+        return 2;
+      }
+      cli_imagery_meta = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-imagery-meta") {
+      cli_dump_imagery_meta = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -5484,6 +5499,24 @@ int main(int argc, char** argv) {
     gml_loaded = true;
   } else if (cli_dump_gml) {
     std::fprintf(stderr, "error: --dump-gml requires --gml-dataset <file>\n");
+    return 2;
+  }
+  s100::ImageryGriddedMetadataSpec im_spec;
+  s100::ImageryGriddedMetadataReport im_report;
+  bool im_loaded = false;
+  if (!cli_imagery_meta.isEmpty()) {
+    std::string im_err;
+    if (!s100::load_imagery_gridded_metadata_file(
+            std::filesystem::path(cli_imagery_meta.toStdString()),
+            &im_spec, &im_err)) {
+      std::fprintf(stderr, "error: --imagery-meta '%s': %s\n",
+                   cli_imagery_meta.toUtf8().constData(), im_err.c_str());
+      return 2;
+    }
+    im_report = s100::evaluate_imagery_gridded_metadata(im_spec);
+    im_loaded = true;
+  } else if (cli_dump_imagery_meta) {
+    std::fprintf(stderr, "error: --dump-imagery-meta requires --imagery-meta <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -6994,6 +7027,43 @@ int main(int argc, char** argv) {
   }
   gml_panel->setVisible(false);
   split->addWidget(gml_panel);
+  auto* im_panel = new QWidget;
+  im_panel->setObjectName(QStringLiteral("im_panel"));
+  im_panel->setFixedWidth(320);
+  im_panel->setAutoFillBackground(true);
+  im_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* im_layout = new QVBoxLayout(im_panel);
+  im_layout->setContentsMargins(6, 6, 6, 6);
+  im_layout->setSpacing(6);
+  auto* im_hdr_row = new QHBoxLayout;
+  auto* im_title = new QLabel(QStringLiteral("<b>Imagery &amp; Gridded Metadata (Part 4b)</b>"));
+  auto* im_close = new QPushButton(QStringLiteral("x"));
+  im_close->setFixedSize(22, 22);
+  im_hdr_row->addWidget(im_title, 1);
+  im_hdr_row->addWidget(im_close, 0);
+  im_layout->addLayout(im_hdr_row);
+  auto* im_summary = new QLabel(QStringLiteral("No Part 4b metadata loaded"));
+  im_summary->setWordWrap(true);
+  im_layout->addWidget(im_summary);
+  auto* im_scroll = new QScrollArea;
+  im_scroll->setWidgetResizable(true);
+  im_scroll->setFrameShape(QFrame::NoFrame);
+  im_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* im_container = new QWidget;
+  auto* im_cards_layout = new QVBoxLayout(im_container);
+  im_cards_layout->setContentsMargins(2, 2, 2, 2);
+  im_cards_layout->setSpacing(8);
+  im_cards_layout->addStretch();
+  im_scroll->setWidget(im_container);
+  im_layout->addWidget(im_scroll, 1);
+  if (QStyle* im_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    im_panel->setStyle(im_fusion);
+    for (QWidget* w : im_panel->findChildren<QWidget*>()) {
+      w->setStyle(im_fusion);
+    }
+  }
+  im_panel->setVisible(false);
+  split->addWidget(im_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -12362,6 +12432,196 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_gml_split);
                      }
                    });
+  auto style_im_panel = [&palette_name, im_panel, im_scroll, im_container]() {
+    QString bg = QStringLiteral("#f5f7fa");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#e6ecf2");
+    QString fg = QStringLiteral("#1a1f26");
+    QString border = QStringLiteral("#c5cfd9");
+    if (palette_name == QLatin1String("Dusk")) {
+      bg = QStringLiteral("#2c3846");
+      card_bg = QStringLiteral("#354354");
+      tbl_bg = QStringLiteral("#2f3c4b");
+      hdr_bg = QStringLiteral("#3d4d60");
+      fg = QStringLiteral("#dce4ec");
+      border = QStringLiteral("#56697e");
+    } else if (palette_name == QLatin1String("Night")) {
+      bg = QStringLiteral("#141a22");
+      card_bg = QStringLiteral("#1b232e");
+      tbl_bg = QStringLiteral("#18202a");
+      hdr_bg = QStringLiteral("#222d3b");
+      fg = QStringLiteral("#c2cedb");
+      border = QStringLiteral("#344456");
+    }
+    const QString qss = QStringLiteral(
+        "#im_panel { background-color: %1; color: %5; }"
+        "#im_panel QLabel { color: %5; background: transparent; }"
+        "#im_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#im_panel QScrollArea, #im_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#im_panel QFrame#im_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#im_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#im_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    im_panel->setStyleSheet(qss);
+    QPalette ipal = im_panel->palette();
+    ipal.setColor(QPalette::Window, QColor(bg));
+    ipal.setColor(QPalette::Base, QColor(tbl_bg));
+    ipal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    ipal.setColor(QPalette::Button, QColor(card_bg));
+    ipal.setColor(QPalette::WindowText, QColor(fg));
+    ipal.setColor(QPalette::Text, QColor(fg));
+    ipal.setColor(QPalette::ButtonText, QColor(fg));
+    im_panel->setPalette(ipal);
+    im_panel->setAutoFillBackground(true);
+    im_scroll->setPalette(ipal);
+    im_scroll->setAutoFillBackground(true);
+    if (im_scroll->viewport()) {
+      im_scroll->viewport()->setPalette(ipal);
+      im_scroll->viewport()->setAutoFillBackground(true);
+    }
+    im_container->setPalette(ipal);
+    im_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) im_panel->setStyle(fusion);
+    for (QWidget* w : im_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(ipal);
+    }
+  };
+  auto refresh_im_panel = [&im_spec, &im_report, im_summary, im_cards_layout, style_im_panel]() {
+    while (im_cards_layout->count() > 0) {
+      QLayoutItem* item = im_cards_layout->takeAt(0);
+      if (item->widget()) delete item->widget();
+      delete item;
+    }
+    const QString verdict_str =
+        im_report.verdict == s100::ImVerdict::Valid
+            ? QStringLiteral("VALID")
+            : (im_report.verdict == s100::ImVerdict::Warning
+                   ? QStringLiteral("WARNING")
+                   : QStringLiteral("INVALID"));
+    im_summary->setText(QStringLiteral("Verdict: %1 | %2 | %3")
+                            .arg(verdict_str)
+                            .arg(QString::fromStdString(im_report.product_specification))
+                            .arg(QString::fromStdString(im_report.date_stamp)));
+    // Card 1: MI_Metadata & Verdict Summary
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("im_card"));
+    sum_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 6, 6, 6);
+    sum_lay->setSpacing(3);
+    sum_lay->addWidget(new QLabel(QStringLiteral("<b>MI_Metadata &amp; Verdict Summary</b>")));
+    auto add_line = [sum_lay](const QString& txt) {
+      auto* lb = new QLabel(txt);
+      lb->setWordWrap(true);
+      sum_lay->addWidget(lb);
+    };
+    add_line(QStringLiteral("Product: %1 | Date: %2")
+                 .arg(QString::fromStdString(im_report.product_specification))
+                 .arg(QString::fromStdString(im_report.date_stamp)));
+    add_line(QStringLiteral("Title: %1")
+                 .arg(QString::fromStdString(im_report.dataset_title)));
+    add_line(QStringLiteral("Verdict: %1 | GCP: %2 | Band: %3 | Step: %4")
+                 .arg(verdict_str)
+                 .arg(im_report.gcp_count)
+                 .arg(im_report.band_count)
+                 .arg(im_report.process_step_count));
+    add_line(QStringLiteral("Plat: %1 | Inst: %2 | Ev: %3 | Pass: %4")
+                 .arg(im_report.platform_count)
+                 .arg(im_report.instrument_count)
+                 .arg(im_report.event_count)
+                 .arg(im_report.pass_count));
+    QStringList pkg_names;
+    for (const auto& p : im_report.resolved_packages) {
+      pkg_names.push_back(QString::fromStdString(p.prefix));
+    }
+    add_line(QStringLiteral("Packages: %1")
+                 .arg(pkg_names.isEmpty() ? QStringLiteral("NONE") : pkg_names.join(QStringLiteral(", "))));
+    im_cards_layout->addWidget(sum_card);
+    // Card 2: Packages, Content, Acquisition & Diagnostics Table
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("im_card"));
+    tbl_card->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 6, 6, 6);
+    tbl_lay->setSpacing(4);
+    tbl_lay->addWidget(new QLabel(QStringLiteral("<b>Packages, Content, Acquisition &amp; Diagnostics</b>")));
+    struct RowData { QString cat; QString id; QString info; QString st; };
+    QList<RowData> rows;
+    for (const auto& b : im_spec.content.bands) {
+      rows.push_back({QStringLiteral("BAND"), QString::fromStdString(b.band_id),
+                      QStringLiteral("%1b %2").arg(b.bits_per_value).arg(QString::fromStdString(b.units)),
+                      QStringLiteral("OK")});
+    }
+    for (const auto& inst : im_spec.acquisition.instruments) {
+      rows.push_back({QStringLiteral("INST"), QString::fromStdString(inst.instrument_id),
+                      QString::fromStdString(inst.mounted_on_platform_id),
+                      QStringLiteral("OK")});
+    }
+    for (const auto& d : im_report.diagnostics) {
+      rows.push_back({d.severity == s100::ImIssueSeverity::Invalid ? QStringLiteral("ERR") : QStringLiteral("WARN"),
+                      QString::fromStdString(d.code),
+                      QString::fromStdString(d.subject),
+                      d.severity == s100::ImIssueSeverity::Invalid ? QStringLiteral("INV") : QStringLiteral("WRN")});
+    }
+    const int total_rows = rows.size();
+    auto* tbl = new QTableWidget(total_rows, 4);
+    tbl->setHorizontalHeaderLabels({QStringLiteral("Cat"), QStringLiteral("ID / Code"),
+                                    QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setColumnWidth(0, 40);
+    tbl->setColumnWidth(1, 108);
+    tbl->setColumnWidth(2, 86);
+    tbl->setColumnWidth(3, 36);
+    tbl->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    tbl->horizontalHeader()->setFixedHeight(22);
+    for (int r = 0; r < total_rows; ++r) {
+      tbl->setItem(r, 0, new QTableWidgetItem(rows[r].cat));
+      tbl->setItem(r, 1, new QTableWidgetItem(rows[r].id));
+      tbl->setItem(r, 2, new QTableWidgetItem(rows[r].info));
+      tbl->setItem(r, 3, new QTableWidgetItem(rows[r].st));
+      tbl->setRowHeight(r, 20);
+    }
+    tbl->setFixedHeight(22 + total_rows * 20 + 4);
+    tbl_lay->addWidget(tbl);
+    im_cards_layout->addWidget(tbl_card);
+    im_cards_layout->addStretch();
+    style_im_panel();
+  };
+  auto relayout_im_split = [split, layer_list, im_panel]() {
+    if (!im_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = im_panel->maximumWidth() < 10000 ? im_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+      const int g_idx = split->indexOf(im_panel);
+      if (g_idx >= 0 && g_idx < sizes.size()) sizes[g_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(im_close, &QPushButton::clicked, im_panel,
+                   [im_panel]() { im_panel->setVisible(false); });
+  auto* im_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+M")), &win);
+  QObject::connect(im_shortcut, &QShortcut::activated, im_panel,
+                   [im_panel, refresh_im_panel, relayout_im_split, split]() {
+                     const bool show = !im_panel->isVisible();
+                     if (show) refresh_im_panel();
+                     im_panel->setVisible(show);
+                     if (show) {
+                       relayout_im_split();
+                       QTimer::singleShot(0, split, relayout_im_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -12758,6 +13018,10 @@ int main(int argc, char** argv) {
       if (gml_panel->isVisible()) {
         refresh_gml_panel();
       }
+      style_im_panel();
+      if (im_panel->isVisible()) {
+        refresh_im_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -12892,6 +13156,7 @@ int main(int argc, char** argv) {
     style_crs_panel();
     style_permit_panel();
     style_gml_panel();
+    style_im_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -14071,6 +14336,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_gml) {
     const std::string dump = s100::format_gml_dataset_text(gml_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (im_loaded) {
+    refresh_im_panel();
+    im_panel->setVisible(true);
+    relayout_im_split();
+    QTimer::singleShot(0, split, relayout_im_split);
+  }
+  if (cli_dump_imagery_meta) {
+    const std::string dump = s100::format_imagery_gridded_metadata_text(im_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
