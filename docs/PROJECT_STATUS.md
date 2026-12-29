@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-CORE-METADATA` 已正式 Closed（`9c95677` + CI [52481193102](https://github.com/MasterLivens/S100/actions/runs/52481193102) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-SPATIAL-SCHEMA`**（S-100 Part 7 空间模式几何模型、12 种曲线插值与 Level 1–3b 拓扑配置分级核心与按需检查面板，含 4 场景截图门禁）。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S100-SPATIAL-SCHEMA` 已正式 Closed（`7bddf7b` + CI [52486757966](https://github.com/MasterLivens/S100/actions/runs/52486757966) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S100-GFM`**（S-100 Part 3 通用要素模型与应用模式规则校验核心与按需检查面板，含 4 场景截图门禁）。
 
 ## 1. 负责人与角色
 
@@ -10,7 +10,7 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **`IHO-S100-SPATIAL-SCHEMA`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`spatial-schema-contract.md`](spatial-schema-contract.md)。CTest **`s100_spatial_schema`** + **`viewer_spatial_schema`**。 |
+| 当前 Active | **`IHO-S100-GFM`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`gfm-contract.md`](gfm-contract.md)。CTest **`s100_gfm`** + **`viewer_gfm`**。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
@@ -18,21 +18,21 @@
 | 项 | 值 |
 |----|----|
 | 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2026-12-29 16:39（Asia/Shanghai） |
-| 分支 | 本地 `arch-docs`（`IHO-S100-SPATIAL-SCHEMA` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
-| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-spatial-schema/BRIEF.md` 冻结 `IHO-S100-SPATIAL-SCHEMA` 合同并同步 3 份核心文档（同时补录 `IHO-S100-CORE-METADATA` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
+| 记录时间 | 2026-12-29 17:16（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（`IHO-S100-GFM` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
+| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s100-gfm/BRIEF.md` 冻结 `IHO-S100-GFM` 合同并同步 3 份核心文档（同时补录 `IHO-S100-SPATIAL-SCHEMA` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-29 16:39（Asia/Shanghai）对账：远端 `main` 现为 `9c95677`（`IHO-S100-CORE-METADATA` 正式 Closed，CI 双绿）。本 Open 合同基于 `9c95677` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
+以下为 2026-12-29 17:16（Asia/Shanghai）对账：远端 `main` 现为 `7bddf7b`（`IHO-S100-SPATIAL-SCHEMA` 正式 Closed，CI 双绿）。本 Open 合同基于 `7bddf7b` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `9c9567706b8a2a2f8f35a6395ac1b0ad3f04280c`（`IHO-S100-CORE-METADATA` 合同+代码+测试+CI 合并交付）。CI [52481193102](https://github.com/MasterLivens/S100/actions/runs/52481193102) Ubuntu+Win 双绿（2026-12-29 16:34:24 / 16:35:06 Asia/Shanghai；Ubuntu 137/137，Windows 87/87 + 45 viewer tests = 132/132，均含 `s100_core_metadata` 与 `viewer_core_metadata` Passed）。 |
+| 远端 `origin/main` | `7bddf7b428de694f29b6e3cefa35ecae7f8f1328`（`IHO-S100-SPATIAL-SCHEMA` 合同+代码+测试+CI 合并交付）。CI [52486757966](https://github.com/MasterLivens/S100/actions/runs/52486757966) Ubuntu+Win 双绿（2026-12-29 17:11:16 / 17:12:26 Asia/Shanghai；Ubuntu 139/139，Windows 88/88 + 46 viewer tests = 134/134，均含 `s100_spatial_schema` 与 `viewer_spatial_schema` Passed）。 |
 | FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
-| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `9c95677`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
-| 前序 Closed | **`IHO-S100-CORE-METADATA`**（`9c95677`）。**`IHO-S100-IMAGERY-GRIDDED-METADATA`**（`d527be5`）。**`IHO-S100-GML-DATA-FORMAT`**（`a4acf88`）。**`IHO-S100-DATA-PROTECTION-PERMITS`**（`fe6be7f`）。**`IHO-S100-CRS`**（`f6a3fa8`）。**`IHO-S100-DATA-QUALITY`**（`96fa7fc`）。**`IHO-S100-ONLINE-EXCHANGE`**（`862fe95`）。**`IHO-S100-LANGUAGE-PACKS`**（`677e209`）。**`IHO-S100-INTEROP-CATALOGUE`**（`5a75ceb`）。**`IHO-S100-DATASET-UPDATING`**（`da0a899`）。**`IHO-S100-DISPLAY-CONTROLS`**（`c26a015`）。**`IHO-S100-MANUAL-UPDATES`**（`d989716`）。**`IHO-S100-PHYSICAL-DISPLAY`**（`fb621d5`）。**`IHO-S100-COLOUR-TOLERANCE`**（`23a5234`）。**`IHO-S100-IMPORT-SSE`**（`3ed50ae`）。**`IHO-S100-CHECK-AREA-EXT`**（`1cfd523`）。**`IHO-S100-WLA-ROUTE`**（`a3e7fa7`）。**`IHO-S100-PICK-GOVERNANCE`**（`c28243e`）。**`IHO-S100-DATA-LIMITS`**（`21428a1`）。**`IHO-S100-OFFICIAL-PRIORITY`**（`87d73f9`）。**`IHO-S100-LANGUAGE-SELECTION`**（`3803ddb`）。**`IHO-S100-DUAL-FUEL`**（`0e0f6ae`）。**`IHO-S100-PROJECTED-DATA`**（`1ec8048`）。**`IHO-S100-DATASET-OVERLAPS`**（`ad5b844`）。**`IHO-S100-CONTEXT-PARAMETERS`**（`8308478`）。**`IHO-S100-CATALOGUE-REGISTRY`**（`e23f742`）。**`IHO-S100-TIDAL-STREAM-PANEL`**（`7270fc4`）。**`IHO-S100-SUPPORT-FILES`**（`f1626a5`）。**`IHO-S100-DISPLAY-CALIBRATION`**（`09b91e7`）。**`IHO-S100-ALERTS-ROUTE-CHECK`**（`2d2a6b2`）。**`IHO-S100-GRAPHICAL-INDEX`**（`24dcc5f`）。**`IHO-S100-UPDATE-REVIEW`**（`aa0f756`）。**`IHO-S100-UPDATE-STATUS-REPORT`**（`9ef8aba`）。**`IHO-S100-IMO-LEGEND`**（`e79375d`）。**`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
+| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `7bddf7b`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
+| 前序 Closed | **`IHO-S100-SPATIAL-SCHEMA`**（`7bddf7b`）。**`IHO-S100-CORE-METADATA`**（`9c95677`）。**`IHO-S100-IMAGERY-GRIDDED-METADATA`**（`d527be5`）。**`IHO-S100-GML-DATA-FORMAT`**（`a4acf88`）。**`IHO-S100-DATA-PROTECTION-PERMITS`**（`fe6be7f`）。**`IHO-S100-CRS`**（`f6a3fa8`）。**`IHO-S100-DATA-QUALITY`**（`96fa7fc`）。**`IHO-S100-ONLINE-EXCHANGE`**（`862fe95`）。**`IHO-S100-LANGUAGE-PACKS`**（`677e209`）。**`IHO-S100-INTEROP-CATALOGUE`**（`5a75ceb`）。**`IHO-S100-DATASET-UPDATING`**（`da0a899`）。**`IHO-S100-DISPLAY-CONTROLS`**（`c26a015`）。**`IHO-S100-MANUAL-UPDATES`**（`d989716`）。**`IHO-S100-PHYSICAL-DISPLAY`**（`fb621d5`）。**`IHO-S100-COLOUR-TOLERANCE`**（`23a5234`）。**`IHO-S100-IMPORT-SSE`**（`3ed50ae`）。**`IHO-S100-CHECK-AREA-EXT`**（`1cfd523`）。**`IHO-S100-WLA-ROUTE`**（`a3e7fa7`）。**`IHO-S100-PICK-GOVERNANCE`**（`c28243e`）。**`IHO-S100-DATA-LIMITS`**（`21428a1`）。**`IHO-S100-OFFICIAL-PRIORITY`**（`87d73f9`）。**`IHO-S100-LANGUAGE-SELECTION`**（`3803ddb`）。**`IHO-S100-DUAL-FUEL`**（`0e0f6ae`）。**`IHO-S100-PROJECTED-DATA`**（`1ec8048`）。**`IHO-S100-DATASET-OVERLAPS`**（`ad5b844`）。**`IHO-S100-CONTEXT-PARAMETERS`**（`8308478`）。**`IHO-S100-CATALOGUE-REGISTRY`**（`e23f742`）。**`IHO-S100-TIDAL-STREAM-PANEL`**（`7270fc4`）。**`IHO-S100-SUPPORT-FILES`**（`f1626a5`）。**`IHO-S100-DISPLAY-CALIBRATION`**（`09b91e7`）。**`IHO-S100-ALERTS-ROUTE-CHECK`**（`2d2a6b2`）。**`IHO-S100-GRAPHICAL-INDEX`**（`24dcc5f`）。**`IHO-S100-UPDATE-REVIEW`**（`aa0f756`）。**`IHO-S100-UPDATE-STATUS-REPORT`**（`9ef8aba`）。**`IHO-S100-IMO-LEGEND`**（`e79375d`）。**`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
 
 ## 4. 当前文档工作与实现进度
 
@@ -76,14 +76,15 @@
 - **已完成（正式 Closed）：** `IHO-S100-GML-DATA-FORMAT`（合并交付 `a4acf88` + CI 51570138973 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-IMAGERY-GRIDDED-METADATA`（合并交付 `d527be5` + CI 52476292093 双绿）。
 - **已完成（正式 Closed）：** `IHO-S100-CORE-METADATA`（合并交付 `9c95677` + CI 52481193102 双绿）。
-- **进行中：** `IHO-S100-SPATIAL-SCHEMA`（S-100 Part 7 空间模式几何模型、12 种曲线插值与 Level 1–3b 拓扑配置分级核心与按需检查面板；合同 `docs/spatial-schema-contract.md`，CTest `s100_spatial_schema` + `viewer_spatial_schema`）。
+- **已完成（正式 Closed）：** `IHO-S100-SPATIAL-SCHEMA`（合并交付 `7bddf7b` + CI 52486757966 双绿）。
+- **进行中：** `IHO-S100-GFM`（S-100 Part 3 通用要素模型与应用模式规则校验核心与按需检查面板；合同 `docs/gfm-contract.md`，CTest `s100_gfm` + `viewer_gfm`）。
 - **不在进行：** WLA Option 3 航线联动；Pick Report `[S-102]`/`[WLA ...]` 格式化；航行记录/报警；WMO S-411/S-412；SECOM 在线下载；Part 16 IC XML；改官方 `catalogues/` XML、单图幅路径或 `mm_to_px`；重开已 Closed 项；发明再下一项 case-id。
 
 ## 5. 安排与未指派项
 
 | 项 | 状态 |
 |----|------|
-| Active | **`IHO-S100-SPATIAL-SCHEMA`**（本地 `arch-docs` 合同已冻结，交 Eng 合并实现代码+测试后送 Tester 全量审核与 4 场景截图验收） |
+| Active | **`IHO-S100-GFM`**（本地 `arch-docs` 合同已冻结，交 Eng 合并实现代码+测试后送 Tester 全量审核与 4 场景截图验收） |
 | 登记的再下一项 | **TBD**（候选：Pick Report `[S-102]`/`[WLA ...]`、航线/报警或 SECOM 在线同步，均未起 case-id） |
 | 交付流程 | 一刀一推 + 截图门禁：Eng 合并实现后交 Tester 一次性审核 + Release CTest + 对比截图 + `APPROVE_PUSH` |
 
@@ -91,7 +92,7 @@
 
 | 项 | 类别 | 说明 |
 |----|------|------|
-| 无阻碍 | **已核实（本快照）** | `IHO-S100-SPATIAL-SCHEMA` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具 4 场景对比截图）。 |
+| 无阻碍 | **已核实（本快照）** | `IHO-S100-GFM` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具 4 场景对比截图）。 |
 
 ## 7. 移交、暂停、回到本团队的规程
 
@@ -810,6 +811,17 @@
 - **已核实：** `origin/main` = `9c9567706b8a2a2f8f35a6395ac1b0ad3f04280c`（`IHO-S100-CORE-METADATA` 正式 Closed，CI [52481193102](https://github.com/MasterLivens/S100/actions/runs/52481193102) 双绿：Ubuntu 16:34:24 137/137 / Windows 16:35:06 87/87 + 45 viewer tests = 132/132）。
 - **本轮产出（本地 `arch-docs`，不推送）：** 依据 Planner BRIEF `/workspace/research/iho-s100-spatial-schema/BRIEF.md` 新增 `docs/spatial-schema-contract.md`（rev 1，Open）并同步 `docs/testing/iho-ctest-case-ids.md`、`docs/PROJECT_STATUS.md`（同步补录 `IHO-S100-CORE-METADATA` Closed）。
 - **架构冻结：** case-id = `IHO-S100-SPATIAL-SCHEMA`；纯 C++17 零 Qt / 零外部与网络依赖核心模块 `include/s100/spatial_schema.hpp` + `src/core/spatial_schema.cpp`（CTest `s100_spatial_schema`，与全部已闭环模块完全正交）实现 S-100 Part 7（Spatial Schema）：`DirectPosition`/禁用 `GM_PointRef` 与逐点 CRS、`GM_Point`/`GM_MultiPoint`（含 2.5D）/`GM_Curve`/`GM_CompositeCurve`/`GM_Polygon`（禁抽象 `GM_Surface`）、12 种 `S100_GM_CurveInterpolation`、`S100_ArcByCenterPoint`/`S100_CircleByCenterPoint` 半径与角度边界、`S100_GM_SplineCurve`/`S100_GM_PolynomialSpline` 节点严格单调/有理权重/三次样条 `3N+1` 与 `accuracy_critical` 冻结为 `Warning`、Level 1/2a/2b/3a/3b 五级递进拓扑配置校验（起终点引用、无自相交、外顺内逆绕向、洞包含与允许单点切触、相交必共点、禁止重复几何、Level 3b 面互斥与满铺校验、`Invalid` > `Warning` > `Valid`）、零外部依赖 UTF-8 INI 解析与文本导出；Qt6 Viewer（CTest `viewer_spatial_schema`，Windows CI 精确放开 `^viewer_spatial_schema$`，双平台 MUST NOT SKIP）opt-in 接入扁平 `if (...) { ... continue; }` CLI `--spatial-schema`/`--dump-spatial-schema`（非法退码 `2`）与默认折叠 **`Ctrl+Alt+S`** 右侧 `<= 320 px` Fusion 暗色面板 + `split->setSizes` 即时/延后排布 + Day/Dusk/Night 亮度分级（`dusk < day - 20`、`night < dusk`、`night < 60`，顶栏零增宽，严格 `1280×800`）；截图导出变量 `S100_VIEWER_SPATIAL_SCHEMA_OUT_DIR`（4 场景对比图：`sp_default_off.png`、`sp_day_panel.png`、`sp_dusk_panel.png`、`sp_night_panel.png`）；不改 `catalogues/`、`security/`、全局 `mm_to_px` 及所有已闭环模块，既有 137 项 CTest 零回归。
+- **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
+- **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 4 场景对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
+- **未决选择：** 再下一项 TBD（不提前起 case-id）。
+- **所有权确认：** 原团队继续（MIN YE 授权恢复，2026-12-29）。
+
+### 2026-12-29 17:16（Asia/Shanghai）— `IHO-S100-SPATIAL-SCHEMA` 正式 Closed + 冻结 `IHO-S100-GFM` 合同（一刀一推本地交付）
+
+- **记录人：** SoftwareArchitecture
+- **已核实：** `origin/main` = `7bddf7b428de694f29b6e3cefa35ecae7f8f1328`（`IHO-S100-SPATIAL-SCHEMA` 正式 Closed，CI [52486757966](https://github.com/MasterLivens/S100/actions/runs/52486757966) 双绿：Ubuntu 17:11:16 139/139 / Windows 17:12:26 88/88 + 46 viewer tests = 134/134）。
+- **本轮产出（本地 `arch-docs`，不推送）：** 依据 Planner BRIEF `/workspace/research/iho-s100-gfm/BRIEF.md` 新增 `docs/gfm-contract.md`（rev 1，Open）并同步 `docs/testing/iho-ctest-case-ids.md`、`docs/PROJECT_STATUS.md`（同步补录 `IHO-S100-SPATIAL-SCHEMA` Closed）。
+- **架构冻结：** case-id = `IHO-S100-GFM`；纯 C++17 零 Qt / 零外部与网络依赖核心模块 `include/s100/gfm.hpp` + `src/core/gfm.cpp`（CTest `s100_gfm`，与 `feature_catalogue.*`/`spatial_schema.*` 及全部已闭环模块完全正交）实现 S-100 Part 3（GFM & Rules for Application Schema）：应用模式标识、`S100_GF_NamedType` 唯一名/定义/禁抽象实例化、同元类无环单继承、`S100_GF_InformationType` 仅专题属性 `1..*`、无环复合属性、`S100_GF_SpatialAttributeType` 比例尺与 `S100_GF_MaskReference`（+ Ed. 5.2.0 `§3-5.3.5` Note 冻结为 `Warning`）、要素关联与信息关联端类型约束、`§3-6.7` 三类 Codelist 与 Table 3-18 `"other: [something]"` 规范编码、`§3-10`/`§3-10.1` MRN URN ABNF 与 `interoperabilityIdentifier` 共标识校验、确定性总判（`Invalid` > `Warning` > `Valid`）、8 节 UTF-8 INI 解析与文本导出；Qt6 Viewer（CTest `viewer_gfm`，Windows CI 精确放开 `^viewer_gfm$`，双平台 MUST NOT SKIP）opt-in 接入扁平 `if (...) { ... continue; }` CLI `--gfm-schema`/`--dump-gfm`（非法退码 `2`）与默认折叠 **`Ctrl+Alt+F`** 右侧 `<= 320 px` Fusion 暗色面板 + `split->setSizes` 即时/延后排布 + Day/Dusk/Night 亮度分级（`dusk < day - 20`、`night < dusk`、`night < 60`，顶栏零增宽，严格 `1280×800`）；截图导出变量 `S100_VIEWER_GFM_OUT_DIR`（4 场景对比图：`gfm_default_off.png`、`gfm_day_panel.png`、`gfm_dusk_panel.png`、`gfm_night_panel.png`）；不改 `feature_catalogue.*`、`spatial_schema.*`、`catalogues/`、`security/`、全局 `mm_to_px` 及所有已闭环模块，既有 139 项 CTest 零回归。
 - **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
 - **下一步：** Eng 合并实现「合同+代码+测试」→ Tester 一次审核 + 干净 Release 全量 CTest + 4 场景对比截图 + `APPROVE_PUSH` → Eng 一次性推送 `main` → Tester 核验双平台 CI 全绿即在本群宣告 Closed。
 - **未决选择：** 再下一项 TBD（不提前起 case-id）。
