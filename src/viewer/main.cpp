@@ -43,6 +43,7 @@
 #include "s100/imagery_gridded_metadata.hpp"
 #include "s100/core_metadata.hpp"
 #include "s100/spatial_schema.hpp"
+#include "s100/gfm.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4058,6 +4059,8 @@ int main(int argc, char** argv) {
   bool cli_dump_s100_meta = false;
   QString cli_spatial_schema;
   bool cli_dump_spatial_schema = false;
+  QString cli_gfm_schema;
+  bool cli_dump_gfm = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4897,6 +4900,18 @@ int main(int argc, char** argv) {
       cli_dump_spatial_schema = true;
       continue;
     }
+    if (a == "--gfm-schema") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --gfm-schema requires <file>\n");
+        return 2;
+      }
+      cli_gfm_schema = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-gfm") {
+      cli_dump_gfm = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -5583,6 +5598,24 @@ int main(int argc, char** argv) {
     sp_loaded = true;
   } else if (cli_dump_spatial_schema) {
     std::fprintf(stderr, "error: --dump-spatial-schema requires --spatial-schema <file>\n");
+    return 2;
+  }
+  s100::GfmSchemaSpec gfm_spec;
+  s100::GfmReport gfm_report;
+  bool gfm_loaded = false;
+  if (!cli_gfm_schema.isEmpty()) {
+    std::string gfm_err;
+    if (!s100::load_gfm_file(
+            std::filesystem::path(cli_gfm_schema.toStdString()),
+            &gfm_spec, &gfm_err)) {
+      std::fprintf(stderr, "error: --gfm-schema '%s': %s\n",
+                   cli_gfm_schema.toUtf8().constData(), gfm_err.c_str());
+      return 2;
+    }
+    gfm_report = s100::evaluate_gfm_schema(gfm_spec);
+    gfm_loaded = true;
+  } else if (cli_dump_gfm) {
+    std::fprintf(stderr, "error: --dump-gfm requires --gfm-schema <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -7204,6 +7237,43 @@ int main(int argc, char** argv) {
   }
   sp_panel->setVisible(false);
   split->addWidget(sp_panel);
+  auto* gfm_panel = new QWidget;
+  gfm_panel->setObjectName(QStringLiteral("gfm_panel"));
+  gfm_panel->setFixedWidth(320);
+  gfm_panel->setAutoFillBackground(true);
+  gfm_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* gfm_layout = new QVBoxLayout(gfm_panel);
+  gfm_layout->setContentsMargins(6, 6, 6, 6);
+  gfm_layout->setSpacing(6);
+  auto* gfm_hdr_row = new QHBoxLayout;
+  auto* gfm_title = new QLabel(QStringLiteral("<b>General Feature Model (Part 3)</b>"));
+  auto* gfm_close = new QPushButton(QStringLiteral("x"));
+  gfm_close->setFixedSize(22, 22);
+  gfm_hdr_row->addWidget(gfm_title, 1);
+  gfm_hdr_row->addWidget(gfm_close, 0);
+  gfm_layout->addLayout(gfm_hdr_row);
+  auto* gfm_summary = new QLabel(QStringLiteral("No Part 3 GFM schema loaded"));
+  gfm_summary->setWordWrap(true);
+  gfm_layout->addWidget(gfm_summary);
+  auto* gfm_scroll = new QScrollArea;
+  gfm_scroll->setWidgetResizable(true);
+  gfm_scroll->setFrameShape(QFrame::NoFrame);
+  gfm_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* gfm_container = new QWidget;
+  auto* gfm_cards_layout = new QVBoxLayout(gfm_container);
+  gfm_cards_layout->setContentsMargins(2, 2, 2, 2);
+  gfm_cards_layout->setSpacing(8);
+  gfm_cards_layout->addStretch();
+  gfm_scroll->setWidget(gfm_container);
+  gfm_layout->addWidget(gfm_scroll, 1);
+  if (QStyle* gfm_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    gfm_panel->setStyle(gfm_fusion);
+    for (QWidget* w : gfm_panel->findChildren<QWidget*>()) {
+      w->setStyle(gfm_fusion);
+    }
+  }
+  gfm_panel->setVisible(false);
+  split->addWidget(gfm_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -13115,6 +13185,186 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_sp_split);
                      }
                    });
+  auto style_gfm_panel = [&palette_name, gfm_panel, gfm_scroll, gfm_container]() {
+    const bool is_night = (palette_name.compare(QStringLiteral("Night"), Qt::CaseInsensitive) == 0);
+    const bool is_dusk = (palette_name.compare(QStringLiteral("Dusk"), Qt::CaseInsensitive) == 0);
+    const QString bg = is_night ? QStringLiteral("#12161c")
+                                : (is_dusk ? QStringLiteral("#2c333d")
+                                           : QStringLiteral("#f4f6f9"));
+    const QString card_bg = is_night ? QStringLiteral("#1a2029")
+                                     : (is_dusk ? QStringLiteral("#363f4b")
+                                                : QStringLiteral("#ffffff"));
+    const QString tbl_bg = is_night ? QStringLiteral("#161b22")
+                                    : (is_dusk ? QStringLiteral("#313944")
+                                               : QStringLiteral("#fbfcfe"));
+    const QString hdr_bg = is_night ? QStringLiteral("#222a36")
+                                    : (is_dusk ? QStringLiteral("#3e4856")
+                                               : QStringLiteral("#e4e9f0"));
+    const QString fg = is_night ? QStringLiteral("#d8e0ea")
+                                : (is_dusk ? QStringLiteral("#e8edf3")
+                                           : QStringLiteral("#1b2430"));
+    const QString brd = is_night ? QStringLiteral("#2c3645")
+                                 : (is_dusk ? QStringLiteral("#4b5666")
+                                            : QStringLiteral("#c7d0dc"));
+    const QString qss = QStringLiteral(
+        "#gfm_panel { background-color: %1; color: %5; }"
+        "#gfm_panel QLabel { color: %5; background: transparent; }"
+        "#gfm_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#gfm_panel QScrollArea, #gfm_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#gfm_panel QFrame#gfm_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#gfm_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#gfm_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, brd);
+    gfm_panel->setStyleSheet(qss);
+    QPalette gpal = gfm_panel->palette();
+    gpal.setColor(QPalette::Window, QColor(bg));
+    gpal.setColor(QPalette::Base, QColor(tbl_bg));
+    gpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    gpal.setColor(QPalette::Button, QColor(hdr_bg));
+    gpal.setColor(QPalette::WindowText, QColor(fg));
+    gpal.setColor(QPalette::Text, QColor(fg));
+    gpal.setColor(QPalette::ButtonText, QColor(fg));
+    gfm_panel->setPalette(gpal);
+    gfm_panel->setAutoFillBackground(true);
+    gfm_scroll->setPalette(gpal);
+    gfm_scroll->setAutoFillBackground(true);
+    if (gfm_scroll->viewport()) {
+      gfm_scroll->viewport()->setPalette(gpal);
+      gfm_scroll->viewport()->setAutoFillBackground(true);
+    }
+    gfm_container->setPalette(gpal);
+    gfm_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) gfm_panel->setStyle(fusion);
+    for (QWidget* w : gfm_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(gpal);
+    }
+  };
+  auto refresh_gfm_panel = [&gfm_spec, &gfm_report, gfm_summary, gfm_cards_layout, style_gfm_panel]() {
+    while (QLayoutItem* it = gfm_cards_layout->takeAt(0)) {
+      if (QWidget* w = it->widget()) delete w;
+      delete it;
+    }
+    const QString vstr = (gfm_report.verdict == s100::GfmVerdict::Valid)
+                             ? QStringLiteral("VALID")
+                             : (gfm_report.verdict == s100::GfmVerdict::Warning
+                                    ? QStringLiteral("WARNING")
+                                    : QStringLiteral("INVALID"));
+    gfm_summary->setText(QStringLiteral("Verdict: %1 | %2 v%3")
+                             .arg(vstr,
+                                  QString::fromStdString(gfm_report.schema_name),
+                                  QString::fromStdString(gfm_report.version)));
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("gfm_card"));
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 5, 6, 5);
+    sum_lay->setSpacing(3);
+    auto add_line = [sum_lay](const QString& txt) {
+      auto* l = new QLabel(txt);
+      l->setWordWrap(true);
+      QFont f = l->font();
+      f.setPointSize(8);
+      l->setFont(f);
+      sum_lay->addWidget(l);
+    };
+    add_line(QStringLiteral("<b>GFM Schema &amp; Verdict Summary</b>"));
+    add_line(QStringLiteral("FT:%1 IT:%2 Attr:%3 CL:%4")
+                 .arg(gfm_report.feature_type_count)
+                 .arg(gfm_report.info_type_count)
+                 .arg(gfm_report.attribute_count)
+                 .arg(gfm_report.codelist_count));
+    add_line(QStringLiteral("Assoc:%1 Cstr:%2 Inst:%3 | Err:%4 Wrn:%5")
+                 .arg(gfm_report.association_count)
+                 .arg(gfm_report.constraint_count)
+                 .arg(gfm_report.instance_count)
+                 .arg(gfm_report.invalid_issue_count)
+                 .arg(gfm_report.warning_issue_count));
+    gfm_cards_layout->addWidget(sum_card);
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("gfm_card"));
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 5, 6, 5);
+    tbl_lay->setSpacing(4);
+    auto* tbl_hdr = new QLabel(QStringLiteral("<b>Types, Rules &amp; Diagnostics</b>"));
+    tbl_lay->addWidget(tbl_hdr);
+    struct GfmRow { QString kind; QString item; QString detail; QString st; };
+    std::vector<GfmRow> rows;
+    for (const auto& ft : gfm_spec.feature_types) {
+      rows.push_back({QStringLiteral("FT"), QString::fromStdString(ft.name),
+                      ft.is_abstract ? QStringLiteral("abstract") : QStringLiteral("concrete"),
+                      QStringLiteral("OK")});
+    }
+    for (const auto& it : gfm_spec.info_types) {
+      rows.push_back({QStringLiteral("IT"), QString::fromStdString(it.name),
+                      QStringLiteral("thematic"), QStringLiteral("OK")});
+    }
+    for (const auto& as : gfm_spec.associations) {
+      rows.push_back({QStringLiteral("ASC"), QString::fromStdString(as.name),
+                      as.kind == s100::GfmAssociationKind::FeatureAssociation
+                          ? QStringLiteral("FeatureAssoc")
+                          : QStringLiteral("InfoAssoc"),
+                      QStringLiteral("OK")});
+    }
+    for (const auto& d : gfm_report.diagnostics) {
+      rows.push_back({QStringLiteral("DIAG"), QString::fromStdString(d.clause),
+                      QString::fromStdString(d.code),
+                      d.severity == s100::GfmIssueSeverity::Invalid ? QStringLiteral("ERR") : QStringLiteral("WRN")});
+    }
+    const int total_rows = static_cast<int>(rows.size());
+    auto* tbl = new QTableWidget(total_rows, 4);
+    tbl->setHorizontalHeaderLabels({QStringLiteral("Kind"), QStringLiteral("Item"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->horizontalHeader()->setFixedHeight(22);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setColumnWidth(0, 38);
+    tbl->setColumnWidth(1, 78);
+    tbl->setColumnWidth(2, 116);
+    tbl->setColumnWidth(3, 32);
+    for (int r = 0; r < total_rows; ++r) {
+      tbl->setRowHeight(r, 20);
+      tbl->setItem(r, 0, new QTableWidgetItem(rows[r].kind));
+      tbl->setItem(r, 1, new QTableWidgetItem(rows[r].item));
+      tbl->setItem(r, 2, new QTableWidgetItem(rows[r].detail));
+      tbl->setItem(r, 3, new QTableWidgetItem(rows[r].st));
+    }
+    tbl->setFixedHeight(22 + total_rows * 20 + 4);
+    tbl_lay->addWidget(tbl);
+    gfm_cards_layout->addWidget(tbl_card);
+    gfm_cards_layout->addStretch();
+    style_gfm_panel();
+  };
+  auto relayout_gfm_split = [split, layer_list, gfm_panel]() {
+    if (!gfm_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = gfm_panel->maximumWidth() < 10000 ? gfm_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+      const int g_idx = split->indexOf(gfm_panel);
+      if (g_idx >= 0 && g_idx < sizes.size()) sizes[g_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(gfm_close, &QPushButton::clicked, gfm_panel,
+                   [gfm_panel]() { gfm_panel->setVisible(false); });
+  auto* gfm_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+F")), &win);
+  QObject::connect(gfm_shortcut, &QShortcut::activated, gfm_panel,
+                   [gfm_panel, refresh_gfm_panel, relayout_gfm_split, split]() {
+                     const bool show = !gfm_panel->isVisible();
+                     if (show) refresh_gfm_panel();
+                     gfm_panel->setVisible(show);
+                     if (show) {
+                       relayout_gfm_split();
+                       QTimer::singleShot(0, split, relayout_gfm_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -13523,6 +13773,10 @@ int main(int argc, char** argv) {
       if (sp_panel->isVisible()) {
         refresh_sp_panel();
       }
+      style_gfm_panel();
+      if (gfm_panel->isVisible()) {
+        refresh_gfm_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -13660,6 +13914,7 @@ int main(int argc, char** argv) {
     style_im_panel();
     style_cm_panel();
     style_sp_panel();
+    style_gfm_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -14884,6 +15139,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_spatial_schema) {
     const std::string dump = s100::format_spatial_schema_text(sp_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (gfm_loaded) {
+    refresh_gfm_panel();
+    gfm_panel->setVisible(true);
+    relayout_gfm_split();
+    QTimer::singleShot(0, split, relayout_gfm_split);
+  }
+  if (cli_dump_gfm) {
+    const std::string dump = s100::format_gfm_text(gfm_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
