@@ -166,6 +166,7 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_gml_data_format$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_imagery_gridded_metadata$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_core_metadata$"
+          ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_spatial_schema$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen

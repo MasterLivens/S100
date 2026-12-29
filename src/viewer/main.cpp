@@ -42,6 +42,7 @@
 #include "s100/gml_data_format.hpp"
 #include "s100/imagery_gridded_metadata.hpp"
 #include "s100/core_metadata.hpp"
+#include "s100/spatial_schema.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4055,6 +4056,8 @@ int main(int argc, char** argv) {
   bool cli_dump_imagery_meta = false;
   QString cli_s100_meta;
   bool cli_dump_s100_meta = false;
+  QString cli_spatial_schema;
+  bool cli_dump_spatial_schema = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4882,6 +4885,18 @@ int main(int argc, char** argv) {
       cli_dump_s100_meta = true;
       continue;
     }
+    if (a == "--spatial-schema") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --spatial-schema requires <file>\n");
+        return 2;
+      }
+      cli_spatial_schema = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-spatial-schema") {
+      cli_dump_spatial_schema = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -5550,6 +5565,24 @@ int main(int argc, char** argv) {
     cm_loaded = true;
   } else if (cli_dump_s100_meta) {
     std::fprintf(stderr, "error: --dump-s100-meta requires --s100-meta <file>\n");
+    return 2;
+  }
+  s100::SpatialSchemaSpec sp_spec;
+  s100::SpatialSchemaReport sp_report;
+  bool sp_loaded = false;
+  if (!cli_spatial_schema.isEmpty()) {
+    std::string sp_err;
+    if (!s100::load_spatial_schema_file(
+            std::filesystem::path(cli_spatial_schema.toStdString()),
+            &sp_spec, &sp_err)) {
+      std::fprintf(stderr, "error: --spatial-schema '%s': %s\n",
+                   cli_spatial_schema.toUtf8().constData(), sp_err.c_str());
+      return 2;
+    }
+    sp_report = s100::evaluate_spatial_schema(sp_spec);
+    sp_loaded = true;
+  } else if (cli_dump_spatial_schema) {
+    std::fprintf(stderr, "error: --dump-spatial-schema requires --spatial-schema <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -7134,6 +7167,43 @@ int main(int argc, char** argv) {
   }
   cm_panel->setVisible(false);
   split->addWidget(cm_panel);
+  auto* sp_panel = new QWidget;
+  sp_panel->setObjectName(QStringLiteral("sp_panel"));
+  sp_panel->setFixedWidth(320);
+  sp_panel->setAutoFillBackground(true);
+  sp_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* sp_layout = new QVBoxLayout(sp_panel);
+  sp_layout->setContentsMargins(6, 6, 6, 6);
+  sp_layout->setSpacing(6);
+  auto* sp_hdr_row = new QHBoxLayout;
+  auto* sp_title = new QLabel(QStringLiteral("<b>Spatial Schema (Part 7)</b>"));
+  auto* sp_close = new QPushButton(QStringLiteral("x"));
+  sp_close->setFixedSize(22, 22);
+  sp_hdr_row->addWidget(sp_title, 1);
+  sp_hdr_row->addWidget(sp_close, 0);
+  sp_layout->addLayout(sp_hdr_row);
+  auto* sp_summary = new QLabel(QStringLiteral("No Part 7 spatial schema loaded"));
+  sp_summary->setWordWrap(true);
+  sp_layout->addWidget(sp_summary);
+  auto* sp_scroll = new QScrollArea;
+  sp_scroll->setWidgetResizable(true);
+  sp_scroll->setFrameShape(QFrame::NoFrame);
+  sp_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* sp_container = new QWidget;
+  auto* sp_cards_layout = new QVBoxLayout(sp_container);
+  sp_cards_layout->setContentsMargins(2, 2, 2, 2);
+  sp_cards_layout->setSpacing(8);
+  sp_cards_layout->addStretch();
+  sp_scroll->setWidget(sp_container);
+  sp_layout->addWidget(sp_scroll, 1);
+  if (QStyle* sp_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    sp_panel->setStyle(sp_fusion);
+    for (QWidget* w : sp_panel->findChildren<QWidget*>()) {
+      w->setStyle(sp_fusion);
+    }
+  }
+  sp_panel->setVisible(false);
+  split->addWidget(sp_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -12871,6 +12941,180 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_cm_split);
                      }
                    });
+  auto style_sp_panel = [&palette_name, sp_panel, sp_scroll, sp_container]() {
+    const bool is_night = (palette_name.compare(QStringLiteral("Night"), Qt::CaseInsensitive) == 0);
+    const bool is_dusk = (palette_name.compare(QStringLiteral("Dusk"), Qt::CaseInsensitive) == 0);
+    const QString bg = is_night ? QStringLiteral("#12161c")
+                                : (is_dusk ? QStringLiteral("#2c333d")
+                                           : QStringLiteral("#f4f6f9"));
+    const QString card_bg = is_night ? QStringLiteral("#1a2029")
+                                     : (is_dusk ? QStringLiteral("#363f4b")
+                                                : QStringLiteral("#ffffff"));
+    const QString tbl_bg = is_night ? QStringLiteral("#161b22")
+                                    : (is_dusk ? QStringLiteral("#313944")
+                                               : QStringLiteral("#fbfcfe"));
+    const QString hdr_bg = is_night ? QStringLiteral("#222a36")
+                                    : (is_dusk ? QStringLiteral("#3e4856")
+                                               : QStringLiteral("#e4e9f0"));
+    const QString fg = is_night ? QStringLiteral("#d8e0ea")
+                                : (is_dusk ? QStringLiteral("#e8edf3")
+                                           : QStringLiteral("#1b2430"));
+    const QString brd = is_night ? QStringLiteral("#2c3645")
+                                 : (is_dusk ? QStringLiteral("#4b5666")
+                                            : QStringLiteral("#c7d0dc"));
+    const QString qss = QStringLiteral(
+        "#sp_panel { background-color: %1; color: %5; }"
+        "#sp_panel QLabel { color: %5; background: transparent; }"
+        "#sp_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#sp_panel QScrollArea, #sp_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#sp_panel QFrame#sp_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#sp_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#sp_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, brd);
+    sp_panel->setStyleSheet(qss);
+    QPalette spal = sp_panel->palette();
+    spal.setColor(QPalette::Window, QColor(bg));
+    spal.setColor(QPalette::Base, QColor(tbl_bg));
+    spal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    spal.setColor(QPalette::Button, QColor(hdr_bg));
+    spal.setColor(QPalette::WindowText, QColor(fg));
+    spal.setColor(QPalette::Text, QColor(fg));
+    spal.setColor(QPalette::ButtonText, QColor(fg));
+    sp_panel->setPalette(spal);
+    sp_panel->setAutoFillBackground(true);
+    sp_scroll->setPalette(spal);
+    sp_scroll->setAutoFillBackground(true);
+    if (sp_scroll->viewport()) {
+      sp_scroll->viewport()->setPalette(spal);
+      sp_scroll->viewport()->setAutoFillBackground(true);
+    }
+    sp_container->setPalette(spal);
+    sp_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) sp_panel->setStyle(fusion);
+    for (QWidget* w : sp_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(spal);
+    }
+  };
+  auto refresh_sp_panel = [&sp_report, sp_summary, sp_cards_layout, style_sp_panel]() {
+    while (QLayoutItem* it = sp_cards_layout->takeAt(0)) {
+      if (QWidget* w = it->widget()) delete w;
+      delete it;
+    }
+    const QString vstr = (sp_report.verdict == s100::SpVerdict::Valid)
+                             ? QStringLiteral("VALID")
+                             : (sp_report.verdict == s100::SpVerdict::Warning
+                                    ? QStringLiteral("WARNING")
+                                    : QStringLiteral("INVALID"));
+    const QString lvl = QString::fromUtf8(s100::spatial_profile_level_name(sp_report.achieved_level).data(),
+                                          static_cast<qsizetype>(s100::spatial_profile_level_name(sp_report.achieved_level).size()));
+    const QString decl = QString::fromUtf8(s100::spatial_profile_level_name(sp_report.declared_level).data(),
+                                           static_cast<qsizetype>(s100::spatial_profile_level_name(sp_report.declared_level).size()));
+    sp_summary->setText(QStringLiteral("Verdict: %1 | %2 (Decl: %3)").arg(vstr, lvl, decl));
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("sp_card"));
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 5, 6, 5);
+    sum_lay->setSpacing(3);
+    auto add_line = [sum_lay](const QString& txt) {
+      auto* l = new QLabel(txt);
+      l->setWordWrap(true);
+      QFont f = l->font();
+      f.setPointSize(8);
+      l->setFont(f);
+      sum_lay->addWidget(l);
+    };
+    add_line(QStringLiteral("<b>Spatial Schema &amp; Profile Level Summary</b>"));
+    add_line(QStringLiteral("Dataset: %1 | CRS: %2")
+                 .arg(QString::fromStdString(sp_report.dataset_id),
+                      QString::fromStdString(sp_report.crs_id)));
+    add_line(QStringLiteral("Pts:%1 MP:%2 Crv:%3 CC:%4 Poly:%5")
+                 .arg(sp_report.point_count)
+                 .arg(sp_report.multipoint_count)
+                 .arg(sp_report.curve_count)
+                 .arg(sp_report.composite_curve_count)
+                 .arg(sp_report.polygon_count));
+    add_line(QStringLiteral("L1:%1 L2a:%2 L2b:%3 L3a:%4 L3b:%5")
+                 .arg(sp_report.meets_level1 ? "OK" : "--",
+                      sp_report.meets_level2a ? "OK" : "--",
+                      sp_report.meets_level2b ? "OK" : "--",
+                      sp_report.meets_level3a ? "OK" : "--",
+                      sp_report.meets_level3b ? "OK" : "--"));
+    sp_cards_layout->addWidget(sum_card);
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("sp_card"));
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 5, 6, 5);
+    tbl_lay->setSpacing(4);
+    auto* tbl_hdr = new QLabel(QStringLiteral("<b>Primitives, Conformance &amp; Diagnostics</b>"));
+    tbl_lay->addWidget(tbl_hdr);
+    struct SpRow { QString kind; QString id; QString detail; QString st; };
+    std::vector<SpRow> rows;
+    rows.push_back({QStringLiteral("LVL"), QStringLiteral("Level 1"), QStringLiteral("Pts/Crv"), sp_report.meets_level1 ? QStringLiteral("OK") : QStringLiteral("--")});
+    rows.push_back({QStringLiteral("LVL"), QStringLiteral("Level 2a"), QStringLiteral("Simple Crv"), sp_report.meets_level2a ? QStringLiteral("OK") : QStringLiteral("--")});
+    rows.push_back({QStringLiteral("LVL"), QStringLiteral("Level 2b"), QStringLiteral("Shared Pts"), sp_report.meets_level2b ? QStringLiteral("OK") : QStringLiteral("--")});
+    rows.push_back({QStringLiteral("LVL"), QStringLiteral("Level 3a"), QStringLiteral("Polygons"), sp_report.meets_level3a ? QStringLiteral("OK") : QStringLiteral("--")});
+    rows.push_back({QStringLiteral("LVL"), QStringLiteral("Level 3b"), QStringLiteral("Full Cover"), sp_report.meets_level3b ? QStringLiteral("OK") : QStringLiteral("--")});
+    for (const auto& d : sp_report.diagnostics) {
+      rows.push_back({QStringLiteral("DIAG"), QString::fromStdString(d.subject.empty() ? d.code : d.subject),
+                      QString::fromStdString(d.code),
+                      d.severity == s100::SpIssueSeverity::Invalid ? QStringLiteral("ERR") : QStringLiteral("WRN")});
+    }
+    const int total_rows = static_cast<int>(rows.size());
+    auto* tbl = new QTableWidget(total_rows, 4);
+    tbl->setHorizontalHeaderLabels({QStringLiteral("Kind"), QStringLiteral("Item"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->horizontalHeader()->setFixedHeight(22);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setColumnWidth(0, 38);
+    tbl->setColumnWidth(1, 80);
+    tbl->setColumnWidth(2, 114);
+    tbl->setColumnWidth(3, 32);
+    for (int r = 0; r < total_rows; ++r) {
+      tbl->setRowHeight(r, 20);
+      tbl->setItem(r, 0, new QTableWidgetItem(rows[r].kind));
+      tbl->setItem(r, 1, new QTableWidgetItem(rows[r].id));
+      tbl->setItem(r, 2, new QTableWidgetItem(rows[r].detail));
+      tbl->setItem(r, 3, new QTableWidgetItem(rows[r].st));
+    }
+    tbl->setFixedHeight(22 + total_rows * 20 + 4);
+    tbl_lay->addWidget(tbl);
+    sp_cards_layout->addWidget(tbl_card);
+    sp_cards_layout->addStretch();
+    style_sp_panel();
+  };
+  auto relayout_sp_split = [split, layer_list, sp_panel]() {
+    if (!sp_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = sp_panel->maximumWidth() < 10000 ? sp_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+      const int g_idx = split->indexOf(sp_panel);
+      if (g_idx >= 0 && g_idx < sizes.size()) sizes[g_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(sp_close, &QPushButton::clicked, sp_panel,
+                   [sp_panel]() { sp_panel->setVisible(false); });
+  auto* sp_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+S")), &win);
+  QObject::connect(sp_shortcut, &QShortcut::activated, sp_panel,
+                   [sp_panel, refresh_sp_panel, relayout_sp_split, split]() {
+                     const bool show = !sp_panel->isVisible();
+                     if (show) refresh_sp_panel();
+                     sp_panel->setVisible(show);
+                     if (show) {
+                       relayout_sp_split();
+                       QTimer::singleShot(0, split, relayout_sp_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -13275,6 +13519,10 @@ int main(int argc, char** argv) {
       if (cm_panel->isVisible()) {
         refresh_cm_panel();
       }
+      style_sp_panel();
+      if (sp_panel->isVisible()) {
+        refresh_sp_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -13411,6 +13659,7 @@ int main(int argc, char** argv) {
     style_gml_panel();
     style_im_panel();
     style_cm_panel();
+    style_sp_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -14620,6 +14869,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_s100_meta) {
     const std::string dump = s100::format_s100_metadata_text(cm_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (sp_loaded) {
+    refresh_sp_panel();
+    sp_panel->setVisible(true);
+    relayout_sp_split();
+    QTimer::singleShot(0, split, relayout_sp_split);
+  }
+  if (cli_dump_spatial_schema) {
+    const std::string dump = s100::format_spatial_schema_text(sp_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
