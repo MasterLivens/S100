@@ -44,6 +44,7 @@
 #include "s100/core_metadata.hpp"
 #include "s100/spatial_schema.hpp"
 #include "s100/gfm.hpp"
+#include "s100/imagery_gridded_data.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4061,6 +4062,8 @@ int main(int argc, char** argv) {
   bool cli_dump_spatial_schema = false;
   QString cli_gfm_schema;
   bool cli_dump_gfm = false;
+  QString cli_imagery_gridded;
+  bool cli_dump_imagery_gridded = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -4912,6 +4915,18 @@ int main(int argc, char** argv) {
       cli_dump_gfm = true;
       continue;
     }
+    if (a == "--imagery-gridded") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --imagery-gridded requires <file>\n");
+        return 2;
+      }
+      cli_imagery_gridded = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-imagery-gridded") {
+      cli_dump_imagery_gridded = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -5616,6 +5631,24 @@ int main(int argc, char** argv) {
     gfm_loaded = true;
   } else if (cli_dump_gfm) {
     std::fprintf(stderr, "error: --dump-gfm requires --gfm-schema <file>\n");
+    return 2;
+  }
+  s100::ImageryGriddedDataSpec igd_spec;
+  s100::ImageryGriddedDataReport igd_report;
+  bool igd_loaded = false;
+  if (!cli_imagery_gridded.isEmpty()) {
+    std::string igd_err;
+    if (!s100::load_imagery_gridded_data_file(
+            std::filesystem::path(cli_imagery_gridded.toStdString()),
+            &igd_spec, &igd_err)) {
+      std::fprintf(stderr, "error: --imagery-gridded '%s': %s\n",
+                   cli_imagery_gridded.toUtf8().constData(), igd_err.c_str());
+      return 2;
+    }
+    igd_report = s100::evaluate_imagery_gridded_data(igd_spec);
+    igd_loaded = true;
+  } else if (cli_dump_imagery_gridded) {
+    std::fprintf(stderr, "error: --dump-imagery-gridded requires --imagery-gridded <file>\n");
     return 2;
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
@@ -7274,6 +7307,43 @@ int main(int argc, char** argv) {
   }
   gfm_panel->setVisible(false);
   split->addWidget(gfm_panel);
+  auto* igd_panel = new QWidget;
+  igd_panel->setObjectName(QStringLiteral("igd_panel"));
+  igd_panel->setFixedWidth(320);
+  igd_panel->setAutoFillBackground(true);
+  igd_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* igd_layout = new QVBoxLayout(igd_panel);
+  igd_layout->setContentsMargins(6, 6, 6, 6);
+  igd_layout->setSpacing(6);
+  auto* igd_hdr_row = new QHBoxLayout;
+  auto* igd_title = new QLabel(QStringLiteral("<b>Imagery &amp; Gridded Data (Part 8)</b>"));
+  auto* igd_close = new QPushButton(QStringLiteral("x"));
+  igd_close->setFixedSize(22, 22);
+  igd_hdr_row->addWidget(igd_title, 1);
+  igd_hdr_row->addWidget(igd_close, 0);
+  igd_layout->addLayout(igd_hdr_row);
+  auto* igd_summary = new QLabel(QStringLiteral("No Part 8 imagery/gridded data loaded"));
+  igd_summary->setWordWrap(true);
+  igd_layout->addWidget(igd_summary);
+  auto* igd_scroll = new QScrollArea;
+  igd_scroll->setWidgetResizable(true);
+  igd_scroll->setFrameShape(QFrame::NoFrame);
+  igd_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* igd_container = new QWidget;
+  auto* igd_cards_layout = new QVBoxLayout(igd_container);
+  igd_cards_layout->setContentsMargins(2, 2, 2, 2);
+  igd_cards_layout->setSpacing(8);
+  igd_cards_layout->addStretch();
+  igd_scroll->setWidget(igd_container);
+  igd_layout->addWidget(igd_scroll, 1);
+  if (QStyle* igd_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    igd_panel->setStyle(igd_fusion);
+    for (QWidget* w : igd_panel->findChildren<QWidget*>()) {
+      w->setStyle(igd_fusion);
+    }
+  }
+  igd_panel->setVisible(false);
+  split->addWidget(igd_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -13365,6 +13435,194 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_gfm_split);
                      }
                    });
+  auto style_igd_panel = [&palette_name, igd_panel, igd_scroll, igd_container]() {
+    const bool is_night = (palette_name.compare(QStringLiteral("Night"), Qt::CaseInsensitive) == 0);
+    const bool is_dusk = (palette_name.compare(QStringLiteral("Dusk"), Qt::CaseInsensitive) == 0);
+    const QString bg = is_night ? QStringLiteral("#12161c")
+                                : (is_dusk ? QStringLiteral("#2c333d")
+                                           : QStringLiteral("#f4f6f9"));
+    const QString card_bg = is_night ? QStringLiteral("#1a2029")
+                                     : (is_dusk ? QStringLiteral("#363f4b")
+                                                : QStringLiteral("#ffffff"));
+    const QString tbl_bg = is_night ? QStringLiteral("#161b22")
+                                    : (is_dusk ? QStringLiteral("#313944")
+                                               : QStringLiteral("#fbfcfe"));
+    const QString hdr_bg = is_night ? QStringLiteral("#222a36")
+                                    : (is_dusk ? QStringLiteral("#3e4856")
+                                               : QStringLiteral("#e4e9f0"));
+    const QString fg = is_night ? QStringLiteral("#d8e0ea")
+                                : (is_dusk ? QStringLiteral("#e8edf3")
+                                           : QStringLiteral("#1b2430"));
+    const QString brd = is_night ? QStringLiteral("#2c3645")
+                                 : (is_dusk ? QStringLiteral("#4b5666")
+                                            : QStringLiteral("#c7d0dc"));
+    const QString qss = QStringLiteral(
+        "#igd_panel { background-color: %1; color: %5; }"
+        "#igd_panel QLabel { color: %5; background: transparent; }"
+        "#igd_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#igd_panel QScrollArea, #igd_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#igd_panel QFrame#igd_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#igd_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#igd_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, brd);
+    igd_panel->setStyleSheet(qss);
+    QPalette ipal = igd_panel->palette();
+    ipal.setColor(QPalette::Window, QColor(bg));
+    ipal.setColor(QPalette::Base, QColor(tbl_bg));
+    ipal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    ipal.setColor(QPalette::Button, QColor(hdr_bg));
+    ipal.setColor(QPalette::WindowText, QColor(fg));
+    ipal.setColor(QPalette::Text, QColor(fg));
+    ipal.setColor(QPalette::ButtonText, QColor(fg));
+    igd_panel->setPalette(ipal);
+    igd_panel->setAutoFillBackground(true);
+    igd_scroll->setPalette(ipal);
+    igd_scroll->setAutoFillBackground(true);
+    if (igd_scroll->viewport()) {
+      igd_scroll->viewport()->setPalette(ipal);
+      igd_scroll->viewport()->setAutoFillBackground(true);
+    }
+    igd_container->setPalette(ipal);
+    igd_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) igd_panel->setStyle(fusion);
+    for (QWidget* w : igd_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(ipal);
+    }
+  };
+  auto refresh_igd_panel = [&igd_spec, &igd_report, igd_summary, igd_cards_layout, style_igd_panel]() {
+    while (QLayoutItem* it = igd_cards_layout->takeAt(0)) {
+      if (QWidget* w = it->widget()) delete w;
+      delete it;
+    }
+    const QString vstr = (igd_report.verdict == s100::IgdVerdict::Valid)
+                             ? QStringLiteral("VALID")
+                             : (igd_report.verdict == s100::IgdVerdict::Warning
+                                    ? QStringLiteral("WARNING")
+                                    : QStringLiteral("INVALID"));
+    int pass_8a = 0, fail_8a = 0;
+    for (const auto& c : igd_report.appendix_8a_summary) {
+      if (c.status == "Pass") ++pass_8a;
+      else if (c.status == "Fail") ++fail_8a;
+    }
+    igd_summary->setText(QStringLiteral("Verdict: %1 | %2 (%3)")
+                             .arg(vstr,
+                                  QString::fromStdString(igd_report.collection_id),
+                                  QString::fromStdString(igd_report.crs_id)));
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("igd_card"));
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 5, 6, 5);
+    sum_lay->setSpacing(3);
+    auto add_line = [sum_lay](const QString& txt) {
+      auto* l = new QLabel(txt);
+      l->setWordWrap(true);
+      QFont f = l->font();
+      f.setPointSize(8);
+      l->setFont(f);
+      sum_lay->addWidget(l);
+    };
+    add_line(QStringLiteral("<b>Collection, Verdict &amp; Appendix 8-A Summary</b>"));
+    add_line(QStringLiteral("PS:%1 PC:%2 TIN:%3 Grid:%4 TS:%5 Tiles:%6")
+                 .arg(igd_report.point_set_count)
+                 .arg(igd_report.point_coverage_count)
+                 .arg(igd_report.tin_coverage_count)
+                 .arg(igd_report.grid_coverage_count)
+                 .arg(igd_report.tiling_scheme_count)
+                 .arg(igd_report.tile_count));
+    add_line(QStringLiteral("8-A Pass:%1 Fail:%2 | Err:%3 Wrn:%4")
+                 .arg(pass_8a)
+                 .arg(fail_8a)
+                 .arg(igd_report.invalid_issue_count)
+                 .arg(igd_report.warning_issue_count));
+    igd_cards_layout->addWidget(sum_card);
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("igd_card"));
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 5, 6, 5);
+    tbl_lay->setSpacing(4);
+    auto* tbl_hdr = new QLabel(QStringLiteral("<b>Coverages, Appendix 8-A &amp; Diagnostics</b>"));
+    tbl_lay->addWidget(tbl_hdr);
+    struct IgdRow { QString kind; QString item; QString detail; QString st; };
+    std::vector<IgdRow> rows;
+    for (const auto& tc : igd_spec.tin_coverages) {
+      rows.push_back({QStringLiteral("TIN"), QString::fromStdString(tc.id),
+                      QStringLiteral("Barycentric"), QStringLiteral("OK")});
+    }
+    for (const auto& gc : igd_spec.grid_coverages) {
+      rows.push_back({gc.grid_kind == s100::IgdGridKind::VariableCellQuadTree
+                          ? QStringLiteral("QT") : QStringLiteral("GRD"),
+                      QString::fromStdString(gc.id),
+                      gc.sequencing_rule == s100::IgdSequenceType::Morton
+                          ? QStringLiteral("Morton/NN") : QStringLiteral("Linear/GeoRect"),
+                      QStringLiteral("OK")});
+    }
+    for (const auto& c : igd_report.appendix_8a_summary) {
+      if (c.status == "NotApplicable") continue;
+      rows.push_back({QStringLiteral("8-A"), QString::fromStdString(c.id),
+                      QString::fromStdString(c.title),
+                      c.status == "Pass" ? QStringLiteral("OK") : QStringLiteral("ERR")});
+    }
+    for (const auto& d : igd_report.diagnostics) {
+      rows.push_back({QStringLiteral("DIAG"), QString::fromStdString(d.clause),
+                      QString::fromStdString(d.code),
+                      d.severity == s100::IgdIssueSeverity::Invalid ? QStringLiteral("ERR") : QStringLiteral("WRN")});
+    }
+    const int total_rows = static_cast<int>(rows.size());
+    auto* tbl = new QTableWidget(total_rows, 4);
+    tbl->setHorizontalHeaderLabels({QStringLiteral("Kind"), QStringLiteral("Item"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->horizontalHeader()->setFixedHeight(22);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setColumnWidth(0, 38);
+    tbl->setColumnWidth(1, 68);
+    tbl->setColumnWidth(2, 126);
+    tbl->setColumnWidth(3, 32);
+    for (int r = 0; r < total_rows; ++r) {
+      tbl->setRowHeight(r, 20);
+      tbl->setItem(r, 0, new QTableWidgetItem(rows[r].kind));
+      tbl->setItem(r, 1, new QTableWidgetItem(rows[r].item));
+      tbl->setItem(r, 2, new QTableWidgetItem(rows[r].detail));
+      tbl->setItem(r, 3, new QTableWidgetItem(rows[r].st));
+    }
+    tbl->setFixedHeight(22 + total_rows * 20 + 4);
+    tbl_lay->addWidget(tbl);
+    igd_cards_layout->addWidget(tbl_card);
+    igd_cards_layout->addStretch();
+    style_igd_panel();
+  };
+  auto relayout_igd_split = [split, layer_list, igd_panel]() {
+    if (!igd_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = igd_panel->maximumWidth() < 10000 ? igd_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+      const int g_idx = split->indexOf(igd_panel);
+      if (g_idx >= 0 && g_idx < sizes.size()) sizes[g_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(igd_close, &QPushButton::clicked, igd_panel,
+                   [igd_panel]() { igd_panel->setVisible(false); });
+  auto* igd_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+I")), &win);
+  QObject::connect(igd_shortcut, &QShortcut::activated, igd_panel,
+                   [igd_panel, refresh_igd_panel, relayout_igd_split, split]() {
+                     const bool show = !igd_panel->isVisible();
+                     if (show) refresh_igd_panel();
+                     igd_panel->setVisible(show);
+                     if (show) {
+                       relayout_igd_split();
+                       QTimer::singleShot(0, split, relayout_igd_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -13777,6 +14035,10 @@ int main(int argc, char** argv) {
       if (gfm_panel->isVisible()) {
         refresh_gfm_panel();
       }
+      style_igd_panel();
+      if (igd_panel->isVisible()) {
+        refresh_igd_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -13915,6 +14177,7 @@ int main(int argc, char** argv) {
     style_cm_panel();
     style_sp_panel();
     style_gfm_panel();
+    style_igd_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -15154,6 +15417,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_gfm) {
     const std::string dump = s100::format_gfm_text(gfm_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (igd_loaded) {
+    refresh_igd_panel();
+    igd_panel->setVisible(true);
+    relayout_igd_split();
+    QTimer::singleShot(0, split, relayout_igd_split);
+  }
+  if (cli_dump_imagery_gridded) {
+    const std::string dump = s100::format_imagery_gridded_data_text(igd_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
