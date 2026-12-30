@@ -64,6 +64,7 @@
 #include "s100/safety_contour_display.hpp"
 #include "s100/safety_depth_shallow_labels.hpp"
 #include "s100/scale_nav_purpose.hpp"
+#include "s100/wla_display_operation.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4121,6 +4122,8 @@ int main(int argc, char** argv) {
   bool cli_dump_safety_depth_labels = false;
   QString cli_scale_nav_purpose;
   bool cli_dump_scale_nav_purpose = false;
+  QString cli_wla_display_operation;
+  bool cli_dump_wla_display_operation = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5212,6 +5215,18 @@ int main(int argc, char** argv) {
       cli_dump_scale_nav_purpose = true;
       continue;
     }
+    if (a == "--wla-display-operation") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --wla-display-operation requires <file>\n");
+        return 2;
+      }
+      cli_wla_display_operation = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-wla-display-operation") {
+      cli_dump_wla_display_operation = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -6247,6 +6262,22 @@ int main(int argc, char** argv) {
   } else if (cli_dump_scale_nav_purpose) {
     snp_scenario = s100::builtin_s164_scale_nav_purpose_scenario();
     snp_report = s100::evaluate_scale_nav_purpose(snp_scenario);
+  }
+  s100::WdoScenario wdo_scenario;
+  s100::WlaDisplayOperationReport wdo_report;
+  bool wdo_loaded = false;
+  if (!cli_wla_display_operation.isEmpty()) {
+    std::string wdo_err;
+    if (!s100::load_wla_display_operation_file(cli_wla_display_operation.toStdString(), wdo_scenario, wdo_err)) {
+      std::fprintf(stderr, "error: --wla-display-operation '%s': %s\n",
+                   cli_wla_display_operation.toUtf8().constData(), wdo_err.c_str());
+      return 2;
+    }
+    wdo_report = s100::evaluate_wla_display_operation(wdo_scenario);
+    wdo_loaded = true;
+  } else if (cli_dump_wla_display_operation) {
+    wdo_scenario = s100::builtin_s164_wla_display_operation_scenario();
+    wdo_report = s100::evaluate_wla_display_operation(wdo_scenario);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -8676,6 +8707,47 @@ int main(int argc, char** argv) {
   }
   snp_panel->setVisible(false);
   split->addWidget(snp_panel);
+
+  auto* wdo_panel = new QWidget;
+  wdo_panel->setObjectName(QStringLiteral("wdo_panel"));
+  wdo_panel->setFixedWidth(320);
+  wdo_panel->setAutoFillBackground(true);
+  wdo_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* wdo_layout = new QVBoxLayout(wdo_panel);
+  wdo_layout->setContentsMargins(6, 6, 6, 6);
+  wdo_layout->setSpacing(4);
+  auto* wdo_hdr = new QHBoxLayout;
+  auto* wdo_title = new QLabel(QStringLiteral("WLA Display & Operation (S-164 §3.10)"));
+  wdo_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+  auto* wdo_close = new QPushButton(QStringLiteral("x"));
+  wdo_close->setFixedSize(20, 20);
+  wdo_hdr->addWidget(wdo_title);
+  wdo_hdr->addStretch(1);
+  wdo_hdr->addWidget(wdo_close);
+  wdo_layout->addLayout(wdo_hdr);
+  auto* wdo_summary = new QLabel(QStringLiteral("Verdict: -"));
+  wdo_summary->setWordWrap(true);
+  wdo_summary->setStyleSheet(QStringLiteral("font-size: 10px;"));
+  wdo_layout->addWidget(wdo_summary);
+  auto* wdo_scroll = new QScrollArea;
+  wdo_scroll->setWidgetResizable(true);
+  wdo_scroll->setFrameShape(QFrame::NoFrame);
+  wdo_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  wdo_scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* wdo_container = new QWidget;
+  auto* wdo_cards_layout = new QVBoxLayout(wdo_container);
+  wdo_cards_layout->setContentsMargins(0, 0, 0, 0);
+  wdo_cards_layout->setSpacing(6);
+  wdo_scroll->setWidget(wdo_container);
+  wdo_layout->addWidget(wdo_scroll, 1);
+  if (QStyle* wdo_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    wdo_panel->setStyle(wdo_fusion);
+    for (QWidget* w : wdo_panel->findChildren<QWidget*>()) {
+      w->setStyle(wdo_fusion);
+    }
+  }
+  wdo_panel->setVisible(false);
+  split->addWidget(wdo_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -18714,6 +18786,212 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_snp_split);
                      }
                    });
+  auto style_wdo_panel = [&palette_name, wdo_panel, wdo_scroll, wdo_container]() {
+    QString bg = QStringLiteral("#f6f8fa");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#eef2f6");
+    QString fg = QStringLiteral("#1c2430");
+    QString border = QStringLiteral("#cfd8e3");
+    if (palette_name.compare(QStringLiteral("Night"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#101419");
+      card_bg = QStringLiteral("#161c23");
+      tbl_bg = QStringLiteral("#141920");
+      hdr_bg = QStringLiteral("#1e2630");
+      fg = QStringLiteral("#c4cdd8");
+      border = QStringLiteral("#2c3745");
+    } else if (palette_name.compare(QStringLiteral("Dusk"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#242c35");
+      card_bg = QStringLiteral("#2c3642");
+      tbl_bg = QStringLiteral("#28313c");
+      hdr_bg = QStringLiteral("#333f4d");
+      fg = QStringLiteral("#d5dde7");
+      border = QStringLiteral("#455365");
+    }
+    const QString qss = QStringLiteral(
+        "#wdo_panel { background-color: %1; color: %5; }"
+        "#wdo_panel QLabel { color: %5; background: transparent; }"
+        "#wdo_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#wdo_panel QScrollArea, #wdo_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#wdo_panel QFrame#wdo_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#wdo_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#wdo_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    wdo_panel->setStyleSheet(qss);
+    QPalette mpal = wdo_panel->palette();
+    mpal.setColor(QPalette::Window, QColor(bg));
+    mpal.setColor(QPalette::Base, QColor(tbl_bg));
+    mpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    mpal.setColor(QPalette::Button, QColor(card_bg));
+    mpal.setColor(QPalette::WindowText, QColor(fg));
+    mpal.setColor(QPalette::Text, QColor(fg));
+    mpal.setColor(QPalette::ButtonText, QColor(fg));
+    wdo_panel->setPalette(mpal);
+    wdo_panel->setAutoFillBackground(true);
+    wdo_scroll->setPalette(mpal);
+    wdo_scroll->setAutoFillBackground(true);
+    if (wdo_scroll->viewport()) {
+      wdo_scroll->viewport()->setPalette(mpal);
+      wdo_scroll->viewport()->setAutoFillBackground(true);
+    }
+    wdo_container->setPalette(mpal);
+    wdo_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) wdo_panel->setStyle(fusion);
+    for (QWidget* w : wdo_panel->findChildren<QWidget*>()) {
+      w->setPalette(mpal);
+      if (fusion) w->setStyle(fusion);
+    }
+  };
+  auto refresh_wdo_panel = [&wdo_scenario, &wdo_report, &wdo_loaded, wdo_summary, wdo_cards_layout, style_wdo_panel]() {
+    if (!wdo_loaded) {
+      wdo_scenario = s100::builtin_s164_wla_display_operation_scenario();
+      wdo_report = s100::evaluate_wla_display_operation(wdo_scenario);
+      wdo_loaded = true;
+    }
+    while (QLayoutItem* item = wdo_cards_layout->takeAt(0)) {
+      if (QWidget* w = item->widget()) w->deleteLater();
+      delete item;
+    }
+    const QString vstr = QString::fromLatin1(s100::wdo_verdict_name(wdo_report.verdict)).toUpper();
+    wdo_summary->setText(QStringLiteral("Verdict: %1 | Adj:%2 | TP:%3 | Rte:%4")
+                             .arg(vstr)
+                             .arg(wdo_report.adjustment_count)
+                             .arg(wdo_report.time_period_count)
+                             .arg(wdo_report.route_plan_count));
+    auto* meta_card = new QFrame;
+    meta_card->setObjectName(QStringLiteral("wdo_card"));
+    auto* mc_l = new QVBoxLayout(meta_card);
+    mc_l->setContentsMargins(6, 5, 6, 5);
+    mc_l->setSpacing(2);
+    auto* mc_h = new QLabel(QStringLiteral("WLA Operation Summary"));
+    mc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    mc_l->addWidget(mc_h);
+    auto* mc_b = new QLabel(QStringLiteral("Datum Acc:%1 Rej:%2 | Shoal:%3\nErr:%4 Wrn:%5")
+                                .arg(wdo_report.accepted_datum_count)
+                                .arg(wdo_report.rejected_datum_count)
+                                .arg(wdo_report.route_shoal_warning_count)
+                                .arg(wdo_report.invalid_count)
+                                .arg(wdo_report.warning_count));
+    mc_b->setWordWrap(true);
+    mc_b->setStyleSheet(QStringLiteral("font-size: 9px;"));
+    mc_l->addWidget(mc_b);
+    wdo_cards_layout->addWidget(meta_card);
+    auto* det_card = new QFrame;
+    det_card->setObjectName(QStringLiteral("wdo_card"));
+    auto* dc_l = new QVBoxLayout(det_card);
+    dc_l->setContentsMargins(6, 5, 6, 5);
+    dc_l->setSpacing(3);
+    auto* dc_h = new QLabel(QStringLiteral("Checks & Diagnostics"));
+    dc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    dc_l->addWidget(dc_h);
+    auto split_camel = [](const std::string& raw) -> QString {
+      QString out;
+      for (size_t ci = 0; ci < raw.size(); ++ci) {
+        const char ch = raw[ci];
+        if (ci > 0 && ch >= 'A' && ch <= 'Z' &&
+            raw[ci - 1] >= 'a' && raw[ci - 1] <= 'z') {
+          out.append(QLatin1Char(' '));
+        }
+        out.append(QLatin1Char(ch));
+      }
+      out.replace(QLatin1Char('_'), QLatin1Char(' '));
+      return out;
+    };
+    struct WdoRow { QString kind; QString item; QString detail; QString st; int h; };
+    std::vector<WdoRow> rows;
+    if (!wdo_report.adjustment_results.empty()) {
+      const auto& a = wdo_report.adjustment_results[0];
+      rows.push_back({QStringLiteral("ADJ"), split_camel(a.item_id),
+                      QStringLiteral("%1 m (%2)").arg(a.expected_adjusted_m, 0, 'f', 1).arg(QString::fromLatin1(s100::wdo_pick_source_name(a.pick_source))),
+                      QStringLiteral("OK"), 38});
+    }
+    if (!wdo_report.time_period_results.empty()) {
+      const auto& tp = wdo_report.time_period_results[0];
+      rows.push_back({QStringLiteral("TP"), split_camel(tp.check_id),
+                      QStringLiteral("min %1 m -> %2 m").arg(tp.conservative_wl_m, 0, 'f', 1).arg(tp.adjusted_depth_m, 0, 'f', 1),
+                      tp.shoal_warning ? QStringLiteral("SHL") : QStringLiteral("OK"), 38});
+    }
+    if (!wdo_report.datum_results.empty()) {
+      const auto& d = wdo_report.datum_results[0];
+      QString did = QString::fromStdString(d.dataset_id);
+      if (did.endsWith(QStringLiteral(".H5"))) did.chop(3);
+      rows.push_back({QStringLiteral("DT"), did,
+                      d.expected_accepted ? QStringLiteral("Datum compatible") : QStringLiteral("Datum mismatch"),
+                      d.expected_accepted ? QStringLiteral("ACC") : QStringLiteral("REJ"), 38});
+    }
+    if (!wdo_report.route_plan_results.empty()) {
+      const auto& rp = wdo_report.route_plan_results[0];
+      rows.push_back({QStringLiteral("RT"), split_camel(rp.plan_id),
+                      QStringLiteral("adj %1 m").arg(rp.adjusted_depth_m, 0, 'f', 1),
+                      rp.expected_shoal_warning ? QStringLiteral("SHL") : QStringLiteral("OK"), 38});
+    }
+    const int max_iss_rows = std::min(static_cast<int>(wdo_report.issues.size()), 4);
+    for (int idx = 0; idx < max_iss_rows; ++idx) {
+      const auto& iss = wdo_report.issues[idx];
+      QString subj = split_camel(iss.subject);
+      if (subj.endsWith(QStringLiteral(".H5"))) subj.chop(3);
+      rows.push_back({QStringLiteral("DG"), subj, split_camel(iss.code),
+                      (iss.severity == s100::WdoIssueSeverity::Invalid) ? QStringLiteral("ERR") : QStringLiteral("WRN"), 44});
+    }
+    auto* tbl = new QTableWidget(static_cast<int>(rows.size()), 4);
+    tbl->setHorizontalHeaderLabels(
+        {QStringLiteral("Type"), QStringLiteral("Item"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setWordWrap(true);
+    tbl->setTextElideMode(Qt::ElideNone);
+    tbl->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    tbl->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+    tbl->setColumnWidth(1, 88);
+    tbl->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    tbl->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    int rows_h = 0;
+    for (int r = 0; r < static_cast<int>(rows.size()); ++r) {
+      tbl->setItem(r, 0, new QTableWidgetItem(rows[r].kind));
+      tbl->setItem(r, 1, new QTableWidgetItem(rows[r].item));
+      tbl->setItem(r, 2, new QTableWidgetItem(rows[r].detail));
+      tbl->setItem(r, 3, new QTableWidgetItem(rows[r].st));
+      tbl->setRowHeight(r, rows[r].h);
+      rows_h += rows[r].h;
+    }
+    tbl->setFixedHeight(24 + rows_h + 10);
+    dc_l->addWidget(tbl);
+    wdo_cards_layout->addWidget(det_card);
+    wdo_cards_layout->addStretch(1);
+    style_wdo_panel();
+  };
+  auto relayout_wdo_split = [split, layer_list, wdo_panel]() {
+    if (!wdo_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->isVisible() ? 260 : 0;
+    const int rw = wdo_panel->maximumWidth() < 10000 ? wdo_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(wdo_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(wdo_close, &QPushButton::clicked, wdo_panel,
+                   [wdo_panel]() { wdo_panel->setVisible(false); });
+  auto* wdo_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+1")), &win);
+  QObject::connect(wdo_shortcut, &QShortcut::activated, wdo_panel,
+                   [wdo_panel, refresh_wdo_panel, relayout_wdo_split, split]() {
+                     const bool show = !wdo_panel->isVisible();
+                     if (show) refresh_wdo_panel();
+                     wdo_panel->setVisible(show);
+                     if (show) {
+                       relayout_wdo_split();
+                       QTimer::singleShot(0, split, relayout_wdo_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -20878,6 +21156,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_scale_nav_purpose) {
     const std::string dump = s100::format_scale_nav_purpose_summary(snp_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (wdo_loaded && !cli_dump_wla_display_operation) {
+    refresh_wdo_panel();
+    wdo_panel->setVisible(true);
+    relayout_wdo_split();
+    QTimer::singleShot(0, split, relayout_wdo_split);
+  }
+  if (cli_dump_wla_display_operation) {
+    const std::string dump = s100::format_wla_display_operation_summary(wdo_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
