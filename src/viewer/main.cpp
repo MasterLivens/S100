@@ -52,6 +52,7 @@
 #include "s100/portrayal_register.hpp"
 #include "s100/maintenance_procedures.hpp"
 #include "s100/harmonised_portrayal.hpp"
+#include "s100/geodetic_accuracy.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4085,6 +4086,8 @@ int main(int argc, char** argv) {
   bool cli_dump_maintenance = false;
   QString cli_harmonised_portrayal;
   bool cli_dump_harmonised_portrayal = false;
+  QString cli_geodetic_accuracy;
+  bool cli_dump_geodetic_accuracy = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5032,6 +5035,18 @@ int main(int argc, char** argv) {
       cli_dump_harmonised_portrayal = true;
       continue;
     }
+    if (a == "--geodetic-accuracy") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --geodetic-accuracy requires <file>\n");
+        return 2;
+      }
+      cli_geodetic_accuracy = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-geodetic-accuracy") {
+      cli_dump_geodetic_accuracy = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -5875,6 +5890,22 @@ int main(int argc, char** argv) {
   } else if (cli_dump_harmonised_portrayal) {
     std::fprintf(stderr, "error: --dump-harmonised-portrayal requires --harmonised-portrayal <file>\n");
     return 2;
+  }
+  s100::GaAccuracySuite ga_suite;
+  s100::GeodeticAccuracyReport ga_report;
+  bool ga_loaded = false;
+  if (!cli_geodetic_accuracy.isEmpty()) {
+    std::string ga_err;
+    if (!s100::load_geodetic_accuracy_file(cli_geodetic_accuracy.toStdString(), ga_suite, ga_err)) {
+      std::fprintf(stderr, "error: --geodetic-accuracy '%s': %s\n",
+                   cli_geodetic_accuracy.toUtf8().constData(), ga_err.c_str());
+      return 2;
+    }
+    ga_report = s100::validate_geodetic_accuracy(ga_suite);
+    ga_loaded = true;
+  } else if (cli_dump_geodetic_accuracy) {
+    ga_suite = s100::builtin_s164_accuracy_suite();
+    ga_report = s100::validate_geodetic_accuracy(ga_suite);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -7828,6 +7859,43 @@ int main(int argc, char** argv) {
   }
   hp_panel->setVisible(false);
   split->addWidget(hp_panel);
+  auto* ga_panel = new QWidget;
+  ga_panel->setObjectName(QStringLiteral("ga_panel"));
+  ga_panel->setFixedWidth(320);
+  ga_panel->setAutoFillBackground(true);
+  ga_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* ga_layout = new QVBoxLayout(ga_panel);
+  ga_layout->setContentsMargins(6, 6, 6, 6);
+  ga_layout->setSpacing(6);
+  auto* ga_hdr_row = new QHBoxLayout;
+  auto* ga_title = new QLabel(QStringLiteral("<b>Geodetic Accuracy (S-164 §4.6)</b>"));
+  auto* ga_close = new QPushButton(QStringLiteral("x"));
+  ga_close->setFixedSize(22, 22);
+  ga_hdr_row->addWidget(ga_title, 1);
+  ga_hdr_row->addWidget(ga_close, 0);
+  ga_layout->addLayout(ga_hdr_row);
+  auto* ga_summary = new QLabel(QStringLiteral("No S-164 accuracy suite loaded"));
+  ga_summary->setWordWrap(true);
+  ga_layout->addWidget(ga_summary);
+  auto* ga_scroll = new QScrollArea;
+  ga_scroll->setWidgetResizable(true);
+  ga_scroll->setFrameShape(QFrame::NoFrame);
+  ga_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* ga_container = new QWidget;
+  auto* ga_cards_layout = new QVBoxLayout(ga_container);
+  ga_cards_layout->setContentsMargins(2, 2, 2, 2);
+  ga_cards_layout->setSpacing(8);
+  ga_cards_layout->addStretch();
+  ga_scroll->setWidget(ga_container);
+  ga_layout->addWidget(ga_scroll, 1);
+  if (QStyle* ga_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    ga_panel->setStyle(ga_fusion);
+    for (QWidget* w : ga_panel->findChildren<QWidget*>()) {
+      w->setStyle(ga_fusion);
+    }
+  }
+  ga_panel->setVisible(false);
+  split->addWidget(ga_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -15473,6 +15541,186 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_hp_split);
                      }
                    });
+  auto style_ga_panel = [&palette_name, ga_panel, ga_scroll, ga_container]() {
+    const bool is_night = (palette_name.compare(QStringLiteral("Night"), Qt::CaseInsensitive) == 0);
+    const bool is_dusk = (palette_name.compare(QStringLiteral("Dusk"), Qt::CaseInsensitive) == 0);
+    const QString bg = is_night ? QStringLiteral("#12161c")
+                                : (is_dusk ? QStringLiteral("#2c333d")
+                                           : QStringLiteral("#f4f6f9"));
+    const QString card_bg = is_night ? QStringLiteral("#1a2029")
+                                     : (is_dusk ? QStringLiteral("#363f4b")
+                                                : QStringLiteral("#ffffff"));
+    const QString tbl_bg = is_night ? QStringLiteral("#161b22")
+                                    : (is_dusk ? QStringLiteral("#313944")
+                                               : QStringLiteral("#fbfcfe"));
+    const QString hdr_bg = is_night ? QStringLiteral("#222a36")
+                                    : (is_dusk ? QStringLiteral("#3e4856")
+                                               : QStringLiteral("#e4e9f0"));
+    const QString fg = is_night ? QStringLiteral("#d8e0ea")
+                                : (is_dusk ? QStringLiteral("#e8edf3")
+                                           : QStringLiteral("#1b2430"));
+    const QString brd = is_night ? QStringLiteral("#2c3645")
+                                 : (is_dusk ? QStringLiteral("#4b5666")
+                                            : QStringLiteral("#c7d0dc"));
+    const QString qss = QStringLiteral(
+        "#ga_panel { background-color: %1; color: %5; }"
+        "#ga_panel QLabel { color: %5; background: transparent; }"
+        "#ga_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#ga_panel QScrollArea, #ga_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#ga_panel QFrame#ga_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#ga_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#ga_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, brd);
+    ga_panel->setStyleSheet(qss);
+    QPalette dpal = ga_panel->palette();
+    dpal.setColor(QPalette::Window, QColor(bg));
+    dpal.setColor(QPalette::Base, QColor(tbl_bg));
+    dpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    dpal.setColor(QPalette::Button, QColor(hdr_bg));
+    dpal.setColor(QPalette::WindowText, QColor(fg));
+    dpal.setColor(QPalette::Text, QColor(fg));
+    dpal.setColor(QPalette::ButtonText, QColor(fg));
+    ga_panel->setPalette(dpal);
+    ga_panel->setAutoFillBackground(true);
+    ga_scroll->setPalette(dpal);
+    ga_scroll->setAutoFillBackground(true);
+    if (ga_scroll->viewport()) {
+      ga_scroll->viewport()->setPalette(dpal);
+      ga_scroll->viewport()->setAutoFillBackground(true);
+    }
+    ga_container->setPalette(dpal);
+    ga_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) ga_panel->setStyle(fusion);
+    for (QWidget* w : ga_panel->findChildren<QWidget*>()) {
+      if (fusion) w->setStyle(fusion);
+      w->setPalette(dpal);
+    }
+  };
+  auto refresh_ga_panel = [&ga_suite, &ga_report, &ga_loaded, ga_summary, ga_cards_layout, style_ga_panel]() {
+    if (!ga_loaded) {
+      ga_suite = s100::builtin_s164_accuracy_suite();
+      ga_report = s100::validate_geodetic_accuracy(ga_suite);
+      ga_loaded = true;
+    }
+    while (QLayoutItem* it = ga_cards_layout->takeAt(0)) {
+      if (QWidget* w = it->widget()) delete w;
+      delete it;
+    }
+    const QString vstr = (ga_report.verdict == s100::GaVerdict::Valid)
+                             ? QStringLiteral("VALID")
+                             : (ga_report.verdict == s100::GaVerdict::Warning
+                                    ? QStringLiteral("WARNING")
+                                    : QStringLiteral("INVALID"));
+    ga_summary->setText(QStringLiteral("Verdict: %1 | %2/%3 Passed")
+                            .arg(vstr)
+                            .arg(ga_report.passed_cases)
+                            .arg(ga_report.total_cases));
+    auto* sum_card = new QFrame;
+    sum_card->setObjectName(QStringLiteral("ga_card"));
+    auto* sum_lay = new QVBoxLayout(sum_card);
+    sum_lay->setContentsMargins(6, 5, 6, 5);
+    sum_lay->setSpacing(3);
+    auto add_line = [sum_lay](const QString& txt) {
+      auto* l = new QLabel(txt);
+      l->setWordWrap(true);
+      QFont f = l->font();
+      f.setPointSize(8);
+      l->setFont(f);
+      sum_lay->addWidget(l);
+    };
+    add_line(QStringLiteral("<b>WGS-84 Geodetic &amp; Rhumb Summary</b>"));
+    add_line(QStringLiteral("Suite: %1").arg(QString::fromStdString(ga_report.suite_name)));
+    add_line(QStringLiteral("Cases:%1 Pass:%2 | Err:%3 Wrn:%4")
+                 .arg(ga_report.total_cases)
+                 .arg(ga_report.passed_cases)
+                 .arg(ga_report.invalid_count)
+                 .arg(ga_report.warning_count));
+    ga_cards_layout->addWidget(sum_card);
+    auto* tbl_card = new QFrame;
+    tbl_card->setObjectName(QStringLiteral("ga_card"));
+    auto* tbl_lay = new QVBoxLayout(tbl_card);
+    tbl_lay->setContentsMargins(6, 5, 6, 5);
+    tbl_lay->setSpacing(4);
+    auto* tbl_hdr = new QLabel(QStringLiteral("<b>Evaluations &amp; Diagnostics</b>"));
+    tbl_lay->addWidget(tbl_hdr);
+    struct GaRow { QString kind; QString item; QString detail; QString st; };
+    std::vector<GaRow> rows;
+    for (const auto& ev : ga_report.evaluations) {
+      const QString kshort = (ev.kind == s100::GaCaseKind::GeodesicInverse) ? QStringLiteral("GI")
+                             : (ev.kind == s100::GaCaseKind::GeodesicDirect) ? QStringLiteral("GD")
+                             : (ev.kind == s100::GaCaseKind::RhumbInverse) ? QStringLiteral("RI")
+                                                                           : QStringLiteral("RD");
+      const QString st = (ev.verdict == s100::GaVerdict::Valid) ? QStringLiteral("OK")
+                         : (ev.verdict == s100::GaVerdict::Warning ? QStringLiteral("WRN") : QStringLiteral("ERR"));
+      rows.push_back({kshort, QString::fromStdString(ev.case_id),
+                      QStringLiteral("%1m err=%2m").arg(ev.computed_distance_m, 0, 'f', 1).arg(ev.distance_error_m, 0, 'f', 2),
+                      st});
+    }
+    for (const auto& d : ga_report.issues) {
+      rows.push_back({QStringLiteral("DIAG"), QString::fromStdString(d.subject),
+                      QString::fromStdString(d.code),
+                      d.severity == s100::GaIssueSeverity::Invalid ? QStringLiteral("ERR") : QStringLiteral("WRN")});
+    }
+    const int total_rows = static_cast<int>(rows.size());
+    auto* tbl = new QTableWidget(total_rows, 4);
+    tbl->setHorizontalHeaderLabels({QStringLiteral("Kind"), QStringLiteral("Case"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->horizontalHeader()->setFixedHeight(22);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setWordWrap(true);
+    tbl->setColumnWidth(0, 34);
+    tbl->setColumnWidth(1, 66);
+    tbl->setColumnWidth(2, 146);
+    tbl->setColumnWidth(3, 28);
+    int rows_h = 0;
+    for (int r = 0; r < total_rows; ++r) {
+      const bool diag = rows[r].kind == QStringLiteral("DIAG");
+      const int rh = diag ? 36 : 20;
+      rows_h += rh;
+      tbl->setRowHeight(r, rh);
+      tbl->setItem(r, 0, new QTableWidgetItem(rows[r].kind));
+      tbl->setItem(r, 1, new QTableWidgetItem(rows[r].item));
+      tbl->setItem(r, 2, new QTableWidgetItem(rows[r].detail));
+      tbl->setItem(r, 3, new QTableWidgetItem(rows[r].st));
+    }
+    tbl->setFixedHeight(24 + rows_h + 10);
+    tbl_lay->addWidget(tbl);
+    ga_cards_layout->addWidget(tbl_card);
+    ga_cards_layout->addStretch();
+    style_ga_panel();
+  };
+  auto relayout_ga_split = [split, layer_list, ga_panel]() {
+    if (!ga_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->width() > 0 ? layer_list->width() : 260;
+    const int rw = ga_panel->maximumWidth() < 10000 ? ga_panel->maximumWidth() : 320;
+    const int mw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = mw;
+      const int g_idx = split->indexOf(ga_panel);
+      if (g_idx >= 0 && g_idx < sizes.size()) sizes[g_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(ga_close, &QPushButton::clicked, ga_panel,
+                   [ga_panel]() { ga_panel->setVisible(false); });
+  auto* ga_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+E")), &win);
+  QObject::connect(ga_shortcut, &QShortcut::activated, ga_panel,
+                   [ga_panel, refresh_ga_panel, relayout_ga_split, split]() {
+                     const bool show = !ga_panel->isVisible();
+                     if (show) refresh_ga_panel();
+                     ga_panel->setVisible(show);
+                     if (show) {
+                       relayout_ga_split();
+                       QTimer::singleShot(0, split, relayout_ga_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -15917,6 +16165,10 @@ int main(int argc, char** argv) {
       if (hp_panel->isVisible()) {
         refresh_hp_panel();
       }
+      style_ga_panel();
+      if (ga_panel->isVisible()) {
+        refresh_ga_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -16063,6 +16315,7 @@ int main(int argc, char** argv) {
     style_pr_panel();
     style_mp_panel();
     style_hp_panel();
+    style_ga_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -17422,6 +17675,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_harmonised_portrayal) {
     const std::string dump = s100::format_harmonised_portrayal_summary(hp_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (ga_loaded) {
+    refresh_ga_panel();
+    ga_panel->setVisible(true);
+    relayout_ga_split();
+    QTimer::singleShot(0, split, relayout_ga_split);
+  }
+  if (cli_dump_geodetic_accuracy) {
+    const std::string dump = s100::format_geodetic_accuracy_summary(ga_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
