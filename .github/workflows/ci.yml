@@ -177,6 +177,7 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_maintenance_procedures$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_harmonised_portrayal$"
           ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_geodetic_accuracy$"
+          ctest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_invalid_features$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen

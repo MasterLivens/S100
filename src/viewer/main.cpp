@@ -53,6 +53,7 @@
 #include "s100/maintenance_procedures.hpp"
 #include "s100/harmonised_portrayal.hpp"
 #include "s100/geodetic_accuracy.hpp"
+#include "s100/invalid_features.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4088,6 +4089,8 @@ int main(int argc, char** argv) {
   bool cli_dump_harmonised_portrayal = false;
   QString cli_geodetic_accuracy;
   bool cli_dump_geodetic_accuracy = false;
+  QString cli_invalid_features;
+  bool cli_dump_invalid_features = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5047,6 +5050,18 @@ int main(int argc, char** argv) {
       cli_dump_geodetic_accuracy = true;
       continue;
     }
+    if (a == "--invalid-features") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --invalid-features requires <file>\n");
+        return 2;
+      }
+      cli_invalid_features = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-invalid-features") {
+      cli_dump_invalid_features = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -5906,6 +5921,22 @@ int main(int argc, char** argv) {
   } else if (cli_dump_geodetic_accuracy) {
     ga_suite = s100::builtin_s164_accuracy_suite();
     ga_report = s100::validate_geodetic_accuracy(ga_suite);
+  }
+  s100::IfDataset if_dataset;
+  s100::InvalidFeaturesReport if_report;
+  bool if_loaded = false;
+  if (!cli_invalid_features.isEmpty()) {
+    std::string if_err;
+    if (!s100::load_invalid_features_file(cli_invalid_features.toStdString(), if_dataset, if_err)) {
+      std::fprintf(stderr, "error: --invalid-features '%s': %s\n",
+                   cli_invalid_features.toUtf8().constData(), if_err.c_str());
+      return 2;
+    }
+    if_report = s100::evaluate_invalid_features(if_dataset);
+    if_loaded = true;
+  } else if (cli_dump_invalid_features) {
+    if_dataset = s100::builtin_s164_invalid_features_dataset();
+    if_report = s100::evaluate_invalid_features(if_dataset);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -7896,6 +7927,45 @@ int main(int argc, char** argv) {
   }
   ga_panel->setVisible(false);
   split->addWidget(ga_panel);
+
+  auto* if_panel = new QWidget;
+  if_panel->setObjectName(QStringLiteral("if_panel"));
+  if_panel->setFixedWidth(320);
+  if_panel->setAutoFillBackground(true);
+  if_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* if_layout = new QVBoxLayout(if_panel);
+  if_layout->setContentsMargins(6, 6, 6, 6);
+  if_layout->setSpacing(4);
+  auto* if_hdr = new QHBoxLayout;
+  auto* if_title = new QLabel(QStringLiteral("Invalid Features (S-164 §3.2)"));
+  if_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 11px;"));
+  auto* if_close = new QPushButton(QStringLiteral("x"));
+  if_close->setFixedSize(20, 20);
+  if_hdr->addWidget(if_title);
+  if_hdr->addStretch(1);
+  if_hdr->addWidget(if_close);
+  if_layout->addLayout(if_hdr);
+  auto* if_summary = new QLabel(QStringLiteral("Verdict: -"));
+  if_summary->setWordWrap(true);
+  if_summary->setStyleSheet(QStringLiteral("font-size: 10px;"));
+  if_layout->addWidget(if_summary);
+  auto* if_scroll = new QScrollArea;
+  if_scroll->setWidgetResizable(true);
+  if_scroll->setFrameShape(QFrame::NoFrame);
+  auto* if_container = new QWidget;
+  auto* if_cards_layout = new QVBoxLayout(if_container);
+  if_cards_layout->setContentsMargins(0, 0, 0, 0);
+  if_cards_layout->setSpacing(6);
+  if_scroll->setWidget(if_container);
+  if_layout->addWidget(if_scroll, 1);
+  if (QStyle* if_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    if_panel->setStyle(if_fusion);
+    for (QWidget* w : if_panel->findChildren<QWidget*>()) {
+      w->setStyle(if_fusion);
+    }
+  }
+  if_panel->setVisible(false);
+  split->addWidget(if_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -15721,6 +15791,195 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_ga_split);
                      }
                    });
+
+  auto style_if_panel = [&palette_name, if_panel, if_scroll, if_container]() {
+    QString bg = QStringLiteral("#f5f5f5");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#e6e6e6");
+    QString fg = QStringLiteral("#111111");
+    QString border = QStringLiteral("#cccccc");
+    if (palette_name == QStringLiteral("Dusk")) {
+      bg = QStringLiteral("#2d353e");
+      card_bg = QStringLiteral("#37404a");
+      tbl_bg = QStringLiteral("#313a44");
+      hdr_bg = QStringLiteral("#424d59");
+      fg = QStringLiteral("#d8dee6");
+      border = QStringLiteral("#52606e");
+    } else if (palette_name == QStringLiteral("Night")) {
+      bg = QStringLiteral("#14191f");
+      card_bg = QStringLiteral("#1b222a");
+      tbl_bg = QStringLiteral("#181e25");
+      hdr_bg = QStringLiteral("#232c36");
+      fg = QStringLiteral("#c2cad4");
+      border = QStringLiteral("#34414f");
+    }
+    const QString qss = QStringLiteral(
+        "#if_panel { background-color: %1; color: %5; }"
+        "#if_panel QLabel { color: %5; background: transparent; }"
+        "#if_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#if_panel QScrollArea, #if_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#if_panel QFrame#if_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#if_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#if_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    if_panel->setStyleSheet(qss);
+    QPalette dpal = if_panel->palette();
+    dpal.setColor(QPalette::Window, QColor(bg));
+    dpal.setColor(QPalette::Base, QColor(tbl_bg));
+    dpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    dpal.setColor(QPalette::Button, QColor(card_bg));
+    dpal.setColor(QPalette::WindowText, QColor(fg));
+    dpal.setColor(QPalette::Text, QColor(fg));
+    dpal.setColor(QPalette::ButtonText, QColor(fg));
+    if_panel->setPalette(dpal);
+    if_panel->setAutoFillBackground(true);
+    if_scroll->setPalette(dpal);
+    if_scroll->setAutoFillBackground(true);
+    if (if_scroll->viewport()) {
+      if_scroll->viewport()->setPalette(dpal);
+      if_scroll->viewport()->setAutoFillBackground(true);
+    }
+    if_container->setPalette(dpal);
+    if_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) if_panel->setStyle(fusion);
+    for (QWidget* w : if_panel->findChildren<QWidget*>()) {
+      w->setPalette(dpal);
+      if (fusion) w->setStyle(fusion);
+    }
+  };
+  auto refresh_if_panel = [&if_dataset, &if_report, &if_loaded, if_summary, if_cards_layout, style_if_panel]() {
+    if (!if_loaded) {
+      if_dataset = s100::builtin_s164_invalid_features_dataset();
+      if_report = s100::evaluate_invalid_features(if_dataset);
+      if_loaded = true;
+    }
+    while (QLayoutItem* item = if_cards_layout->takeAt(0)) {
+      if (QWidget* w = item->widget()) w->deleteLater();
+      delete item;
+    }
+    const QString vstr = QString::fromLatin1(s100::if_verdict_name(if_report.verdict)).toUpper();
+    if_summary->setText(QStringLiteral("Verdict: %1 | Features:%2 | QUESMRK1:%3")
+                            .arg(vstr)
+                            .arg(if_report.total_features)
+                            .arg(if_report.quesmrk1_fallback_count));
+
+    auto* meta_card = new QFrame;
+    meta_card->setObjectName(QStringLiteral("if_card"));
+    auto* mc_l = new QVBoxLayout(meta_card);
+    mc_l->setContentsMargins(6, 5, 6, 5);
+    mc_l->setSpacing(2);
+    auto* mc_h = new QLabel(QStringLiteral("S-164 §3.2 Fallback & Pick Summary"));
+    mc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    mc_l->addWidget(mc_h);
+    auto* mc_b = new QLabel(QStringLiteral("Dataset: %1\nUnrec:%2 Pick:%3 | Err:%4 Wrn:%5")
+                                .arg(QString::fromStdString(if_report.dataset_name))
+                                .arg(if_report.unrecognised_count)
+                                .arg(if_report.selected_pick_count)
+                                .arg(if_report.invalid_count)
+                                .arg(if_report.warning_count));
+    mc_b->setWordWrap(true);
+    mc_b->setStyleSheet(QStringLiteral("font-size: 9px;"));
+    mc_l->addWidget(mc_b);
+    if_cards_layout->addWidget(meta_card);
+
+    auto* det_card = new QFrame;
+    det_card->setObjectName(QStringLiteral("if_card"));
+    auto* dc_l = new QVBoxLayout(det_card);
+    dc_l->setContentsMargins(6, 5, 6, 5);
+    dc_l->setSpacing(3);
+    auto* dc_h = new QLabel(QStringLiteral("Features & Diagnostics"));
+    dc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    dc_l->addWidget(dc_h);
+
+    const int max_feat_rows = std::min(static_cast<int>(if_report.evaluations.size()), 6);
+    const int max_iss_rows = std::min(static_cast<int>(if_report.issues.size()), 4);
+    auto* tbl = new QTableWidget(max_feat_rows + max_iss_rows, 4);
+    tbl->setHorizontalHeaderLabels(
+        {QStringLiteral("Kind"), QStringLiteral("Id"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setWordWrap(true);
+    tbl->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    tbl->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    tbl->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    tbl->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+    int row = 0;
+    int rows_h = 0;
+    for (int idx = 0; idx < max_feat_rows; ++idx) {
+      const auto& ev = if_report.evaluations[idx];
+      const QString fb = (ev.fallback_mode == s100::IfFallbackMode::Quesmrk1Only)
+                             ? QStringLiteral("QUESMRK1")
+                             : (ev.fallback_mode == s100::IfFallbackMode::BasePlusQuesmrk1
+                                    ? QStringLiteral("Base+QMK1")
+                                    : QStringLiteral("Normal"));
+      const QString detail = QStringLiteral("%1 | U:%2 M:%3")
+                                 .arg(fb)
+                                 .arg(ev.unknown_attr_count)
+                                 .arg(ev.missing_mandatory_count);
+      const QString st = (ev.fallback_mode != s100::IfFallbackMode::Normal || ev.unknown_attr_count > 0)
+                             ? QStringLiteral("WRN")
+                             : QStringLiteral("OK");
+      tbl->setItem(row, 0, new QTableWidgetItem(QString::fromLatin1(s100::if_geometry_type_name(ev.geometry_type)).left(2)));
+      tbl->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(ev.feature_id)));
+      tbl->setItem(row, 2, new QTableWidgetItem(detail));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 22);
+      rows_h += 22;
+      ++row;
+    }
+    for (int idx = 0; idx < max_iss_rows; ++idx) {
+      const auto& iss = if_report.issues[idx];
+      const QString st = (iss.severity == s100::IfIssueSeverity::Invalid)
+                             ? QStringLiteral("ERR")
+                             : QStringLiteral("WRN");
+      tbl->setItem(row, 0, new QTableWidgetItem(QStringLiteral("DG")));
+      tbl->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(iss.subject)));
+      tbl->setItem(row, 2, new QTableWidgetItem(QString::fromStdString(iss.code)));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 36);
+      rows_h += 36;
+      ++row;
+    }
+    tbl->setFixedHeight(24 + rows_h + 10);
+    dc_l->addWidget(tbl);
+    if_cards_layout->addWidget(det_card);
+    if_cards_layout->addStretch(1);
+    style_if_panel();
+  };
+  auto relayout_if_split = [split, layer_list, if_panel]() {
+    if (!if_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->isVisible() ? 260 : 0;
+    const int rw = if_panel->maximumWidth() < 10000 ? if_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int f_idx = split->indexOf(if_panel);
+      if (f_idx >= 0 && f_idx < sizes.size()) sizes[f_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(if_close, &QPushButton::clicked, if_panel,
+                   [if_panel]() { if_panel->setVisible(false); });
+  auto* if_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+Q")), &win);
+  QObject::connect(if_shortcut, &QShortcut::activated, if_panel,
+                   [if_panel, refresh_if_panel, relayout_if_split, split]() {
+                     const bool show = !if_panel->isVisible();
+                     if (show) refresh_if_panel();
+                     if_panel->setVisible(show);
+                     if (show) {
+                       relayout_if_split();
+                       QTimer::singleShot(0, split, relayout_if_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -16169,6 +16428,10 @@ int main(int argc, char** argv) {
       if (ga_panel->isVisible()) {
         refresh_ga_panel();
       }
+      style_if_panel();
+      if (if_panel->isVisible()) {
+        refresh_if_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -16316,6 +16579,7 @@ int main(int argc, char** argv) {
     style_mp_panel();
     style_hp_panel();
     style_ga_panel();
+    style_if_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -17690,6 +17954,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_geodetic_accuracy) {
     const std::string dump = s100::format_geodetic_accuracy_summary(ga_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (if_loaded && !cli_dump_invalid_features) {
+    refresh_if_panel();
+    if_panel->setVisible(true);
+    relayout_if_split();
+    QTimer::singleShot(0, split, relayout_if_split);
+  }
+  if (cli_dump_invalid_features) {
+    const std::string dump = s100::format_invalid_features_summary(if_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
