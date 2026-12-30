@@ -185,6 +185,7 @@ jobs:
           Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_largest_scale_hazards$"
           Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_polar_regions$"
           Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_special_conditions$"
+          Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_safety_contour_detection$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen

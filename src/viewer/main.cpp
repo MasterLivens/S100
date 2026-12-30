@@ -57,6 +57,7 @@
 #include "s100/largest_scale_hazards.hpp"
 #include "s100/polar_regions.hpp"
 #include "s100/special_conditions.hpp"
+#include "s100/safety_contour_detection.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4100,6 +4101,8 @@ int main(int argc, char** argv) {
   bool cli_dump_polar_regions = false;
   QString cli_special_conditions;
   bool cli_dump_special_conditions = false;
+  QString cli_safety_contour_detect;
+  bool cli_dump_safety_contour_detect = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5107,6 +5110,18 @@ int main(int argc, char** argv) {
       cli_dump_special_conditions = true;
       continue;
     }
+    if (a == "--safety-contour-detect") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --safety-contour-detect requires <file>\n");
+        return 2;
+      }
+      cli_safety_contour_detect = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-safety-contour-detect") {
+      cli_dump_safety_contour_detect = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -6030,6 +6045,22 @@ int main(int argc, char** argv) {
   } else if (cli_dump_special_conditions) {
     sc_scenario = s100::builtin_s164_special_conditions_scenario(s100::ScEvalMode::RoutePlanning);
     sc_report = s100::evaluate_special_conditions(sc_scenario);
+  }
+  s100::ScdScenario scd_scenario;
+  s100::SafetyContourDetectionReport scd_report;
+  bool scd_loaded = false;
+  if (!cli_safety_contour_detect.isEmpty()) {
+    std::string scd_err;
+    if (!s100::load_safety_contour_detection_file(cli_safety_contour_detect.toStdString(), scd_scenario, scd_err)) {
+      std::fprintf(stderr, "error: --safety-contour-detect '%s': %s\n",
+                   cli_safety_contour_detect.toUtf8().constData(), scd_err.c_str());
+      return 2;
+    }
+    scd_report = s100::evaluate_safety_contour_detection(scd_scenario);
+    scd_loaded = true;
+  } else if (cli_dump_safety_contour_detect) {
+    scd_scenario = s100::builtin_s164_safety_contour_scenario(s100::ScdEvalMode::RoutePlanning);
+    scd_report = s100::evaluate_safety_contour_detection(scd_scenario);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -8176,6 +8207,45 @@ int main(int argc, char** argv) {
   }
   sc_panel->setVisible(false);
   split->addWidget(sc_panel);
+
+  auto* scd_panel = new QWidget;
+  scd_panel->setObjectName(QStringLiteral("scd_panel"));
+  scd_panel->setFixedWidth(320);
+  scd_panel->setAutoFillBackground(true);
+  scd_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* scd_layout = new QVBoxLayout(scd_panel);
+  scd_layout->setContentsMargins(6, 6, 6, 6);
+  scd_layout->setSpacing(4);
+  auto* scd_hdr = new QHBoxLayout;
+  auto* scd_title = new QLabel(QStringLiteral("Safety Contour Detection (S-164 §7.1–§7.3)"));
+  scd_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+  auto* scd_close = new QPushButton(QStringLiteral("x"));
+  scd_close->setFixedSize(20, 20);
+  scd_hdr->addWidget(scd_title);
+  scd_hdr->addStretch(1);
+  scd_hdr->addWidget(scd_close);
+  scd_layout->addLayout(scd_hdr);
+  auto* scd_summary = new QLabel(QStringLiteral("Verdict: -"));
+  scd_summary->setWordWrap(true);
+  scd_summary->setStyleSheet(QStringLiteral("font-size: 10px;"));
+  scd_layout->addWidget(scd_summary);
+  auto* scd_scroll = new QScrollArea;
+  scd_scroll->setWidgetResizable(true);
+  scd_scroll->setFrameShape(QFrame::NoFrame);
+  auto* scd_container = new QWidget;
+  auto* scd_cards_layout = new QVBoxLayout(scd_container);
+  scd_cards_layout->setContentsMargins(0, 0, 0, 0);
+  scd_cards_layout->setSpacing(6);
+  scd_scroll->setWidget(scd_container);
+  scd_layout->addWidget(scd_scroll, 1);
+  if (QStyle* scd_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    scd_panel->setStyle(scd_fusion);
+    for (QWidget* w : scd_panel->findChildren<QWidget*>()) {
+      w->setStyle(scd_fusion);
+    }
+  }
+  scd_panel->setVisible(false);
+  split->addWidget(scd_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -16774,6 +16844,207 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_sc_split);
                      }
                    });
+
+  auto style_scd_panel = [&palette_name, scd_panel, scd_scroll, scd_container]() {
+    QString bg = QStringLiteral("#f5f5f5");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#e6e6e6");
+    QString fg = QStringLiteral("#111111");
+    QString border = QStringLiteral("#cccccc");
+    if (palette_name == QStringLiteral("Dusk")) {
+      bg = QStringLiteral("#2d353e");
+      card_bg = QStringLiteral("#37404a");
+      tbl_bg = QStringLiteral("#313a44");
+      hdr_bg = QStringLiteral("#424d59");
+      fg = QStringLiteral("#d8dee6");
+      border = QStringLiteral("#52606e");
+    } else if (palette_name == QStringLiteral("Night")) {
+      bg = QStringLiteral("#14191f");
+      card_bg = QStringLiteral("#1b222a");
+      tbl_bg = QStringLiteral("#181e25");
+      hdr_bg = QStringLiteral("#232c36");
+      fg = QStringLiteral("#c2cad4");
+      border = QStringLiteral("#34414f");
+    }
+    const QString qss = QStringLiteral(
+        "#scd_panel { background-color: %1; color: %5; }"
+        "#scd_panel QLabel { color: %5; background: transparent; }"
+        "#scd_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#scd_panel QScrollArea, #scd_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#scd_panel QFrame#scd_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#scd_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#scd_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    scd_panel->setStyleSheet(qss);
+    QPalette dpal = scd_panel->palette();
+    dpal.setColor(QPalette::Window, QColor(bg));
+    dpal.setColor(QPalette::Base, QColor(tbl_bg));
+    dpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    dpal.setColor(QPalette::Button, QColor(card_bg));
+    dpal.setColor(QPalette::WindowText, QColor(fg));
+    dpal.setColor(QPalette::Text, QColor(fg));
+    dpal.setColor(QPalette::ButtonText, QColor(fg));
+    scd_panel->setPalette(dpal);
+    scd_panel->setAutoFillBackground(true);
+    scd_scroll->setPalette(dpal);
+    scd_scroll->setAutoFillBackground(true);
+    if (scd_scroll->viewport()) {
+      scd_scroll->viewport()->setPalette(dpal);
+      scd_scroll->viewport()->setAutoFillBackground(true);
+    }
+    scd_container->setPalette(dpal);
+    scd_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) scd_panel->setStyle(fusion);
+    for (QWidget* w : scd_panel->findChildren<QWidget*>()) {
+      w->setPalette(dpal);
+      if (fusion) w->setStyle(fusion);
+    }
+  };
+  auto refresh_scd_panel = [&scd_scenario, &scd_report, &scd_loaded, scd_summary, scd_cards_layout, style_scd_panel]() {
+    if (!scd_loaded) {
+      scd_scenario = s100::builtin_s164_safety_contour_scenario(s100::ScdEvalMode::RoutePlanning);
+      scd_report = s100::evaluate_safety_contour_detection(scd_scenario);
+      scd_loaded = true;
+    }
+    while (QLayoutItem* item = scd_cards_layout->takeAt(0)) {
+      if (QWidget* w = item->widget()) w->deleteLater();
+      delete item;
+    }
+    const QString vstr = QString::fromLatin1(s100::scd_verdict_name(scd_report.verdict)).toUpper();
+    scd_summary->setText(QStringLiteral("Verdict: %1 | Notif:%2 | Cross:%3")
+                             .arg(vstr)
+                             .arg(scd_report.notification_count)
+                             .arg(scd_report.crossing_count));
+
+    auto* meta_card = new QFrame;
+    meta_card->setObjectName(QStringLiteral("scd_card"));
+    auto* mc_l = new QVBoxLayout(meta_card);
+    mc_l->setContentsMargins(6, 5, 6, 5);
+    mc_l->setSpacing(2);
+    auto* mc_h = new QLabel(QStringLiteral("Safety Contour & Scale Summary"));
+    mc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    mc_l->addWidget(mc_h);
+    auto* mc_b = new QLabel(QStringLiteral("Mode: %1 | Selected: %2 m\nOvr:%3 Superseded:%4 | Err:%5 Wrn:%6")
+                                .arg(QString::fromLatin1(s100::scd_eval_mode_name(scd_report.mode)))
+                                .arg(scd_report.selected_safety_contour_m, 0, 'f', 1)
+                                .arg(scd_report.largest_scale_override_count)
+                                .arg(scd_report.superseded_overview_contour_count)
+                                .arg(scd_report.invalid_count)
+                                .arg(scd_report.warning_count));
+    mc_b->setWordWrap(true);
+    mc_b->setStyleSheet(QStringLiteral("font-size: 9px;"));
+    mc_l->addWidget(mc_b);
+    scd_cards_layout->addWidget(meta_card);
+
+    auto* det_card = new QFrame;
+    det_card->setObjectName(QStringLiteral("scd_card"));
+    auto* dc_l = new QVBoxLayout(det_card);
+    dc_l->setContentsMargins(6, 5, 6, 5);
+    dc_l->setSpacing(3);
+    auto* dc_h = new QLabel(QStringLiteral("Notifications & Diagnostics"));
+    dc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    dc_l->addWidget(dc_h);
+
+    auto split_camel = [](const std::string& raw) -> QString {
+      QString out;
+      for (size_t ci = 0; ci < raw.size(); ++ci) {
+        const char ch = raw[ci];
+        if (ci > 0 && ch >= 'A' && ch <= 'Z' &&
+            raw[ci - 1] >= 'a' && raw[ci - 1] <= 'z') {
+          out.append(QLatin1Char(' '));
+        }
+        out.append(QLatin1Char(ch));
+      }
+      return out;
+    };
+
+    const int max_n_rows = std::min(static_cast<int>(scd_report.notifications.size()), 5);
+    const int max_iss_rows = std::min(static_cast<int>(scd_report.issues.size()), 4);
+    auto* tbl = new QTableWidget(max_n_rows + max_iss_rows, 4);
+    tbl->setHorizontalHeaderLabels(
+        {QStringLiteral("Kind"), QStringLiteral("Id"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setWordWrap(true);
+    tbl->setTextElideMode(Qt::ElideNone);
+    tbl->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    tbl->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+    tbl->setColumnWidth(1, 88);
+    tbl->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    tbl->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+    int row = 0;
+    int rows_h = 0;
+    for (int idx = 0; idx < max_n_rows; ++idx) {
+      const auto& n = scd_report.notifications[idx];
+      const QString kshort = (n.kind == s100::ScdNotificationKind::Alarm)
+                                 ? QStringLiteral("ALM")
+                                 : QStringLiteral("IND");
+      const QString detail = QStringLiteral("eff %1m %2 (%3 NM)")
+                                 .arg(n.effective_contour_m, 0, 'f', 1)
+                                 .arg(n.crossed ? QStringLiteral("cross") : QStringLiteral("near"))
+                                 .arg(n.distance_nm, 0, 'f', 2);
+      const QString st = n.overrides_display_cell ? QStringLiteral("OVR") : QStringLiteral("OK");
+      tbl->setItem(row, 0, new QTableWidgetItem(kshort));
+      tbl->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(n.contour_id)));
+      tbl->setItem(row, 2, new QTableWidgetItem(detail));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 32);
+      rows_h += 32;
+      ++row;
+    }
+    for (int idx = 0; idx < max_iss_rows; ++idx) {
+      const auto& iss = scd_report.issues[idx];
+      const QString st = (iss.severity == s100::ScdIssueSeverity::Invalid)
+                             ? QStringLiteral("ERR")
+                             : QStringLiteral("WRN");
+      tbl->setItem(row, 0, new QTableWidgetItem(QStringLiteral("DG")));
+      tbl->setItem(row, 1, new QTableWidgetItem(split_camel(iss.subject)));
+      tbl->setItem(row, 2, new QTableWidgetItem(split_camel(iss.code)));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 42);
+      rows_h += 42;
+      ++row;
+    }
+    tbl->setFixedHeight(24 + rows_h + 10);
+    dc_l->addWidget(tbl);
+    scd_cards_layout->addWidget(det_card);
+    scd_cards_layout->addStretch(1);
+    style_scd_panel();
+  };
+  auto relayout_scd_split = [split, layer_list, scd_panel]() {
+    if (!scd_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->isVisible() ? 260 : 0;
+    const int rw = scd_panel->maximumWidth() < 10000 ? scd_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(scd_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(scd_close, &QPushButton::clicked, scd_panel,
+                   [scd_panel]() { scd_panel->setVisible(false); });
+  auto* scd_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+T")), &win);
+  QObject::connect(scd_shortcut, &QShortcut::activated, scd_panel,
+                   [scd_panel, refresh_scd_panel, relayout_scd_split, split]() {
+                     const bool show = !scd_panel->isVisible();
+                     if (show) refresh_scd_panel();
+                     scd_panel->setVisible(show);
+                     if (show) {
+                       relayout_scd_split();
+                       QTimer::singleShot(0, split, relayout_scd_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -17238,6 +17509,10 @@ int main(int argc, char** argv) {
       if (sc_panel->isVisible()) {
         refresh_sc_panel();
       }
+      style_scd_panel();
+      if (scd_panel->isVisible()) {
+        refresh_scd_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -17389,6 +17664,7 @@ int main(int argc, char** argv) {
     style_ls_panel();
     style_pl_panel();
     style_sc_panel();
+    style_scd_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -18823,6 +19099,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_special_conditions) {
     const std::string dump = s100::format_special_conditions_summary(sc_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (scd_loaded && !cli_dump_safety_contour_detect) {
+    refresh_scd_panel();
+    scd_panel->setVisible(true);
+    relayout_scd_split();
+    QTimer::singleShot(0, split, relayout_scd_split);
+  }
+  if (cli_dump_safety_contour_detect) {
+    const std::string dump = s100::format_safety_contour_detection_summary(scd_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
