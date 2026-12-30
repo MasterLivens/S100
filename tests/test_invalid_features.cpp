@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <limits>
 #include <string>
@@ -246,15 +247,20 @@ void test_ini_parse_and_errors() {
   CHECK(r.invalid_count == 0);
   CHECK(r.warning_count == 3);
 
-  // Write to temp file and test load_invalid_features_file
-  const std::string tmp_path = "/tmp/test_s164_invalid_features_unit.ini";
+  // Write to portable temp file and test load_invalid_features_file
+  const auto tmp_file =
+      std::filesystem::temp_directory_path() / "test_s164_invalid_features_unit.ini";
+  const std::string tmp_path = tmp_file.string();
   {
-    std::ofstream ofs(tmp_path, std::ios::binary | std::ios::trunc);
+    std::ofstream ofs(tmp_file, std::ios::binary | std::ios::trunc);
+    CHECK(ofs.is_open());
     ofs << ini;
   }
   s100::IfDataset ds_file;
   CHECK(s100::load_invalid_features_file(tmp_path, ds_file, err));
   CHECK(ds_file.features.size() == 2);
+  std::error_code rm_ec;
+  std::filesystem::remove(tmp_file, rm_ec);
 
   // Error cases
   s100::IfDataset bad;
