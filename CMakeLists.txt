@@ -123,6 +123,7 @@ add_library(s100_core
   src/core/safety_contour_wla.cpp
   src/core/mariner_selections.cpp
   src/core/safety_contour_display.cpp
+  src/core/safety_depth_shallow_labels.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -462,6 +463,10 @@ add_test(NAME s164_mariner_selections COMMAND $<TARGET_FILE:s164_mariner_selecti
 add_executable(s164_safety_contour_display_tests tests/test_safety_contour_display.cpp)
 target_link_libraries(s164_safety_contour_display_tests PRIVATE s100_core)
 add_test(NAME s164_safety_contour_display COMMAND $<TARGET_FILE:s164_safety_contour_display_tests>)
+
+add_executable(s164_safety_depth_shallow_labels_tests tests/test_safety_depth_shallow_labels.cpp)
+target_link_libraries(s164_safety_depth_shallow_labels_tests PRIVATE s100_core)
+add_test(NAME s164_safety_depth_shallow_labels COMMAND $<TARGET_FILE:s164_safety_depth_shallow_labels_tests>)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -1081,6 +1086,14 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_safety_contour_display
     COMMAND $<TARGET_FILE:s100_viewer_safety_contour_display_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_safety_contour_display PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
+    TIMEOUT 120)
+
+  add_executable(s100_viewer_safety_depth_shallow_labels_tests tests/test_viewer_safety_depth_shallow_labels.cpp)
+  target_link_libraries(s100_viewer_safety_depth_shallow_labels_tests PRIVATE Qt6::Widgets)
+  add_test(NAME viewer_safety_depth_shallow_labels
+    COMMAND $<TARGET_FILE:s100_viewer_safety_depth_shallow_labels_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_safety_depth_shallow_labels PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare
