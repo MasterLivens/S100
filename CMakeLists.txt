@@ -532,6 +532,9 @@ if(S100_BUILD_VIEWER)
   qt_standard_project_setup()
   add_executable(s100_viewer src/viewer/main.cpp)
   target_link_libraries(s100_viewer PRIVATE s100_core Qt6::Widgets Qt6::Svg)
+  if(MSVC)
+    target_compile_options(s100_viewer PRIVATE /bigobj)
+  endif()
   target_compile_definitions(s100_viewer PRIVATE
     S100_DEFAULT_FC="catalogues/S-101/S-101_FC_2.0.0.xml"
     S100_DEFAULT_PC="catalogues/S-101/PC_2.0.0"
