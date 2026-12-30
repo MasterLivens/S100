@@ -54,6 +54,7 @@
 #include "s100/harmonised_portrayal.hpp"
 #include "s100/geodetic_accuracy.hpp"
 #include "s100/invalid_features.hpp"
+#include "s100/largest_scale_hazards.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4091,6 +4092,8 @@ int main(int argc, char** argv) {
   bool cli_dump_geodetic_accuracy = false;
   QString cli_invalid_features;
   bool cli_dump_invalid_features = false;
+  QString cli_largest_scale_hazards;
+  bool cli_dump_largest_scale_hazards = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5062,6 +5065,18 @@ int main(int argc, char** argv) {
       cli_dump_invalid_features = true;
       continue;
     }
+    if (a == "--largest-scale-hazards") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --largest-scale-hazards requires <file>\n");
+        return 2;
+      }
+      cli_largest_scale_hazards = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-largest-scale-hazards") {
+      cli_dump_largest_scale_hazards = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -5937,6 +5952,22 @@ int main(int argc, char** argv) {
   } else if (cli_dump_invalid_features) {
     if_dataset = s100::builtin_s164_invalid_features_dataset();
     if_report = s100::evaluate_invalid_features(if_dataset);
+  }
+  s100::LsScenario ls_scenario;
+  s100::LargestScaleHazardsReport ls_report;
+  bool ls_loaded = false;
+  if (!cli_largest_scale_hazards.isEmpty()) {
+    std::string ls_err;
+    if (!s100::load_largest_scale_hazards_file(cli_largest_scale_hazards.toStdString(), ls_scenario, ls_err)) {
+      std::fprintf(stderr, "error: --largest-scale-hazards '%s': %s\n",
+                   cli_largest_scale_hazards.toUtf8().constData(), ls_err.c_str());
+      return 2;
+    }
+    ls_report = s100::evaluate_largest_scale_hazards(ls_scenario);
+    ls_loaded = true;
+  } else if (cli_dump_largest_scale_hazards) {
+    ls_scenario = s100::builtin_s164_largest_scale_scenario(s100::LsEvalMode::RoutePlanning);
+    ls_report = s100::evaluate_largest_scale_hazards(ls_scenario);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -7966,6 +7997,45 @@ int main(int argc, char** argv) {
   }
   if_panel->setVisible(false);
   split->addWidget(if_panel);
+
+  auto* ls_panel = new QWidget;
+  ls_panel->setObjectName(QStringLiteral("ls_panel"));
+  ls_panel->setFixedWidth(320);
+  ls_panel->setAutoFillBackground(true);
+  ls_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* ls_layout = new QVBoxLayout(ls_panel);
+  ls_layout->setContentsMargins(6, 6, 6, 6);
+  ls_layout->setSpacing(4);
+  auto* ls_hdr = new QHBoxLayout;
+  auto* ls_title = new QLabel(QStringLiteral("Largest-Scale Hazards (S-164 §5.2/§5.4)"));
+  ls_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 11px;"));
+  auto* ls_close = new QPushButton(QStringLiteral("x"));
+  ls_close->setFixedSize(20, 20);
+  ls_hdr->addWidget(ls_title);
+  ls_hdr->addStretch(1);
+  ls_hdr->addWidget(ls_close);
+  ls_layout->addLayout(ls_hdr);
+  auto* ls_summary = new QLabel(QStringLiteral("Verdict: -"));
+  ls_summary->setWordWrap(true);
+  ls_summary->setStyleSheet(QStringLiteral("font-size: 10px;"));
+  ls_layout->addWidget(ls_summary);
+  auto* ls_scroll = new QScrollArea;
+  ls_scroll->setWidgetResizable(true);
+  ls_scroll->setFrameShape(QFrame::NoFrame);
+  auto* ls_container = new QWidget;
+  auto* ls_cards_layout = new QVBoxLayout(ls_container);
+  ls_cards_layout->setContentsMargins(0, 0, 0, 0);
+  ls_cards_layout->setSpacing(6);
+  ls_scroll->setWidget(ls_container);
+  ls_layout->addWidget(ls_scroll, 1);
+  if (QStyle* ls_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    ls_panel->setStyle(ls_fusion);
+    for (QWidget* w : ls_panel->findChildren<QWidget*>()) {
+      w->setStyle(ls_fusion);
+    }
+  }
+  ls_panel->setVisible(false);
+  split->addWidget(ls_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -15980,6 +16050,191 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_if_split);
                      }
                    });
+
+  auto style_ls_panel = [&palette_name, ls_panel, ls_scroll, ls_container]() {
+    QString bg = QStringLiteral("#f5f5f5");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#e6e6e6");
+    QString fg = QStringLiteral("#111111");
+    QString border = QStringLiteral("#cccccc");
+    if (palette_name == QStringLiteral("Dusk")) {
+      bg = QStringLiteral("#2d353e");
+      card_bg = QStringLiteral("#37404a");
+      tbl_bg = QStringLiteral("#313a44");
+      hdr_bg = QStringLiteral("#424d59");
+      fg = QStringLiteral("#d8dee6");
+      border = QStringLiteral("#52606e");
+    } else if (palette_name == QStringLiteral("Night")) {
+      bg = QStringLiteral("#14191f");
+      card_bg = QStringLiteral("#1b222a");
+      tbl_bg = QStringLiteral("#181e25");
+      hdr_bg = QStringLiteral("#232c36");
+      fg = QStringLiteral("#c2cad4");
+      border = QStringLiteral("#34414f");
+    }
+    const QString qss = QStringLiteral(
+        "#ls_panel { background-color: %1; color: %5; }"
+        "#ls_panel QLabel { color: %5; background: transparent; }"
+        "#ls_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#ls_panel QScrollArea, #ls_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#ls_panel QFrame#ls_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#ls_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#ls_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    ls_panel->setStyleSheet(qss);
+    QPalette dpal = ls_panel->palette();
+    dpal.setColor(QPalette::Window, QColor(bg));
+    dpal.setColor(QPalette::Base, QColor(tbl_bg));
+    dpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    dpal.setColor(QPalette::Button, QColor(card_bg));
+    dpal.setColor(QPalette::WindowText, QColor(fg));
+    dpal.setColor(QPalette::Text, QColor(fg));
+    dpal.setColor(QPalette::ButtonText, QColor(fg));
+    ls_panel->setPalette(dpal);
+    ls_panel->setAutoFillBackground(true);
+    ls_scroll->setPalette(dpal);
+    ls_scroll->setAutoFillBackground(true);
+    if (ls_scroll->viewport()) {
+      ls_scroll->viewport()->setPalette(dpal);
+      ls_scroll->viewport()->setAutoFillBackground(true);
+    }
+    ls_container->setPalette(dpal);
+    ls_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) ls_panel->setStyle(fusion);
+    for (QWidget* w : ls_panel->findChildren<QWidget*>()) {
+      w->setPalette(dpal);
+      if (fusion) w->setStyle(fusion);
+    }
+  };
+  auto refresh_ls_panel = [&ls_scenario, &ls_report, &ls_loaded, ls_summary, ls_cards_layout, style_ls_panel]() {
+    if (!ls_loaded) {
+      ls_scenario = s100::builtin_s164_largest_scale_scenario(s100::LsEvalMode::RoutePlanning);
+      ls_report = s100::evaluate_largest_scale_hazards(ls_scenario);
+      ls_loaded = true;
+    }
+    while (QLayoutItem* item = ls_cards_layout->takeAt(0)) {
+      if (QWidget* w = item->widget()) w->deleteLater();
+      delete item;
+    }
+    const QString vstr = QString::fromLatin1(s100::ls_verdict_name(ls_report.verdict)).toUpper();
+    ls_summary->setText(QStringLiteral("Verdict: %1 | Alerts:%2 | Override:%3")
+                            .arg(vstr)
+                            .arg(ls_report.alert_count)
+                            .arg(ls_report.largest_scale_override_count));
+
+    auto* meta_card = new QFrame;
+    meta_card->setObjectName(QStringLiteral("ls_card"));
+    auto* mc_l = new QVBoxLayout(meta_card);
+    mc_l->setContentsMargins(6, 5, 6, 5);
+    mc_l->setSpacing(2);
+    auto* mc_h = new QLabel(QStringLiteral("Largest-Scale ENC Hazard Summary"));
+    mc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    mc_l->addWidget(mc_h);
+    auto* mc_b = new QLabel(QStringLiteral("Scenario: %1\nMode:%2 Cells:%3 Superseded:%4 | Err:%5 Wrn:%6")
+                                .arg(QString::fromStdString(ls_report.scenario_name))
+                                .arg(QString::fromLatin1(s100::ls_eval_mode_name(ls_report.mode)))
+                                .arg(ls_report.cell_count)
+                                .arg(ls_report.superseded_overview_hazard_count)
+                                .arg(ls_report.invalid_count)
+                                .arg(ls_report.warning_count));
+    mc_b->setWordWrap(true);
+    mc_b->setStyleSheet(QStringLiteral("font-size: 9px;"));
+    mc_l->addWidget(mc_b);
+    ls_cards_layout->addWidget(meta_card);
+
+    auto* det_card = new QFrame;
+    det_card->setObjectName(QStringLiteral("ls_card"));
+    auto* dc_l = new QVBoxLayout(det_card);
+    dc_l->setContentsMargins(6, 5, 6, 5);
+    dc_l->setSpacing(3);
+    auto* dc_h = new QLabel(QStringLiteral("Alerts & Diagnostics"));
+    dc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    dc_l->addWidget(dc_h);
+
+    const int max_al_rows = std::min(static_cast<int>(ls_report.alerts.size()), 6);
+    const int max_iss_rows = std::min(static_cast<int>(ls_report.issues.size()), 4);
+    auto* tbl = new QTableWidget(max_al_rows + max_iss_rows, 4);
+    tbl->setHorizontalHeaderLabels(
+        {QStringLiteral("Kind"), QStringLiteral("Id"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setWordWrap(true);
+    tbl->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    tbl->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+    tbl->setColumnWidth(1, 66);
+    tbl->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    tbl->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+    int row = 0;
+    int rows_h = 0;
+    for (int idx = 0; idx < max_al_rows; ++idx) {
+      const auto& al = ls_report.alerts[idx];
+      const QString dstr = al.has_depth ? QStringLiteral("%1m").arg(al.depth_m, 0, 'f', 1)
+                                        : QStringLiteral("unk");
+      const QString detail = QStringLiteral("1:%1 %2 %3")
+                                 .arg(al.source_cell_scale)
+                                 .arg(QString::fromStdString(al.feature_class))
+                                 .arg(dstr);
+      tbl->setItem(row, 0, new QTableWidgetItem(QStringLiteral("HZ")));
+      tbl->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(al.hazard_id)));
+      tbl->setItem(row, 2, new QTableWidgetItem(detail));
+      tbl->setItem(row, 3, new QTableWidgetItem(al.overrides_display_cell ? QStringLiteral("OVR") : QStringLiteral("ALR")));
+      tbl->setRowHeight(row, 32);
+      rows_h += 32;
+      ++row;
+    }
+    for (int idx = 0; idx < max_iss_rows; ++idx) {
+      const auto& iss = ls_report.issues[idx];
+      const QString st = (iss.severity == s100::LsIssueSeverity::Invalid)
+                             ? QStringLiteral("ERR")
+                             : QStringLiteral("WRN");
+      tbl->setItem(row, 0, new QTableWidgetItem(QStringLiteral("DG")));
+      tbl->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(iss.subject)));
+      tbl->setItem(row, 2, new QTableWidgetItem(QString::fromStdString(iss.code)));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 40);
+      rows_h += 40;
+      ++row;
+    }
+    tbl->setFixedHeight(24 + rows_h + 10);
+    dc_l->addWidget(tbl);
+    ls_cards_layout->addWidget(det_card);
+    ls_cards_layout->addStretch(1);
+    style_ls_panel();
+  };
+  auto relayout_ls_split = [split, layer_list, ls_panel]() {
+    if (!ls_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->isVisible() ? 260 : 0;
+    const int rw = ls_panel->maximumWidth() < 10000 ? ls_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int l_idx = split->indexOf(ls_panel);
+      if (l_idx >= 0 && l_idx < sizes.size()) sizes[l_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(ls_close, &QPushButton::clicked, ls_panel,
+                   [ls_panel]() { ls_panel->setVisible(false); });
+  auto* ls_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+L")), &win);
+  QObject::connect(ls_shortcut, &QShortcut::activated, ls_panel,
+                   [ls_panel, refresh_ls_panel, relayout_ls_split, split]() {
+                     const bool show = !ls_panel->isVisible();
+                     if (show) refresh_ls_panel();
+                     ls_panel->setVisible(show);
+                     if (show) {
+                       relayout_ls_split();
+                       QTimer::singleShot(0, split, relayout_ls_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -16432,6 +16687,10 @@ int main(int argc, char** argv) {
       if (if_panel->isVisible()) {
         refresh_if_panel();
       }
+      style_ls_panel();
+      if (ls_panel->isVisible()) {
+        refresh_ls_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -16580,6 +16839,7 @@ int main(int argc, char** argv) {
     style_hp_panel();
     style_ga_panel();
     style_if_panel();
+    style_ls_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -17969,6 +18229,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_invalid_features) {
     const std::string dump = s100::format_invalid_features_summary(if_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (ls_loaded && !cli_dump_largest_scale_hazards) {
+    refresh_ls_panel();
+    ls_panel->setVisible(true);
+    relayout_ls_split();
+    QTimer::singleShot(0, split, relayout_ls_split);
+  }
+  if (cli_dump_largest_scale_hazards) {
+    const std::string dump = s100::format_largest_scale_hazards_summary(ls_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
