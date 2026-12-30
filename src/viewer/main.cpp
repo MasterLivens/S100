@@ -55,6 +55,7 @@
 #include "s100/geodetic_accuracy.hpp"
 #include "s100/invalid_features.hpp"
 #include "s100/largest_scale_hazards.hpp"
+#include "s100/polar_regions.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4094,6 +4095,8 @@ int main(int argc, char** argv) {
   bool cli_dump_invalid_features = false;
   QString cli_largest_scale_hazards;
   bool cli_dump_largest_scale_hazards = false;
+  QString cli_polar_regions;
+  bool cli_dump_polar_regions = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5077,6 +5080,18 @@ int main(int argc, char** argv) {
       cli_dump_largest_scale_hazards = true;
       continue;
     }
+    if (a == "--polar-regions") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --polar-regions requires <file>\n");
+        return 2;
+      }
+      cli_polar_regions = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-polar-regions") {
+      cli_dump_polar_regions = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -5968,6 +5983,22 @@ int main(int argc, char** argv) {
   } else if (cli_dump_largest_scale_hazards) {
     ls_scenario = s100::builtin_s164_largest_scale_scenario(s100::LsEvalMode::RoutePlanning);
     ls_report = s100::evaluate_largest_scale_hazards(ls_scenario);
+  }
+  s100::PlSuite pl_suite;
+  s100::PolarRegionsReport pl_report;
+  bool pl_loaded = false;
+  if (!cli_polar_regions.isEmpty()) {
+    std::string pl_err;
+    if (!s100::load_polar_regions_file(cli_polar_regions.toStdString(), pl_suite, pl_err)) {
+      std::fprintf(stderr, "error: --polar-regions '%s': %s\n",
+                   cli_polar_regions.toUtf8().constData(), pl_err.c_str());
+      return 2;
+    }
+    pl_report = s100::evaluate_polar_regions(pl_suite);
+    pl_loaded = true;
+  } else if (cli_dump_polar_regions) {
+    pl_suite = s100::builtin_s164_polar_regions_suite();
+    pl_report = s100::evaluate_polar_regions(pl_suite);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -8036,6 +8067,45 @@ int main(int argc, char** argv) {
   }
   ls_panel->setVisible(false);
   split->addWidget(ls_panel);
+
+  auto* pl_panel = new QWidget;
+  pl_panel->setObjectName(QStringLiteral("pl_panel"));
+  pl_panel->setFixedWidth(320);
+  pl_panel->setAutoFillBackground(true);
+  pl_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* pl_layout = new QVBoxLayout(pl_panel);
+  pl_layout->setContentsMargins(6, 6, 6, 6);
+  pl_layout->setSpacing(4);
+  auto* pl_hdr = new QHBoxLayout;
+  auto* pl_title = new QLabel(QStringLiteral("Polar Regions (S-164 §3.11)"));
+  pl_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 11px;"));
+  auto* pl_close = new QPushButton(QStringLiteral("x"));
+  pl_close->setFixedSize(20, 20);
+  pl_hdr->addWidget(pl_title);
+  pl_hdr->addStretch(1);
+  pl_hdr->addWidget(pl_close);
+  pl_layout->addLayout(pl_hdr);
+  auto* pl_summary = new QLabel(QStringLiteral("Verdict: -"));
+  pl_summary->setWordWrap(true);
+  pl_summary->setStyleSheet(QStringLiteral("font-size: 10px;"));
+  pl_layout->addWidget(pl_summary);
+  auto* pl_scroll = new QScrollArea;
+  pl_scroll->setWidgetResizable(true);
+  pl_scroll->setFrameShape(QFrame::NoFrame);
+  auto* pl_container = new QWidget;
+  auto* pl_cards_layout = new QVBoxLayout(pl_container);
+  pl_cards_layout->setContentsMargins(0, 0, 0, 0);
+  pl_cards_layout->setSpacing(6);
+  pl_scroll->setWidget(pl_container);
+  pl_layout->addWidget(pl_scroll, 1);
+  if (QStyle* pl_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    pl_panel->setStyle(pl_fusion);
+    for (QWidget* w : pl_panel->findChildren<QWidget*>()) {
+      w->setStyle(pl_fusion);
+    }
+  }
+  pl_panel->setVisible(false);
+  split->addWidget(pl_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -16235,6 +16305,207 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_ls_split);
                      }
                    });
+
+  auto style_pl_panel = [&palette_name, pl_panel, pl_scroll, pl_container]() {
+    QString bg = QStringLiteral("#f5f5f5");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#e6e6e6");
+    QString fg = QStringLiteral("#111111");
+    QString border = QStringLiteral("#cccccc");
+    if (palette_name == QStringLiteral("Dusk")) {
+      bg = QStringLiteral("#2d353e");
+      card_bg = QStringLiteral("#37404a");
+      tbl_bg = QStringLiteral("#313a44");
+      hdr_bg = QStringLiteral("#424d59");
+      fg = QStringLiteral("#d8dee6");
+      border = QStringLiteral("#52606e");
+    } else if (palette_name == QStringLiteral("Night")) {
+      bg = QStringLiteral("#14191f");
+      card_bg = QStringLiteral("#1b222a");
+      tbl_bg = QStringLiteral("#181e25");
+      hdr_bg = QStringLiteral("#232c36");
+      fg = QStringLiteral("#c2cad4");
+      border = QStringLiteral("#34414f");
+    }
+    const QString qss = QStringLiteral(
+        "#pl_panel { background-color: %1; color: %5; }"
+        "#pl_panel QLabel { color: %5; background: transparent; }"
+        "#pl_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#pl_panel QScrollArea, #pl_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#pl_panel QFrame#pl_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#pl_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#pl_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    pl_panel->setStyleSheet(qss);
+    QPalette dpal = pl_panel->palette();
+    dpal.setColor(QPalette::Window, QColor(bg));
+    dpal.setColor(QPalette::Base, QColor(tbl_bg));
+    dpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    dpal.setColor(QPalette::Button, QColor(card_bg));
+    dpal.setColor(QPalette::WindowText, QColor(fg));
+    dpal.setColor(QPalette::Text, QColor(fg));
+    dpal.setColor(QPalette::ButtonText, QColor(fg));
+    pl_panel->setPalette(dpal);
+    pl_panel->setAutoFillBackground(true);
+    pl_scroll->setPalette(dpal);
+    pl_scroll->setAutoFillBackground(true);
+    if (pl_scroll->viewport()) {
+      pl_scroll->viewport()->setPalette(dpal);
+      pl_scroll->viewport()->setAutoFillBackground(true);
+    }
+    pl_container->setPalette(dpal);
+    pl_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) pl_panel->setStyle(fusion);
+    for (QWidget* w : pl_panel->findChildren<QWidget*>()) {
+      w->setPalette(dpal);
+      if (fusion) w->setStyle(fusion);
+    }
+  };
+  auto refresh_pl_panel = [&pl_suite, &pl_report, &pl_loaded, pl_summary, pl_cards_layout, style_pl_panel]() {
+    if (!pl_loaded) {
+      pl_suite = s100::builtin_s164_polar_regions_suite();
+      pl_report = s100::evaluate_polar_regions(pl_suite);
+      pl_loaded = true;
+    }
+    while (QLayoutItem* item = pl_cards_layout->takeAt(0)) {
+      if (QWidget* w = item->widget()) w->deleteLater();
+      delete item;
+    }
+    const QString vstr = QString::fromLatin1(s100::pl_verdict_name(pl_report.verdict)).toUpper();
+    pl_summary->setText(QStringLiteral("Verdict: %1 | Cases:%2 | Polar:%3")
+                            .arg(vstr)
+                            .arg(pl_report.total_cases)
+                            .arg(pl_report.polar_capable_cases));
+
+    auto* meta_card = new QFrame;
+    meta_card->setObjectName(QStringLiteral("pl_card"));
+    auto* mc_l = new QVBoxLayout(meta_card);
+    mc_l->setContentsMargins(6, 5, 6, 5);
+    mc_l->setSpacing(2);
+    auto* mc_h = new QLabel(QStringLiteral("Polar Projection & 85° Gate Summary"));
+    mc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    mc_l->addWidget(mc_h);
+    auto* mc_b = new QLabel(QStringLiteral("Suite: %1\nSuppressed:%2 Overscale:%3 | Err:%4 Wrn:%5")
+                                .arg(QString::fromStdString(pl_report.suite_name))
+                                .arg(pl_report.suppressed_cases)
+                                .arg(pl_report.overscale_cases)
+                                .arg(pl_report.invalid_count)
+                                .arg(pl_report.warning_count));
+    mc_b->setWordWrap(true);
+    mc_b->setStyleSheet(QStringLiteral("font-size: 9px;"));
+    mc_l->addWidget(mc_b);
+    pl_cards_layout->addWidget(meta_card);
+
+    auto* det_card = new QFrame;
+    det_card->setObjectName(QStringLiteral("pl_card"));
+    auto* dc_l = new QVBoxLayout(det_card);
+    dc_l->setContentsMargins(6, 5, 6, 5);
+    dc_l->setSpacing(3);
+    auto* dc_h = new QLabel(QStringLiteral("Viewports & Diagnostics"));
+    dc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    dc_l->addWidget(dc_h);
+
+    const int max_case_rows = std::min(static_cast<int>(pl_report.evaluations.size()), 6);
+    const int max_iss_rows = std::min(static_cast<int>(pl_report.issues.size()), 4);
+    auto* tbl = new QTableWidget(max_case_rows + max_iss_rows, 4);
+    tbl->setHorizontalHeaderLabels(
+        {QStringLiteral("Kind"), QStringLiteral("Id"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setWordWrap(true);
+    tbl->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    tbl->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+    tbl->setColumnWidth(1, 66);
+    tbl->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    tbl->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+    int row = 0;
+    int rows_h = 0;
+    for (int idx = 0; idx < max_case_rows; ++idx) {
+      const auto& ev = pl_report.evaluations[idx];
+      const QString pshort = (ev.projection == s100::PlProjection::Mercator)
+                                 ? QStringLiteral("Merc")
+                                 : (ev.projection == s100::PlProjection::PolarStereographicNorth
+                                        ? QStringLiteral("PS-N")
+                                        : QStringLiteral("PS-S"));
+      const QString detail = QStringLiteral("%1 %2x conv=%3°")
+                                 .arg(pshort)
+                                 .arg(ev.overscale_factor, 0, 'f', 1)
+                                 .arg(ev.meridian_convergence_deg, 0, 'f', 1);
+      const QString st = (ev.verdict == s100::PlVerdict::Invalid)
+                             ? QStringLiteral("ERR")
+                             : (ev.verdict == s100::PlVerdict::Warning
+                                    ? QStringLiteral("WRN")
+                                    : QStringLiteral("OK"));
+      tbl->setItem(row, 0, new QTableWidgetItem(QStringLiteral("PL")));
+      tbl->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(ev.case_id)));
+      tbl->setItem(row, 2, new QTableWidgetItem(detail));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 26);
+      rows_h += 26;
+      ++row;
+    }
+    for (int idx = 0; idx < max_iss_rows; ++idx) {
+      const auto& iss = pl_report.issues[idx];
+      const QString st = (iss.severity == s100::PlIssueSeverity::Invalid)
+                             ? QStringLiteral("ERR")
+                             : QStringLiteral("WRN");
+      QString code_disp;
+      for (size_t ci = 0; ci < iss.code.size(); ++ci) {
+        const char ch = iss.code[ci];
+        if (ci > 0 && ch >= 'A' && ch <= 'Z' &&
+            iss.code[ci - 1] >= 'a' && iss.code[ci - 1] <= 'z') {
+          code_disp.append(QLatin1Char(' '));
+        }
+        code_disp.append(QLatin1Char(ch));
+      }
+      tbl->setItem(row, 0, new QTableWidgetItem(QStringLiteral("DG")));
+      tbl->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(iss.subject)));
+      tbl->setItem(row, 2, new QTableWidgetItem(code_disp));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 36);
+      rows_h += 36;
+      ++row;
+    }
+    tbl->setFixedHeight(24 + rows_h + 10);
+    dc_l->addWidget(tbl);
+    pl_cards_layout->addWidget(det_card);
+    pl_cards_layout->addStretch(1);
+    style_pl_panel();
+  };
+  auto relayout_pl_split = [split, layer_list, pl_panel]() {
+    if (!pl_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->isVisible() ? 260 : 0;
+    const int rw = pl_panel->maximumWidth() < 10000 ? pl_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(pl_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(pl_close, &QPushButton::clicked, pl_panel,
+                   [pl_panel]() { pl_panel->setVisible(false); });
+  auto* pl_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+N")), &win);
+  QObject::connect(pl_shortcut, &QShortcut::activated, pl_panel,
+                   [pl_panel, refresh_pl_panel, relayout_pl_split, split]() {
+                     const bool show = !pl_panel->isVisible();
+                     if (show) refresh_pl_panel();
+                     pl_panel->setVisible(show);
+                     if (show) {
+                       relayout_pl_split();
+                       QTimer::singleShot(0, split, relayout_pl_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -16691,6 +16962,10 @@ int main(int argc, char** argv) {
       if (ls_panel->isVisible()) {
         refresh_ls_panel();
       }
+      style_pl_panel();
+      if (pl_panel->isVisible()) {
+        refresh_pl_panel();
+      }
       map->setGraphicalIndexPaletteName(name.toStdString());
       usr_panel->setStyleSheet(ss);
       legend_panel->setStyleSheet(ss);
@@ -16840,6 +17115,7 @@ int main(int argc, char** argv) {
     style_ga_panel();
     style_if_panel();
     style_ls_panel();
+    style_pl_panel();
     usr_panel->setStyleSheet(panel_ss);
     map->setUpdateReviewPaletteName(palette_name.toStdString());
     map->setGraphicalIndexPaletteName(palette_name.toStdString());
@@ -18244,6 +18520,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_largest_scale_hazards) {
     const std::string dump = s100::format_largest_scale_hazards_summary(ls_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (pl_loaded && !cli_dump_polar_regions) {
+    refresh_pl_panel();
+    pl_panel->setVisible(true);
+    relayout_pl_split();
+    QTimer::singleShot(0, split, relayout_pl_split);
+  }
+  if (cli_dump_polar_regions) {
+    const std::string dump = s100::format_polar_regions_summary(pl_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&

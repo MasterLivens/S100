@@ -183,6 +183,7 @@ jobs:
           Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_geodetic_accuracy$"
           Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_invalid_features$"
           Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_largest_scale_hazards$"
+          Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_polar_regions$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen

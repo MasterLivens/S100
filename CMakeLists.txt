@@ -116,6 +116,7 @@ add_library(s100_core
   src/core/geodetic_accuracy.cpp
   src/core/invalid_features.cpp
   src/core/largest_scale_hazards.cpp
+  src/core/polar_regions.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -427,6 +428,10 @@ add_test(NAME s164_invalid_features COMMAND $<TARGET_FILE:s164_invalid_features_
 add_executable(s164_largest_scale_hazards_tests tests/test_largest_scale_hazards.cpp)
 target_link_libraries(s164_largest_scale_hazards_tests PRIVATE s100_core)
 add_test(NAME s164_largest_scale_hazards COMMAND $<TARGET_FILE:s164_largest_scale_hazards_tests>)
+
+add_executable(s164_polar_regions_tests tests/test_polar_regions.cpp)
+target_link_libraries(s164_polar_regions_tests PRIVATE s100_core)
+add_test(NAME s164_polar_regions COMMAND $<TARGET_FILE:s164_polar_regions_tests>)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -990,6 +995,14 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_largest_scale_hazards
     COMMAND $<TARGET_FILE:s100_viewer_largest_scale_hazards_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_largest_scale_hazards PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
+    TIMEOUT 120)
+
+  add_executable(s100_viewer_polar_regions_tests tests/test_viewer_polar_regions.cpp)
+  target_link_libraries(s100_viewer_polar_regions_tests PRIVATE Qt6::Widgets)
+  add_test(NAME viewer_polar_regions
+    COMMAND $<TARGET_FILE:s100_viewer_polar_regions_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_polar_regions PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare
