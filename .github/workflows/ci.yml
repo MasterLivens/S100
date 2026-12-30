@@ -188,6 +188,7 @@ jobs:
           Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_safety_contour_detection$"
           Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_dual_fuel_testing$"
           Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_safety_contour_wla$"
+          Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_mariner_selections$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen

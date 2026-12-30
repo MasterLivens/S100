@@ -60,6 +60,7 @@
 #include "s100/safety_contour_detection.hpp"
 #include "s100/dual_fuel_testing.hpp"
 #include "s100/safety_contour_wla.hpp"
+#include "s100/mariner_selections.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4109,6 +4110,8 @@ int main(int argc, char** argv) {
   bool cli_dump_dual_fuel_testing = false;
   QString cli_safety_contour_wla;
   bool cli_dump_safety_contour_wla = false;
+  QString cli_mariner_selections;
+  bool cli_dump_mariner_selections = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5152,6 +5155,18 @@ int main(int argc, char** argv) {
       cli_dump_safety_contour_wla = true;
       continue;
     }
+    if (a == "--mariner-selections") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --mariner-selections requires <file>\n");
+        return 2;
+      }
+      cli_mariner_selections = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-mariner-selections") {
+      cli_dump_mariner_selections = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -6123,6 +6138,22 @@ int main(int argc, char** argv) {
   } else if (cli_dump_safety_contour_wla) {
     scw_scenario = s100::builtin_s164_safety_contour_wla_scenario();
     scw_report = s100::evaluate_safety_contour_wla(scw_scenario);
+  }
+  s100::MsScenario ms_scenario;
+  s100::MarinerSelectionsReport ms_report;
+  bool ms_loaded = false;
+  if (!cli_mariner_selections.isEmpty()) {
+    std::string ms_err;
+    if (!s100::load_mariner_selections_file(cli_mariner_selections.toStdString(), ms_scenario, ms_err)) {
+      std::fprintf(stderr, "error: --mariner-selections '%s': %s\n",
+                   cli_mariner_selections.toUtf8().constData(), ms_err.c_str());
+      return 2;
+    }
+    ms_report = s100::evaluate_mariner_selections(ms_scenario);
+    ms_loaded = true;
+  } else if (cli_dump_mariner_selections) {
+    ms_scenario = s100::builtin_s164_mariner_selections_scenario();
+    ms_report = s100::evaluate_mariner_selections(ms_scenario);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -8388,6 +8419,47 @@ int main(int argc, char** argv) {
   }
   scw_panel->setVisible(false);
   split->addWidget(scw_panel);
+
+  auto* ms_panel = new QWidget;
+  ms_panel->setObjectName(QStringLiteral("ms_panel"));
+  ms_panel->setFixedWidth(320);
+  ms_panel->setAutoFillBackground(true);
+  ms_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* ms_layout = new QVBoxLayout(ms_panel);
+  ms_layout->setContentsMargins(6, 6, 6, 6);
+  ms_layout->setSpacing(4);
+  auto* ms_hdr = new QHBoxLayout;
+  auto* ms_title = new QLabel(QStringLiteral("Mariner Selections (S-164 §3.3.1–§3.3.2)"));
+  ms_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+  auto* ms_close = new QPushButton(QStringLiteral("x"));
+  ms_close->setFixedSize(20, 20);
+  ms_hdr->addWidget(ms_title);
+  ms_hdr->addStretch(1);
+  ms_hdr->addWidget(ms_close);
+  ms_layout->addLayout(ms_hdr);
+  auto* ms_summary = new QLabel(QStringLiteral("Verdict: -"));
+  ms_summary->setWordWrap(true);
+  ms_summary->setStyleSheet(QStringLiteral("font-size: 10px;"));
+  ms_layout->addWidget(ms_summary);
+  auto* ms_scroll = new QScrollArea;
+  ms_scroll->setWidgetResizable(true);
+  ms_scroll->setFrameShape(QFrame::NoFrame);
+  ms_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  ms_scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* ms_container = new QWidget;
+  auto* ms_cards_layout = new QVBoxLayout(ms_container);
+  ms_cards_layout->setContentsMargins(0, 0, 0, 0);
+  ms_cards_layout->setSpacing(6);
+  ms_scroll->setWidget(ms_container);
+  ms_layout->addWidget(ms_scroll, 1);
+  if (QStyle* ms_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    ms_panel->setStyle(ms_fusion);
+    for (QWidget* w : ms_panel->findChildren<QWidget*>()) {
+      w->setStyle(ms_fusion);
+    }
+  }
+  ms_panel->setVisible(false);
+  split->addWidget(ms_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -17612,6 +17684,208 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_scw_split);
                      }
                    });
+
+  auto style_ms_panel = [&palette_name, ms_panel, ms_scroll, ms_container]() {
+    QString bg = QStringLiteral("#f5f5f5");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#e6e6e6");
+    QString fg = QStringLiteral("#111111");
+    QString border = QStringLiteral("#cccccc");
+    if (palette_name == QStringLiteral("Dusk")) {
+      bg = QStringLiteral("#2d353e");
+      card_bg = QStringLiteral("#37404a");
+      tbl_bg = QStringLiteral("#313a44");
+      hdr_bg = QStringLiteral("#424d59");
+      fg = QStringLiteral("#d8dee6");
+      border = QStringLiteral("#52606e");
+    } else if (palette_name == QStringLiteral("Night")) {
+      bg = QStringLiteral("#14191f");
+      card_bg = QStringLiteral("#1b222a");
+      tbl_bg = QStringLiteral("#181e25");
+      hdr_bg = QStringLiteral("#232c36");
+      fg = QStringLiteral("#c2cad4");
+      border = QStringLiteral("#34414f");
+    }
+    const QString qss = QStringLiteral(
+        "#ms_panel { background-color: %1; color: %5; }"
+        "#ms_panel QLabel { color: %5; background: transparent; }"
+        "#ms_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#ms_panel QScrollArea, #ms_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#ms_panel QFrame#ms_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#ms_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#ms_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    ms_panel->setStyleSheet(qss);
+    QPalette mpal = ms_panel->palette();
+    mpal.setColor(QPalette::Window, QColor(bg));
+    mpal.setColor(QPalette::Base, QColor(tbl_bg));
+    mpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    mpal.setColor(QPalette::Button, QColor(card_bg));
+    mpal.setColor(QPalette::WindowText, QColor(fg));
+    mpal.setColor(QPalette::Text, QColor(fg));
+    mpal.setColor(QPalette::ButtonText, QColor(fg));
+    ms_panel->setPalette(mpal);
+    ms_panel->setAutoFillBackground(true);
+    ms_scroll->setPalette(mpal);
+    ms_scroll->setAutoFillBackground(true);
+    if (ms_scroll->viewport()) {
+      ms_scroll->viewport()->setPalette(mpal);
+      ms_scroll->viewport()->setAutoFillBackground(true);
+    }
+    ms_container->setPalette(mpal);
+    ms_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) ms_panel->setStyle(fusion);
+    for (QWidget* w : ms_panel->findChildren<QWidget*>()) {
+      w->setPalette(mpal);
+      if (fusion) w->setStyle(fusion);
+    }
+  };
+  auto refresh_ms_panel = [&ms_scenario, &ms_report, &ms_loaded, ms_summary, ms_cards_layout, style_ms_panel]() {
+    if (!ms_loaded) {
+      ms_scenario = s100::builtin_s164_mariner_selections_scenario();
+      ms_report = s100::evaluate_mariner_selections(ms_scenario);
+      ms_loaded = true;
+    }
+    while (QLayoutItem* item = ms_cards_layout->takeAt(0)) {
+      if (QWidget* w = item->widget()) w->deleteLater();
+      delete item;
+    }
+    const QString vstr = QString::fromLatin1(s100::ms_verdict_name(ms_report.verdict)).toUpper();
+    ms_summary->setText(QStringLiteral("Verdict: %1 | Cat:%2 | SC:%3 m")
+                            .arg(vstr)
+                            .arg(QString::fromStdString(ms_report.display_category))
+                            .arg(ms_report.safety_contour_m, 0, 'f', 0));
+
+    auto* meta_card = new QFrame;
+    meta_card->setObjectName(QStringLiteral("ms_card"));
+    auto* mc_l = new QVBoxLayout(meta_card);
+    mc_l->setContentsMargins(6, 5, 6, 5);
+    mc_l->setSpacing(2);
+    auto* mc_h = new QLabel(QStringLiteral("Independent Selections Summary"));
+    mc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    mc_l->addWidget(mc_h);
+    auto* mc_b = new QLabel(QStringLiteral("Entries:%1 (Pt:%2 Bnd:%3) | Simp:%4 Plain:%5\nMismatch:%6 | Err:%7 Wrn:%8")
+                                .arg(ms_report.entry_count)
+                                .arg(ms_report.point_entry_count)
+                                .arg(ms_report.boundary_entry_count)
+                                .arg(ms_report.simplified_point_count)
+                                .arg(ms_report.plain_boundary_count)
+                                .arg(ms_report.mismatch_count)
+                                .arg(ms_report.invalid_count)
+                                .arg(ms_report.warning_count));
+    mc_b->setWordWrap(true);
+    mc_b->setStyleSheet(QStringLiteral("font-size: 9px;"));
+    mc_l->addWidget(mc_b);
+    ms_cards_layout->addWidget(meta_card);
+
+    auto* det_card = new QFrame;
+    det_card->setObjectName(QStringLiteral("ms_card"));
+    auto* dc_l = new QVBoxLayout(det_card);
+    dc_l->setContentsMargins(6, 5, 6, 5);
+    dc_l->setSpacing(3);
+    auto* dc_h = new QLabel(QStringLiteral("Selections & Diagnostics"));
+    dc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    dc_l->addWidget(dc_h);
+
+    auto split_camel = [](const std::string& raw) -> QString {
+      QString out;
+      for (size_t ci = 0; ci < raw.size(); ++ci) {
+        const char ch = raw[ci];
+        if (ci > 0 && ch >= 'A' && ch <= 'Z' &&
+            raw[ci - 1] >= 'a' && raw[ci - 1] <= 'z') {
+          out.append(QLatin1Char(' '));
+        }
+        out.append(QLatin1Char(ch));
+      }
+      out.replace(QLatin1Char('_'), QLatin1Char(' '));
+      return out;
+    };
+
+    const int max_r_rows = std::min(static_cast<int>(ms_report.results.size()), 4);
+    const int max_iss_rows = std::min(static_cast<int>(ms_report.issues.size()), 4);
+    auto* tbl = new QTableWidget(max_r_rows + max_iss_rows, 4);
+    tbl->setHorizontalHeaderLabels(
+        {QStringLiteral("Kind"), QStringLiteral("Id"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setWordWrap(true);
+    tbl->setTextElideMode(Qt::ElideNone);
+    tbl->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    tbl->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+    tbl->setColumnWidth(1, 88);
+    tbl->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    tbl->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+    int row = 0;
+    int rows_h = 0;
+    for (int idx = 0; idx < max_r_rows; ++idx) {
+      const auto& r = ms_report.results[idx];
+      const QString kshort = (r.feature_kind == s100::MsFeatureKind::PointSymbol)
+                                 ? QStringLiteral("PT")
+                                 : QStringLiteral("BND");
+      const QString detail = QStringLiteral("%1 (1:%2)")
+                                 .arg(split_camel(s100::ms_portrayal_mode_name(r.effective_mode)))
+                                 .arg(r.display_scale);
+      tbl->setItem(row, 0, new QTableWidgetItem(kshort));
+      tbl->setItem(row, 1, new QTableWidgetItem(split_camel(r.entry_id)));
+      tbl->setItem(row, 2, new QTableWidgetItem(detail));
+      tbl->setItem(row, 3, new QTableWidgetItem(r.matched ? QStringLiteral("OK") : QStringLiteral("ERR")));
+      tbl->setRowHeight(row, 36);
+      rows_h += 36;
+      ++row;
+    }
+    for (int idx = 0; idx < max_iss_rows; ++idx) {
+      const auto& iss = ms_report.issues[idx];
+      const QString st = (iss.severity == s100::MsIssueSeverity::Invalid)
+                             ? QStringLiteral("ERR")
+                             : QStringLiteral("WRN");
+      tbl->setItem(row, 0, new QTableWidgetItem(QStringLiteral("DG")));
+      tbl->setItem(row, 1, new QTableWidgetItem(split_camel(iss.subject)));
+      tbl->setItem(row, 2, new QTableWidgetItem(split_camel(iss.code)));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 42);
+      rows_h += 42;
+      ++row;
+    }
+    tbl->setFixedHeight(24 + rows_h + 10);
+    dc_l->addWidget(tbl);
+    ms_cards_layout->addWidget(det_card);
+    ms_cards_layout->addStretch(1);
+    style_ms_panel();
+  };
+  auto relayout_ms_split = [split, layer_list, ms_panel]() {
+    if (!ms_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->isVisible() ? 260 : 0;
+    const int rw = ms_panel->maximumWidth() < 10000 ? ms_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(ms_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(ms_close, &QPushButton::clicked, ms_panel,
+                   [ms_panel]() { ms_panel->setVisible(false); });
+  auto* ms_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+J")), &win);
+  QObject::connect(ms_shortcut, &QShortcut::activated, ms_panel,
+                   [ms_panel, refresh_ms_panel, relayout_ms_split, split]() {
+                     const bool show = !ms_panel->isVisible();
+                     if (show) refresh_ms_panel();
+                     ms_panel->setVisible(show);
+                     if (show) {
+                       relayout_ms_split();
+                       QTimer::singleShot(0, split, relayout_ms_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -19716,6 +19990,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_safety_contour_wla) {
     const std::string dump = s100::format_safety_contour_wla_summary(scw_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (ms_loaded && !cli_dump_mariner_selections) {
+    refresh_ms_panel();
+    ms_panel->setVisible(true);
+    relayout_ms_split();
+    QTimer::singleShot(0, split, relayout_ms_split);
+  }
+  if (cli_dump_mariner_selections) {
+    const std::string dump = s100::format_mariner_selections_summary(ms_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
