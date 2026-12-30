@@ -119,6 +119,7 @@ add_library(s100_core
   src/core/polar_regions.cpp
   src/core/special_conditions.cpp
   src/core/safety_contour_detection.cpp
+  src/core/dual_fuel_testing.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -442,6 +443,10 @@ add_test(NAME s164_special_conditions COMMAND $<TARGET_FILE:s164_special_conditi
 add_executable(s164_safety_contour_detection_tests tests/test_safety_contour_detection.cpp)
 target_link_libraries(s164_safety_contour_detection_tests PRIVATE s100_core)
 add_test(NAME s164_safety_contour_detection COMMAND $<TARGET_FILE:s164_safety_contour_detection_tests>)
+
+add_executable(s164_dual_fuel_testing_tests tests/test_dual_fuel_testing.cpp)
+target_link_libraries(s164_dual_fuel_testing_tests PRIVATE s100_core)
+add_test(NAME s164_dual_fuel_testing COMMAND $<TARGET_FILE:s164_dual_fuel_testing_tests>)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -1029,6 +1034,14 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_safety_contour_detection
     COMMAND $<TARGET_FILE:s100_viewer_safety_contour_detection_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_safety_contour_detection PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
+    TIMEOUT 120)
+
+  add_executable(s100_viewer_dual_fuel_testing_tests tests/test_viewer_dual_fuel_testing.cpp)
+  target_link_libraries(s100_viewer_dual_fuel_testing_tests PRIVATE Qt6::Widgets)
+  add_test(NAME viewer_dual_fuel_testing
+    COMMAND $<TARGET_FILE:s100_viewer_dual_fuel_testing_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_dual_fuel_testing PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare
