@@ -63,6 +63,7 @@
 #include "s100/mariner_selections.hpp"
 #include "s100/safety_contour_display.hpp"
 #include "s100/safety_depth_shallow_labels.hpp"
+#include "s100/scale_nav_purpose.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4118,6 +4119,8 @@ int main(int argc, char** argv) {
   bool cli_dump_safety_contour_display = false;
   QString cli_safety_depth_labels;
   bool cli_dump_safety_depth_labels = false;
+  QString cli_scale_nav_purpose;
+  bool cli_dump_scale_nav_purpose = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5197,6 +5200,18 @@ int main(int argc, char** argv) {
       cli_dump_safety_depth_labels = true;
       continue;
     }
+    if (a == "--scale-nav-purpose") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --scale-nav-purpose requires <file>\n");
+        return 2;
+      }
+      cli_scale_nav_purpose = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-scale-nav-purpose") {
+      cli_dump_scale_nav_purpose = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -6216,6 +6231,22 @@ int main(int argc, char** argv) {
   } else if (cli_dump_safety_depth_labels) {
     sdl_scenario = s100::builtin_s164_safety_depth_shallow_labels_scenario();
     sdl_report = s100::evaluate_safety_depth_shallow_labels(sdl_scenario);
+  }
+  s100::SnpScenario snp_scenario;
+  s100::ScaleNavPurposeReport snp_report;
+  bool snp_loaded = false;
+  if (!cli_scale_nav_purpose.isEmpty()) {
+    std::string snp_err;
+    if (!s100::load_scale_nav_purpose_file(cli_scale_nav_purpose.toStdString(), snp_scenario, snp_err)) {
+      std::fprintf(stderr, "error: --scale-nav-purpose '%s': %s\n",
+                   cli_scale_nav_purpose.toUtf8().constData(), snp_err.c_str());
+      return 2;
+    }
+    snp_report = s100::evaluate_scale_nav_purpose(snp_scenario);
+    snp_loaded = true;
+  } else if (cli_dump_scale_nav_purpose) {
+    snp_scenario = s100::builtin_s164_scale_nav_purpose_scenario();
+    snp_report = s100::evaluate_scale_nav_purpose(snp_scenario);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -8604,6 +8635,47 @@ int main(int argc, char** argv) {
   }
   sdl_panel->setVisible(false);
   split->addWidget(sdl_panel);
+
+  auto* snp_panel = new QWidget;
+  snp_panel->setObjectName(QStringLiteral("snp_panel"));
+  snp_panel->setFixedWidth(320);
+  snp_panel->setAutoFillBackground(true);
+  snp_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* snp_layout = new QVBoxLayout(snp_panel);
+  snp_layout->setContentsMargins(6, 6, 6, 6);
+  snp_layout->setSpacing(4);
+  auto* snp_hdr = new QHBoxLayout;
+  auto* snp_title = new QLabel(QStringLiteral("Scale & Nav Purpose (S-164 §3.9)"));
+  snp_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+  auto* snp_close = new QPushButton(QStringLiteral("x"));
+  snp_close->setFixedSize(20, 20);
+  snp_hdr->addWidget(snp_title);
+  snp_hdr->addStretch(1);
+  snp_hdr->addWidget(snp_close);
+  snp_layout->addLayout(snp_hdr);
+  auto* snp_summary = new QLabel(QStringLiteral("Verdict: -"));
+  snp_summary->setWordWrap(true);
+  snp_summary->setStyleSheet(QStringLiteral("font-size: 10px;"));
+  snp_layout->addWidget(snp_summary);
+  auto* snp_scroll = new QScrollArea;
+  snp_scroll->setWidgetResizable(true);
+  snp_scroll->setFrameShape(QFrame::NoFrame);
+  snp_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  snp_scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* snp_container = new QWidget;
+  auto* snp_cards_layout = new QVBoxLayout(snp_container);
+  snp_cards_layout->setContentsMargins(0, 0, 0, 0);
+  snp_cards_layout->setSpacing(6);
+  snp_scroll->setWidget(snp_container);
+  snp_layout->addWidget(snp_scroll, 1);
+  if (QStyle* snp_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    snp_panel->setStyle(snp_fusion);
+    for (QWidget* w : snp_panel->findChildren<QWidget*>()) {
+      w->setStyle(snp_fusion);
+    }
+  }
+  snp_panel->setVisible(false);
+  split->addWidget(snp_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -18433,6 +18505,215 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_sdl_split);
                      }
                    });
+  auto style_snp_panel = [&palette_name, snp_panel, snp_scroll, snp_container]() {
+    QString bg = QStringLiteral("#f6f8fa");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#eef2f6");
+    QString fg = QStringLiteral("#1c2430");
+    QString border = QStringLiteral("#cfd8e3");
+    if (palette_name.compare(QStringLiteral("Night"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#101419");
+      card_bg = QStringLiteral("#161c23");
+      tbl_bg = QStringLiteral("#141920");
+      hdr_bg = QStringLiteral("#1e2630");
+      fg = QStringLiteral("#c4cdd8");
+      border = QStringLiteral("#2c3745");
+    } else if (palette_name.compare(QStringLiteral("Dusk"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#242c35");
+      card_bg = QStringLiteral("#2c3642");
+      tbl_bg = QStringLiteral("#28313c");
+      hdr_bg = QStringLiteral("#333f4d");
+      fg = QStringLiteral("#d5dde7");
+      border = QStringLiteral("#455365");
+    }
+    const QString qss = QStringLiteral(
+        "#snp_panel { background-color: %1; color: %5; }"
+        "#snp_panel QLabel { color: %5; background: transparent; }"
+        "#snp_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#snp_panel QScrollArea, #snp_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#snp_panel QFrame#snp_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#snp_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#snp_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    snp_panel->setStyleSheet(qss);
+    QPalette mpal = snp_panel->palette();
+    mpal.setColor(QPalette::Window, QColor(bg));
+    mpal.setColor(QPalette::Base, QColor(tbl_bg));
+    mpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    mpal.setColor(QPalette::Button, QColor(card_bg));
+    mpal.setColor(QPalette::WindowText, QColor(fg));
+    mpal.setColor(QPalette::Text, QColor(fg));
+    mpal.setColor(QPalette::ButtonText, QColor(fg));
+    snp_panel->setPalette(mpal);
+    snp_panel->setAutoFillBackground(true);
+    snp_scroll->setPalette(mpal);
+    snp_scroll->setAutoFillBackground(true);
+    if (snp_scroll->viewport()) {
+      snp_scroll->viewport()->setPalette(mpal);
+      snp_scroll->viewport()->setAutoFillBackground(true);
+    }
+    snp_container->setPalette(mpal);
+    snp_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) snp_panel->setStyle(fusion);
+    for (QWidget* w : snp_panel->findChildren<QWidget*>()) {
+      w->setPalette(mpal);
+      if (fusion) w->setStyle(fusion);
+    }
+  };
+  auto refresh_snp_panel = [&snp_scenario, &snp_report, &snp_loaded, snp_summary, snp_cards_layout, style_snp_panel]() {
+    if (!snp_loaded) {
+      snp_scenario = s100::builtin_s164_scale_nav_purpose_scenario();
+      snp_report = s100::evaluate_scale_nav_purpose(snp_scenario);
+      snp_loaded = true;
+    }
+    while (QLayoutItem* item = snp_cards_layout->takeAt(0)) {
+      if (QWidget* w = item->widget()) w->deleteLater();
+      delete item;
+    }
+    const QString vstr = QString::fromLatin1(s100::snp_verdict_name(snp_report.verdict)).toUpper();
+    snp_summary->setText(QStringLiteral("Verdict: %1 | Cases:%2 | Overscale:%3")
+                             .arg(vstr)
+                             .arg(snp_report.case_count)
+                             .arg(snp_report.overscale_case_count));
+    auto* meta_card = new QFrame;
+    meta_card->setObjectName(QStringLiteral("snp_card"));
+    auto* mc_l = new QVBoxLayout(meta_card);
+    mc_l->setContentsMargins(6, 5, 6, 5);
+    mc_l->setSpacing(2);
+    auto* mc_h = new QLabel(QStringLiteral("Scale & Nav Purpose Summary"));
+    mc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    mc_l->addWidget(mc_h);
+    auto* mc_b = new QLabel(QStringLiteral("Larger:%1 | Overlap:%2 | SCAMIN V:%3 S:%4\nErr:%5 Wrn:%6")
+                                .arg(snp_report.larger_scale_case_count)
+                                .arg(snp_report.overlap_case_count)
+                                .arg(snp_report.visible_scamin_feature_count)
+                                .arg(snp_report.suppressed_scamin_feature_count)
+                                .arg(snp_report.invalid_count)
+                                .arg(snp_report.warning_count));
+    mc_b->setWordWrap(true);
+    mc_b->setStyleSheet(QStringLiteral("font-size: 9px;"));
+    mc_l->addWidget(mc_b);
+    snp_cards_layout->addWidget(meta_card);
+    auto* det_card = new QFrame;
+    det_card->setObjectName(QStringLiteral("snp_card"));
+    auto* dc_l = new QVBoxLayout(det_card);
+    dc_l->setContentsMargins(6, 5, 6, 5);
+    dc_l->setSpacing(3);
+    auto* dc_h = new QLabel(QStringLiteral("Cases & Diagnostics"));
+    dc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    dc_l->addWidget(dc_h);
+    auto split_camel = [](const std::string& raw) -> QString {
+      QString out;
+      for (size_t ci = 0; ci < raw.size(); ++ci) {
+        const char ch = raw[ci];
+        if (ci > 0 && ch >= 'A' && ch <= 'Z' &&
+            raw[ci - 1] >= 'a' && raw[ci - 1] <= 'z') {
+          out.append(QLatin1Char(' '));
+        }
+        out.append(QLatin1Char(ch));
+      }
+      out.replace(QLatin1Char('_'), QLatin1Char(' '));
+      return out;
+    };
+    const int max_r_rows = std::min(static_cast<int>(snp_report.results.size()), 4);
+    const int max_iss_rows = std::min(static_cast<int>(snp_report.issues.size()), 4);
+    auto* tbl = new QTableWidget(max_r_rows + max_iss_rows, 4);
+    tbl->setHorizontalHeaderLabels(
+        {QStringLiteral("Case"), QStringLiteral("Cell"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setWordWrap(true);
+    tbl->setTextElideMode(Qt::ElideNone);
+    tbl->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    tbl->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+    tbl->setColumnWidth(1, 88);
+    tbl->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    tbl->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    int row = 0;
+    int rows_h = 0;
+    for (int idx = 0; idx < max_r_rows; ++idx) {
+      const auto& r = snp_report.results[idx];
+      QString cshort = QString::fromStdString(r.case_id);
+      cshort.replace(QLatin1Char('_'), QLatin1Char(' '));
+      QString cell = QString::fromStdString(r.cell_id);
+      if (cell.endsWith(QStringLiteral(".000"))) cell.chop(4);
+      QString detail;
+      if (r.overscaled) {
+        detail = QStringLiteral("1:%1k/%2k %3x")
+                     .arg(r.display_scale_den / 1000)
+                     .arg(r.max_display_scale_den / 1000)
+                     .arg(r.overscale_factor, 0, 'f', 1);
+      } else if (r.overlap_indication_required) {
+        detail = QStringLiteral("1:%1k overlap")
+                     .arg(r.display_scale_den / 1000);
+      } else {
+        detail = QStringLiteral("1:%1k V:%2 S:%3")
+                     .arg(r.display_scale_den / 1000)
+                     .arg(r.visible_feature_count)
+                     .arg(r.suppressed_feature_count);
+      }
+      QString st = r.overscaled ? QStringLiteral("OV")
+                   : (r.overlap_indication_required ? QStringLiteral("OL") : QStringLiteral("OK"));
+      tbl->setItem(row, 0, new QTableWidgetItem(cshort));
+      tbl->setItem(row, 1, new QTableWidgetItem(cell));
+      tbl->setItem(row, 2, new QTableWidgetItem(detail));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 38);
+      rows_h += 38;
+      ++row;
+    }
+    for (int idx = 0; idx < max_iss_rows; ++idx) {
+      const auto& iss = snp_report.issues[idx];
+      const QString st = (iss.severity == s100::SnpIssueSeverity::Invalid)
+                             ? QStringLiteral("ERR")
+                             : QStringLiteral("WRN");
+      tbl->setItem(row, 0, new QTableWidgetItem(QStringLiteral("DG")));
+      tbl->setItem(row, 1, new QTableWidgetItem(split_camel(iss.subject)));
+      tbl->setItem(row, 2, new QTableWidgetItem(split_camel(iss.code)));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 44);
+      rows_h += 44;
+      ++row;
+    }
+    tbl->setFixedHeight(24 + rows_h + 10);
+    dc_l->addWidget(tbl);
+    snp_cards_layout->addWidget(det_card);
+    snp_cards_layout->addStretch(1);
+    style_snp_panel();
+  };
+  auto relayout_snp_split = [split, layer_list, snp_panel]() {
+    if (!snp_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->isVisible() ? 260 : 0;
+    const int rw = snp_panel->maximumWidth() < 10000 ? snp_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(snp_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(snp_close, &QPushButton::clicked, snp_panel,
+                   [snp_panel]() { snp_panel->setVisible(false); });
+  auto* snp_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+Y")), &win);
+  QObject::connect(snp_shortcut, &QShortcut::activated, snp_panel,
+                   [snp_panel, refresh_snp_panel, relayout_snp_split, split]() {
+                     const bool show = !snp_panel->isVisible();
+                     if (show) refresh_snp_panel();
+                     snp_panel->setVisible(show);
+                     if (show) {
+                       relayout_snp_split();
+                       QTimer::singleShot(0, split, relayout_snp_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -20582,6 +20863,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_safety_depth_labels) {
     const std::string dump = s100::format_safety_depth_shallow_labels_summary(sdl_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (snp_loaded && !cli_dump_scale_nav_purpose) {
+    refresh_snp_panel();
+    snp_panel->setVisible(true);
+    relayout_snp_split();
+    QTimer::singleShot(0, split, relayout_snp_split);
+  }
+  if (cli_dump_scale_nav_purpose) {
+    const std::string dump = s100::format_scale_nav_purpose_summary(snp_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&

@@ -191,6 +191,7 @@ jobs:
           Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_mariner_selections$"
           Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_safety_contour_display$"
           Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_safety_depth_shallow_labels$"
+          Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_scale_nav_purpose$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen
