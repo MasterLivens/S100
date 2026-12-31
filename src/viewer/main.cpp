@@ -75,6 +75,7 @@
 #include "s100/display_priorities.hpp"
 #include "s100/date_dependent_display.hpp"
 #include "s100/display_settings_extras.hpp"
+#include "s100/enc_viewing_groups.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4154,6 +4155,8 @@ int main(int argc, char** argv) {
   bool cli_dump_date_dependent_display = false;
   QString cli_display_settings_extras;
   bool cli_dump_display_settings_extras = false;
+  QString cli_enc_viewing_groups;
+  bool cli_dump_enc_viewing_groups = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5377,6 +5380,18 @@ int main(int argc, char** argv) {
       cli_dump_display_settings_extras = true;
       continue;
     }
+    if (a == "--enc-viewing-groups") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --enc-viewing-groups requires <file>\n");
+        return 2;
+      }
+      cli_enc_viewing_groups = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-enc-viewing-groups") {
+      cli_dump_enc_viewing_groups = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -6592,6 +6607,26 @@ int main(int argc, char** argv) {
   } else if (cli_dump_display_settings_extras) {
     dse_scenario = s100::builtin_s164_display_settings_extras_scenario();
     dse_report = s100::evaluate_display_settings_extras(dse_scenario);
+  }
+  s100::EvgScenario evg_scenario;
+  s100::EncViewingGroupsReport evg_report;
+  bool evg_loaded = false;
+  if (!cli_enc_viewing_groups.isEmpty()) {
+    if (cli_enc_viewing_groups == QStringLiteral("builtin")) {
+      evg_scenario = s100::builtin_s164_enc_viewing_groups_scenario();
+    } else {
+      std::string evg_err;
+      if (!s100::load_enc_viewing_groups_file(cli_enc_viewing_groups.toStdString(), evg_scenario, evg_err)) {
+        std::fprintf(stderr, "error: --enc-viewing-groups '%s': %s\n",
+                     cli_enc_viewing_groups.toUtf8().constData(), evg_err.c_str());
+        return 2;
+      }
+    }
+    evg_report = s100::evaluate_enc_viewing_groups(evg_scenario);
+    evg_loaded = true;
+  } else if (cli_dump_enc_viewing_groups) {
+    evg_scenario = s100::builtin_s164_enc_viewing_groups_scenario();
+    evg_report = s100::evaluate_enc_viewing_groups(evg_scenario);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -9472,6 +9507,47 @@ int main(int argc, char** argv) {
   }
   dse_panel->setVisible(false);
   split->addWidget(dse_panel);
+
+  auto* evg_panel = new QWidget;
+  evg_panel->setObjectName(QStringLiteral("evg_panel"));
+  evg_panel->setFixedWidth(320);
+  evg_panel->setAutoFillBackground(true);
+  evg_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* evg_layout = new QVBoxLayout(evg_panel);
+  evg_layout->setContentsMargins(6, 6, 6, 6);
+  evg_layout->setSpacing(4);
+  auto* evg_hdr = new QHBoxLayout;
+  auto* evg_title = new QLabel(QStringLiteral("ENC Viewing Groups (S-164 §3.1)"));
+  evg_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+  auto* evg_close = new QPushButton(QStringLiteral("x"));
+  evg_close->setFixedSize(20, 20);
+  evg_hdr->addWidget(evg_title);
+  evg_hdr->addStretch(1);
+  evg_hdr->addWidget(evg_close);
+  evg_layout->addLayout(evg_hdr);
+  auto* evg_summary = new QLabel(QStringLiteral("Verdict: -"));
+  evg_summary->setWordWrap(true);
+  evg_summary->setStyleSheet(QStringLiteral("font-size: 10px;"));
+  evg_layout->addWidget(evg_summary);
+  auto* evg_scroll = new QScrollArea;
+  evg_scroll->setWidgetResizable(true);
+  evg_scroll->setFrameShape(QFrame::NoFrame);
+  evg_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  evg_scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* evg_container = new QWidget;
+  auto* evg_cards_layout = new QVBoxLayout(evg_container);
+  evg_cards_layout->setContentsMargins(0, 0, 0, 0);
+  evg_cards_layout->setSpacing(6);
+  evg_scroll->setWidget(evg_container);
+  evg_layout->addWidget(evg_scroll, 1);
+  if (QStyle* evg_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    evg_panel->setStyle(evg_fusion);
+    for (QWidget* w : evg_panel->findChildren<QWidget*>()) {
+      w->setStyle(evg_fusion);
+    }
+  }
+  evg_panel->setVisible(false);
+  split->addWidget(evg_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -21731,6 +21807,225 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_dse_split);
                      }
                    });
+  auto style_evg_panel = [&palette_name, evg_panel, evg_scroll, evg_container]() {
+    QString bg = QStringLiteral("#F7F9FC");
+    QString card_bg = QStringLiteral("#FFFFFF");
+    QString tbl_bg = QStringLiteral("#FFFFFF");
+    QString hdr_bg = QStringLiteral("#E9EEF5");
+    QString fg = QStringLiteral("#18202A");
+    QString brd = QStringLiteral("#C5D0DC");
+    if (palette_name == QStringLiteral("Dusk")) {
+      bg = QStringLiteral("#232C38");
+      card_bg = QStringLiteral("#2B3645");
+      tbl_bg = QStringLiteral("#26303D");
+      hdr_bg = QStringLiteral("#334154");
+      fg = QStringLiteral("#E2E8F0");
+      brd = QStringLiteral("#485A70");
+    } else if (palette_name == QStringLiteral("Night")) {
+      bg = QStringLiteral("#10141B");
+      card_bg = QStringLiteral("#161C26");
+      tbl_bg = QStringLiteral("#131821");
+      hdr_bg = QStringLiteral("#1D2533");
+      fg = QStringLiteral("#CBD5E1");
+      brd = QStringLiteral("#2D3A4F");
+    }
+    const QString qss = QStringLiteral(
+        "#evg_panel { background-color: %1; color: %5; }"
+        "#evg_panel QLabel { color: %5; background: transparent; }"
+        "#evg_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#evg_panel QScrollArea, #evg_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#evg_panel QFrame#evg_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#evg_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#evg_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+                            .arg(bg, card_bg, tbl_bg, hdr_bg, fg, brd);
+    evg_panel->setStyleSheet(qss);
+    QPalette epal = evg_panel->palette();
+    epal.setColor(QPalette::Window, QColor(bg));
+    epal.setColor(QPalette::Base, QColor(tbl_bg));
+    epal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    epal.setColor(QPalette::Button, QColor(card_bg));
+    epal.setColor(QPalette::WindowText, QColor(fg));
+    epal.setColor(QPalette::Text, QColor(fg));
+    epal.setColor(QPalette::ButtonText, QColor(fg));
+    evg_panel->setPalette(epal);
+    evg_panel->setAutoFillBackground(true);
+    evg_scroll->setPalette(epal);
+    evg_scroll->setAutoFillBackground(true);
+    if (evg_scroll->viewport()) {
+      evg_scroll->viewport()->setPalette(epal);
+      evg_scroll->viewport()->setAutoFillBackground(true);
+    }
+    evg_container->setPalette(epal);
+    evg_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) evg_panel->setStyle(fusion);
+    for (QWidget* w : evg_panel->findChildren<QWidget*>()) {
+      w->setPalette(epal);
+      if (fusion) w->setStyle(fusion);
+    }
+  };
+  auto refresh_evg_panel = [&evg_scenario, &evg_report, &evg_loaded, evg_summary, evg_cards_layout, style_evg_panel]() {
+    if (!evg_loaded) {
+      evg_scenario = s100::builtin_s164_enc_viewing_groups_scenario();
+      evg_report = s100::evaluate_enc_viewing_groups(evg_scenario);
+      evg_loaded = true;
+    }
+    while (QLayoutItem* item = evg_cards_layout->takeAt(0)) {
+      if (QWidget* w = item->widget()) w->deleteLater();
+      delete item;
+    }
+    const QString vstr = QString::fromLatin1(s100::evg_verdict_name(evg_report.verdict)).toUpper();
+    evg_summary->setText(QStringLiteral("Verdict: %1 | Cat:%2 VG:%3 TG:%4")
+                             .arg(vstr)
+                             .arg(evg_report.category_check_count)
+                             .arg(evg_report.viewing_group_check_count)
+                             .arg(evg_report.text_group_check_count));
+    auto* meta_card = new QFrame;
+    meta_card->setObjectName(QStringLiteral("evg_card"));
+    auto* mc_l = new QVBoxLayout(meta_card);
+    mc_l->setContentsMargins(6, 5, 6, 5);
+    mc_l->setSpacing(2);
+    auto* mc_h = new QLabel(QStringLiteral("Viewing Groups Summary"));
+    mc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    mc_l->addWidget(mc_h);
+    auto* mc_b = new QLabel(QStringLiteral("BaseBlk:%1 Unclass:%2 Supp:%3\nErr:%4 Wrn:%5")
+                                .arg(evg_report.base_disable_blocked_count)
+                                .arg(evg_report.unclassified_fallback_count)
+                                .arg(evg_report.group_suppressed_count)
+                                .arg(evg_report.invalid_count)
+                                .arg(evg_report.warning_count));
+    mc_b->setWordWrap(true);
+    mc_b->setStyleSheet(QStringLiteral("font-size: 9px;"));
+    mc_l->addWidget(mc_b);
+    evg_cards_layout->addWidget(meta_card);
+
+    auto* det_card = new QFrame;
+    det_card->setObjectName(QStringLiteral("evg_card"));
+    auto* dc_l = new QVBoxLayout(det_card);
+    dc_l->setContentsMargins(6, 5, 6, 5);
+    dc_l->setSpacing(3);
+    auto* dc_h = new QLabel(QStringLiteral("Checks & Diagnostics"));
+    dc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    dc_l->addWidget(dc_h);
+    auto split_camel = [](const std::string& raw) -> QString {
+      QString out;
+      for (size_t ci = 0; ci < raw.size(); ++ci) {
+        const char ch = raw[ci];
+        if (ci > 0 && ch >= 'A' && ch <= 'Z' &&
+            raw[ci - 1] >= 'a' && raw[ci - 1] <= 'z') {
+          out.append(QLatin1Char(' '));
+        }
+        out.append(QLatin1Char(ch));
+      }
+      out.replace(QLatin1Char('_'), QLatin1Char(' '));
+      return out;
+    };
+
+    const int n_cat = std::min(static_cast<int>(evg_scenario.category_checks.size()), 2);
+    const int n_vg = std::min(static_cast<int>(evg_scenario.viewing_group_checks.size()), 2);
+    const int n_tg = std::min(static_cast<int>(evg_scenario.text_group_checks.size()), 1);
+    const int n_iss = std::min(static_cast<int>(evg_report.issues.size()), 3);
+    auto* tbl = new QTableWidget(n_cat + n_vg + n_tg + n_iss, 4);
+    tbl->setHorizontalHeaderLabels(
+        {QStringLiteral("Cat"), QStringLiteral("Target"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setWordWrap(true);
+    tbl->setTextElideMode(Qt::ElideNone);
+    tbl->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    tbl->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+    tbl->setColumnWidth(1, 88);
+    tbl->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    tbl->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+    int row = 0;
+    int rows_h = 0;
+    for (int idx = 0; idx < n_cat; ++idx) {
+      const auto& cc = evg_scenario.category_checks[idx];
+      tbl->setItem(row, 0, new QTableWidgetItem(QStringLiteral("CAT")));
+      tbl->setItem(row, 1, new QTableWidgetItem(split_camel(cc.feature_name)));
+      tbl->setItem(row, 2, new QTableWidgetItem(QStringLiteral("%1 @ %2")
+                                                    .arg(s100::evg_category_name(cc.feature_category))
+                                                    .arg(s100::evg_category_name(cc.active_category))));
+      tbl->setItem(row, 3, new QTableWidgetItem(cc.observed_visible ? QStringLiteral("VIS") : QStringLiteral("HID")));
+      tbl->setRowHeight(row, 36);
+      rows_h += 36;
+      ++row;
+    }
+    for (int idx = 0; idx < n_vg; ++idx) {
+      const auto& vg = evg_scenario.viewing_group_checks[idx];
+      tbl->setItem(row, 0, new QTableWidgetItem(QStringLiteral("VG")));
+      tbl->setItem(row, 1, new QTableWidgetItem(split_camel(vg.group_name)));
+      tbl->setItem(row, 2, new QTableWidgetItem(QStringLiteral("%1 %2")
+                                                    .arg(s100::evg_category_name(vg.group_category))
+                                                    .arg(vg.group_toggle_on ? "On" : "Off")));
+      tbl->setItem(row, 3, new QTableWidgetItem(vg.observed_visible ? QStringLiteral("VIS") : QStringLiteral("HID")));
+      tbl->setRowHeight(row, 36);
+      rows_h += 36;
+      ++row;
+    }
+    for (int idx = 0; idx < n_tg; ++idx) {
+      const auto& tg = evg_scenario.text_group_checks[idx];
+      tbl->setItem(row, 0, new QTableWidgetItem(QStringLiteral("TG")));
+      tbl->setItem(row, 1, new QTableWidgetItem(split_camel(tg.text_group_name)));
+      tbl->setItem(row, 2, new QTableWidgetItem(QStringLiteral("%1 %2")
+                                                    .arg(s100::evg_category_name(tg.group_category))
+                                                    .arg(tg.text_group_on ? "On" : "Off")));
+      tbl->setItem(row, 3, new QTableWidgetItem(tg.observed_visible ? QStringLiteral("VIS") : QStringLiteral("HID")));
+      tbl->setRowHeight(row, 36);
+      rows_h += 36;
+      ++row;
+    }
+    for (int idx = 0; idx < n_iss; ++idx) {
+      const auto& iss = evg_report.issues[idx];
+      const QString st = (iss.severity == s100::EvgIssueSeverity::Invalid)
+                             ? QStringLiteral("ERR")
+                             : QStringLiteral("WRN");
+      tbl->setItem(row, 0, new QTableWidgetItem(QStringLiteral("DG")));
+      tbl->setItem(row, 1, new QTableWidgetItem(split_camel(iss.subject)));
+      tbl->setItem(row, 2, new QTableWidgetItem(split_camel(iss.code)));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 44);
+      rows_h += 44;
+      ++row;
+    }
+    tbl->setFixedHeight(24 + rows_h + 10);
+    dc_l->addWidget(tbl);
+    evg_cards_layout->addWidget(det_card);
+    evg_cards_layout->addStretch(1);
+    style_evg_panel();
+  };
+  auto relayout_evg_split = [split, layer_list, evg_panel]() {
+    if (!evg_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->isVisible() ? 260 : 0;
+    const int rw = evg_panel->maximumWidth() < 10000 ? evg_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(evg_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(evg_close, &QPushButton::clicked, evg_panel,
+                   [evg_panel]() { evg_panel->setVisible(false); });
+  auto* evg_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Alt+B")), &win);
+  QObject::connect(evg_shortcut, &QShortcut::activated, evg_panel,
+                   [evg_panel, refresh_evg_panel, relayout_evg_split, split]() {
+                     const bool show = !evg_panel->isVisible();
+                     if (show) refresh_evg_panel();
+                     evg_panel->setVisible(show);
+                     if (show) {
+                       relayout_evg_split();
+                       QTimer::singleShot(0, split, relayout_evg_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -24060,6 +24355,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_display_settings_extras) {
     const std::string dump = s100::format_display_settings_extras_summary(dse_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (evg_loaded && !cli_dump_enc_viewing_groups) {
+    refresh_evg_panel();
+    evg_panel->setVisible(true);
+    relayout_evg_split();
+    QTimer::singleShot(0, split, relayout_evg_split);
+  }
+  if (cli_dump_enc_viewing_groups) {
+    const std::string dump = s100::format_enc_viewing_groups_summary(evg_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&

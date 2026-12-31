@@ -203,6 +203,7 @@ jobs:
           Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_display_priorities$"
           Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_date_dependent_display$"
           Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_display_settings_extras$"
+          Invoke-CTest --test-dir build -C Release --output-on-failure --timeout 120 --progress -R "^viewer_enc_viewing_groups$"
         env:
           S100_TESTDATA: testdata/s101
           QT_QPA_PLATFORM: offscreen
