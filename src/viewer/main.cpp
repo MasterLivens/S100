@@ -80,6 +80,7 @@
 #include "s100/multi_provider_permits.hpp"
 #include "s100/manual_updates_audit.hpp"
 #include "s100/senc_permit_lifecycle.hpp"
+#include "s100/catalogue_loading_audit.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4169,6 +4170,8 @@ int main(int argc, char** argv) {
   bool cli_dump_manual_updates_audit = false;
   QString cli_senc_permit_lifecycle;
   bool cli_dump_senc_permit_lifecycle = false;
+  QString cli_catalogue_loading_audit;
+  bool cli_dump_catalogue_loading_audit = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5450,6 +5453,18 @@ int main(int argc, char** argv) {
     }
     if (a == "--dump-senc-permit-lifecycle") {
       cli_dump_senc_permit_lifecycle = true;
+      continue;
+    }
+    if (a == "--catalogue-loading-audit") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --catalogue-loading-audit requires <file>\n");
+        return 2;
+      }
+      cli_catalogue_loading_audit = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-catalogue-loading-audit") {
+      cli_dump_catalogue_loading_audit = true;
       continue;
     }
     if (a == "--update-review") {
@@ -6767,6 +6782,26 @@ int main(int argc, char** argv) {
   } else if (cli_dump_senc_permit_lifecycle) {
     spl_scenario = s100::builtin_s164_senc_permit_lifecycle_scenario();
     spl_report = s100::evaluate_senc_permit_lifecycle(spl_scenario);
+  }
+  s100::ClaScenario cla_scenario;
+  s100::CatalogueLoadingAuditReport cla_report;
+  bool cla_loaded = false;
+  if (!cli_catalogue_loading_audit.isEmpty()) {
+    if (cli_catalogue_loading_audit == QStringLiteral("builtin")) {
+      cla_scenario = s100::builtin_s164_catalogue_loading_scenario();
+    } else {
+      std::string cla_err;
+      if (!s100::load_catalogue_loading_audit_file(cli_catalogue_loading_audit.toStdString(), cla_scenario, cla_err)) {
+        std::fprintf(stderr, "error: --catalogue-loading-audit '%s': %s\n",
+                     cli_catalogue_loading_audit.toUtf8().constData(), cla_err.c_str());
+        return 2;
+      }
+    }
+    cla_report = s100::evaluate_catalogue_loading_audit(cla_scenario);
+    cla_loaded = true;
+  } else if (cli_dump_catalogue_loading_audit) {
+    cla_scenario = s100::builtin_s164_catalogue_loading_scenario();
+    cla_report = s100::evaluate_catalogue_loading_audit(cla_scenario);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -9926,6 +9961,84 @@ int main(int argc, char** argv) {
   }
   spl_panel->setVisible(false);
   split->addWidget(spl_panel);
+
+  auto* cla_panel = new QWidget;
+  cla_panel->setObjectName(QStringLiteral("cla_panel"));
+  cla_panel->setFixedWidth(320);
+  cla_panel->setAutoFillBackground(true);
+  cla_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* cla_layout = new QVBoxLayout(cla_panel);
+  cla_layout->setContentsMargins(6, 6, 6, 6);
+  cla_layout->setSpacing(4);
+  auto* cla_hdr = new QHBoxLayout;
+  auto* cla_title = new QLabel(QStringLiteral("Catalogue Loading (S-164 §2.1)"));
+  cla_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+  auto* cla_close = new QPushButton(QStringLiteral("x"));
+  cla_close->setFixedSize(20, 20);
+  cla_hdr->addWidget(cla_title);
+  cla_hdr->addStretch(1);
+  cla_hdr->addWidget(cla_close);
+  cla_layout->addLayout(cla_hdr);
+  auto* cla_verdict_lbl = new QLabel;
+  cla_verdict_lbl->setStyleSheet(QStringLiteral("font-size: 9px;"));
+  cla_verdict_lbl->setWordWrap(true);
+  cla_layout->addWidget(cla_verdict_lbl);
+  auto* cla_summary_box = new QFrame;
+  cla_summary_box->setObjectName(QStringLiteral("cla_summary_box"));
+  cla_summary_box->setFrameShape(QFrame::StyledPanel);
+  auto* cla_sum_lay = new QVBoxLayout(cla_summary_box);
+  cla_sum_lay->setContentsMargins(6, 4, 6, 4);
+  cla_sum_lay->setSpacing(2);
+  auto* cla_sum_hdr = new QLabel(QStringLiteral("Catalogue Loading Summary"));
+  cla_sum_hdr->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 9px;"));
+  auto* cla_sum_line1 = new QLabel;
+  cla_sum_line1->setStyleSheet(QStringLiteral("font-size: 8px;"));
+  cla_sum_line1->setWordWrap(true);
+  auto* cla_sum_line2 = new QLabel;
+  cla_sum_line2->setStyleSheet(QStringLiteral("font-size: 8px;"));
+  cla_sum_line2->setWordWrap(true);
+  cla_sum_lay->addWidget(cla_sum_hdr);
+  cla_sum_lay->addWidget(cla_sum_line1);
+  cla_sum_lay->addWidget(cla_sum_line2);
+  cla_layout->addWidget(cla_summary_box);
+  auto* cla_tbl_box = new QFrame;
+  cla_tbl_box->setObjectName(QStringLiteral("cla_tbl_box"));
+  cla_tbl_box->setFrameShape(QFrame::StyledPanel);
+  auto* cla_tbl_lay = new QVBoxLayout(cla_tbl_box);
+  cla_tbl_lay->setContentsMargins(6, 4, 6, 4);
+  cla_tbl_lay->setSpacing(3);
+  auto* cla_tbl_hdr = new QLabel(QStringLiteral("Checks & Diagnostics"));
+  cla_tbl_hdr->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 9px;"));
+  cla_tbl_lay->addWidget(cla_tbl_hdr);
+  auto* cla_table = new QTableWidget(0, 4);
+  cla_table->setObjectName(QStringLiteral("cla_table"));
+  cla_table->setHorizontalHeaderLabels({QStringLiteral("Cat"), QStringLiteral("Target"), QStringLiteral("Detail"), QStringLiteral("St")});
+  cla_table->verticalHeader()->setVisible(false);
+  cla_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  cla_table->setSelectionMode(QAbstractItemView::NoSelection);
+  cla_table->setFocusPolicy(Qt::NoFocus);
+  cla_table->setWordWrap(true);
+  cla_table->setTextElideMode(Qt::ElideNone);
+  cla_table->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  cla_table->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  cla_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
+  cla_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+  cla_table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+  cla_table->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Fixed);
+  cla_table->setColumnWidth(0, 34);
+  cla_table->setColumnWidth(1, 88);
+  cla_table->setColumnWidth(3, 38);
+  cla_tbl_lay->addWidget(cla_table);
+  cla_layout->addWidget(cla_tbl_box);
+  cla_layout->addStretch(1);
+  if (auto* st = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    cla_panel->setStyle(st);
+    for (auto* w : cla_panel->findChildren<QWidget*>()) {
+      w->setStyle(st);
+    }
+  }
+  cla_panel->setVisible(false);
+  split->addWidget(cla_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -23133,6 +23246,151 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_spl_split);
                      }
                    });
+
+  auto refresh_cla_panel = [cla_panel, cla_title, cla_close, cla_verdict_lbl,
+                            cla_summary_box, cla_sum_hdr, cla_sum_line1, cla_sum_line2,
+                            cla_tbl_box, cla_tbl_hdr, cla_table, &palette_name,
+                            &cla_scenario, &cla_report, &cla_loaded]() {
+    if (!cla_loaded) {
+      cla_scenario = s100::builtin_s164_catalogue_loading_scenario();
+      cla_report = s100::evaluate_catalogue_loading_audit(cla_scenario);
+      cla_loaded = true;
+    }
+    const QString pal_name = palette_name;
+    const bool is_night = (pal_name == QStringLiteral("Night"));
+    const bool is_dusk = (pal_name == QStringLiteral("Dusk"));
+    const QColor bg = is_night ? QColor(18, 22, 28) : (is_dusk ? QColor(42, 50, 62) : QColor(246, 248, 250));
+    const QColor card_bg = is_night ? QColor(24, 30, 38) : (is_dusk ? QColor(50, 59, 73) : QColor(255, 255, 255));
+    const QColor hdr_bg = is_night ? QColor(30, 38, 48) : (is_dusk ? QColor(60, 71, 88) : QColor(232, 236, 240));
+    const QColor fg = is_night ? QColor(220, 228, 238) : (is_dusk ? QColor(230, 236, 244) : QColor(24, 30, 38));
+    const QColor bd = is_night ? QColor(55, 68, 84) : (is_dusk ? QColor(85, 98, 118) : QColor(200, 208, 218));
+    QPalette qpal = cla_panel->palette();
+    qpal.setColor(QPalette::Window, bg);
+    qpal.setColor(QPalette::Base, card_bg);
+    qpal.setColor(QPalette::AlternateBase, card_bg);
+    qpal.setColor(QPalette::WindowText, fg);
+    qpal.setColor(QPalette::Text, fg);
+    qpal.setColor(QPalette::Button, hdr_bg);
+    qpal.setColor(QPalette::ButtonText, fg);
+    cla_panel->setPalette(qpal);
+    for (auto* w : cla_panel->findChildren<QWidget*>()) w->setPalette(qpal);
+    const QString qss = QStringLiteral(
+        "QWidget#cla_panel { background-color: %1; color: %2; }"
+        "QFrame#cla_summary_box, QFrame#cla_tbl_box { background-color: %3; border: 1px solid %4; border-radius: 3px; }"
+        "QLabel { color: %2; background: transparent; }"
+        "QPushButton { background-color: %5; color: %2; border: 1px solid %4; border-radius: 2px; font-size: 9px; }"
+        "QTableWidget#cla_table { background-color: %3; color: %2; gridline-color: %4; border: 1px solid %4; font-size: 8px; }"
+        "QHeaderView::section { background-color: %5; color: %2; border: 1px solid %4; padding: 2px; font-size: 8px; }")
+        .arg(bg.name(), fg.name(), card_bg.name(), bd.name(), hdr_bg.name());
+    cla_panel->setStyleSheet(qss);
+    (void)cla_title; (void)cla_close; (void)cla_summary_box; (void)cla_sum_hdr; (void)cla_tbl_box; (void)cla_tbl_hdr;
+
+    const QString v_txt = QString::fromLatin1(s100::cla_verdict_name(cla_report.verdict)).toUpper();
+    cla_verdict_lbl->setText(QStringLiteral("Verdict: %1 | Ini:%2 Rej:%3 Upd:%4")
+                                 .arg(v_txt)
+                                 .arg(cla_report.initial_check_count)
+                                 .arg(cla_report.rejected_check_count)
+                                 .arg(cla_report.update_coexistence_check_count));
+    cla_sum_line1->setText(QStringLiteral("Preserved:%1 Upgraded:%2 Coexist:%3")
+                               .arg(cla_report.rejected_preserved_count)
+                               .arg(cla_report.upgraded_catalogue_count)
+                               .arg(cla_report.new_product_coexisting_count));
+    cla_sum_line2->setText(QStringLiteral("Err:%1 Wrn:%2")
+                               .arg(cla_report.invalid_count)
+                               .arg(cla_report.warning_count));
+
+    auto split_camel = [](const std::string& s) -> QString {
+      std::string out;
+      for (std::size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '_') { out.push_back(' '); continue; }
+        if (i > 0 && std::isupper(static_cast<unsigned char>(s[i])) &&
+            std::islower(static_cast<unsigned char>(s[i - 1]))) {
+          out.push_back(' ');
+        }
+        out.push_back(s[i]);
+      }
+      return QString::fromStdString(out);
+    };
+
+    struct Row { QString cat; QString target; QString detail; QString st; };
+    std::vector<Row> rows;
+    if (!cla_scenario.initial_checks.empty()) {
+      const auto& c = cla_scenario.initial_checks[0];
+      rows.push_back({QStringLiteral("INI"), QString::fromStdString(c.check_id),
+                      QStringLiteral("%1 v%2").arg(QString::fromStdString(c.product_id), QString::fromStdString(c.observed_version)),
+                      QStringLiteral("OK")});
+    }
+    int shown_rej = 0;
+    for (const auto& r : cla_scenario.rejected_checks) {
+      if (shown_rej >= 2) break;
+      rows.push_back({QStringLiteral("REJ"), QString::fromStdString(r.check_id),
+                      split_camel(s100::cla_reject_reason_name(r.reason)),
+                      r.install_rejected ? QStringLiteral("BLK") : QStringLiteral("ERR")});
+      ++shown_rej;
+    }
+    int shown_upd = 0;
+    for (const auto& u : cla_scenario.update_coexistence_checks) {
+      if (shown_upd >= 2) break;
+      rows.push_back({u.is_new_product ? QStringLiteral("NEW") : QStringLiteral("UPD"),
+                      QString::fromStdString(u.check_id),
+                      QStringLiteral("%1 v%2").arg(QString::fromStdString(u.product_id), QString::fromStdString(u.observed_active_version)),
+                      u.is_new_product ? QStringLiteral("COEX") : QStringLiteral("UPG")});
+      ++shown_upd;
+    }
+    for (const auto& iss : cla_report.issues) {
+      if (rows.size() >= 8) break;
+      QString st = (iss.severity == s100::ClaIssueSeverity::Invalid) ? QStringLiteral("ERR") : QStringLiteral("WRN");
+      rows.push_back({QStringLiteral("DG"), QString::fromStdString(iss.subject), split_camel(iss.code), st});
+    }
+
+    cla_table->setRowCount(static_cast<int>(rows.size()));
+    for (int r = 0; r < static_cast<int>(rows.size()); ++r) {
+      auto* c0 = new QTableWidgetItem(rows[r].cat);
+      auto* c1 = new QTableWidgetItem(rows[r].target);
+      auto* c2 = new QTableWidgetItem(rows[r].detail);
+      auto* c3 = new QTableWidgetItem(rows[r].st);
+      c0->setForeground(fg); c1->setForeground(fg); c2->setForeground(fg); c3->setForeground(fg);
+      cla_table->setItem(r, 0, c0);
+      cla_table->setItem(r, 1, c1);
+      cla_table->setItem(r, 2, c2);
+      cla_table->setItem(r, 3, c3);
+    }
+    cla_table->resizeRowsToContents();
+    int total_h = cla_table->horizontalHeader()->height() + 4;
+    for (int r = 0; r < cla_table->rowCount(); ++r) {
+      total_h += std::max(22, cla_table->rowHeight(r) + 2);
+      cla_table->setRowHeight(r, std::max(22, cla_table->rowHeight(r) + 2));
+    }
+    cla_table->setFixedHeight(std::min(total_h, 500));
+  };
+  auto relayout_cla_split = [split, cla_panel]() {
+    if (!cla_panel->isVisible()) return;
+    const int tot = std::max(1280, split->width());
+    const int rw = cla_panel->width();
+    const int lw = std::min(260, std::max(180, split->widget(0)->width()));
+    const int cw = std::max(300, tot - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (sizes.size() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(cla_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(cla_close, &QPushButton::clicked, cla_panel,
+                   [cla_panel]() { cla_panel->setVisible(false); });
+  auto* cla_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Alt+G")), &win);
+  QObject::connect(cla_shortcut, &QShortcut::activated, cla_panel,
+                   [cla_panel, refresh_cla_panel, relayout_cla_split, split]() {
+                     const bool show = !cla_panel->isVisible();
+                     if (show) refresh_cla_panel();
+                     cla_panel->setVisible(show);
+                     if (show) {
+                       relayout_cla_split();
+                       QTimer::singleShot(0, split, relayout_cla_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -25537,6 +25795,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_senc_permit_lifecycle) {
     const std::string dump = s100::format_senc_permit_lifecycle_summary(spl_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (cla_loaded && !cli_dump_catalogue_loading_audit) {
+    refresh_cla_panel();
+    cla_panel->setVisible(true);
+    relayout_cla_split();
+    QTimer::singleShot(0, split, relayout_cla_split);
+  }
+  if (cli_dump_catalogue_loading_audit) {
+    const std::string dump = s100::format_catalogue_loading_audit_summary(cla_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
