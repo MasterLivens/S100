@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S164-INTEROP-PORTRAYAL` 已正式 Closed（`d96705a` + CI #248 [52904050450](https://github.com/MasterLivens/S100/actions/runs/52904050450) 双绿）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S164-DUAL-FUEL-DISPLAY-PICK`**（S-164 §9.4–§9.5 双燃料 S-101/S-57 并排显示、旧格式常驻提示/分界线、S-102/S-104/S-124 叠加约束及 S-57/S-101 统一 Pick Report 只读审计核心与按需检查面板，收官第 9 章 100% 覆盖，含 4 场景截图门禁）。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S164-DUAL-FUEL-DISPLAY-PICK` 已正式 Closed（`1cab8e5` + CI #249 [52908503287](https://github.com/MasterLivens/S100/actions/runs/52908503287) 双绿，S-164 第 4、5、6、7、9 章 100% 闭环）。沿用**一刀一推精简流程**（含 2026-12-21 新增「交接即回执 + 30 分钟超时降级 + CI 双绿直发本群」规则，事实源收敛至合同、`iho-ctest-case-ids.md`、`PROJECT_STATUS.md`）。当前 Active 为 **`IHO-S164-DISPLAY-PRIORITIES`**（S-164 §3.6 & §3.8 绘制优先级排序、共边线抑制、三档文字过滤与遮罩文字、面边界、`QUESMRK1` 未知符号兜底及非官方/比例尺/超比例尺边界只读审计核心与按需检查面板，含 4 场景截图门禁）。
 
 ## 1. 负责人与角色
 
@@ -10,7 +10,7 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **`IHO-S164-DUAL-FUEL-DISPLAY-PICK`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`dual-fuel-display-pick-contract.md`](dual-fuel-display-pick-contract.md)。CTest **`s164_dual_fuel_display_pick`** + **`viewer_dual_fuel_display_pick`**。 |
+| 当前 Active | **`IHO-S164-DISPLAY-PRIORITIES`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`display-priorities-contract.md`](display-priorities-contract.md)。CTest **`s164_display_priorities`** + **`viewer_display_priorities`**。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
@@ -18,21 +18,21 @@
 | 项 | 值 |
 |----|----|
 | 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2026-12-31 13:13（Asia/Shanghai） |
-| 分支 | 本地 `arch-docs`（`IHO-S164-DUAL-FUEL-DISPLAY-PICK` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
-| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s164-dual-fuel-display-pick/BRIEF.md` 冻结 `IHO-S164-DUAL-FUEL-DISPLAY-PICK` 合同并同步 3 份核心文档（同时补录 `IHO-S164-INTEROP-PORTRAYAL` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
+| 记录时间 | 2026-12-31 13:46（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（`IHO-S164-DISPLAY-PRIORITIES` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
+| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s164-display-priorities/BRIEF.md` 冻结 `IHO-S164-DISPLAY-PRIORITIES` 合同并同步 3 份核心文档（同时补录 `IHO-S164-DUAL-FUEL-DISPLAY-PICK` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2026-12-31 13:13（Asia/Shanghai）对账：远端 `main` 现为 `d96705a`（`IHO-S164-INTEROP-PORTRAYAL` 正式 Closed，CI #248 双绿）。本 Open 合同基于 `d96705a` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
+以下为 2026-12-31 13:46（Asia/Shanghai）对账：远端 `main` 现为 `1cab8e5`（`IHO-S164-DUAL-FUEL-DISPLAY-PICK` 正式 Closed，CI #249 双绿）。本 Open 合同基于 `1cab8e5` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `d96705acb19a2fd7ec9cd1a8b68b074697ec1686`（`IHO-S164-INTEROP-PORTRAYAL` 合同+代码+测试+CI 合并交付）。CI #248 [52904050450](https://github.com/MasterLivens/S100/actions/runs/52904050450) Ubuntu+Win 双绿（2026-12-31 13:02:43 / 13:09:11 Asia/Shanghai；Ubuntu 195/195，Windows 190/190，均含 `s164_interop_portrayal` 与 `viewer_interop_portrayal` Passed）。 |
+| 远端 `origin/main` | `1cab8e5c39bea7ab3224819a706e42b25305168f`（`IHO-S164-DUAL-FUEL-DISPLAY-PICK` 合同+代码+测试+CI 合并交付）。CI #249 [52908503287](https://github.com/MasterLivens/S100/actions/runs/52908503287) Ubuntu+Win 双绿（2026-12-31 13:37:02 / 13:42:31 Asia/Shanghai；Ubuntu 197/197，Windows 192/192，均含 `s164_dual_fuel_display_pick` 与 `viewer_dual_fuel_display_pick` Passed）。 |
 | FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
-| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `d96705a`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
-| 前序 Closed | **`IHO-S164-INTEROP-PORTRAYAL`**（`d96705a`）。**`IHO-S164-NAV-HAZARDS-BASIC`**（`bb33bb4`）。**`IHO-S164-RADAR-OVERLAY-CHART1`**（`9dd0416`）。**`IHO-S164-FEATURE-INFO-PICK`**（`0453964`）。**`IHO-S164-SYMBOLS-REDRAW-LEGEND`**（`82d685c`）。**`IHO-S164-MODE-ORIENTATION-BARS`**（`49c0a34`）。**`IHO-S164-WLA-DISPLAY-OPERATION`**（`86e8df5`）。**`IHO-S164-SCALE-NAV-PURPOSE`**（`0f5fa04`）。**`IHO-S164-SAFETY-DEPTH-SHALLOW-LABELS`**（`685e7d8`）。**`IHO-S164-SAFETY-CONTOUR-DISPLAY`**（`65f8bd2`）。**`IHO-S164-MARINER-SELECTIONS`**（`98904fa`）。**`IHO-S164-SAFETY-CONTOUR-WLA`**（`e0fb93e`）。**`IHO-S164-DUAL-FUEL-TESTING`**（`00541aa`）。**`IHO-S164-SAFETY-CONTOUR-DETECTION`**（`c1bc87a`）。**`IHO-S164-SPECIAL-CONDITIONS`**（`1e92322`）。**`IHO-S164-POLAR-REGIONS`**（`3ee618a`）。**`IHO-S164-LARGEST-SCALE-HAZARDS`**（`bb69edd`）。**`IHO-S164-INVALID-FEATURES`**（`c685f1a`）。**`IHO-S164-GEODETIC-ACCURACY`**（`484715a`）。**`IHO-S100-HARMONISED-PORTRAYAL`**（`f474d73`）。**`IHO-S100-MAINTENANCE-PROCEDURES`**（`f74804c`）。**`IHO-S100-PORTRAYAL-REGISTER`**（`1e9de50`）。**`IHO-S100-CONCEPT-DATA-DICTIONARY`**（`3319711`）。**`IHO-S100-REGISTER-MANAGEMENT`**（`37c8bc5`）。**`IHO-S100-PRODUCT-SPECIFICATIONS`**（`82d994e`）。**`IHO-S100-CONCEPTUAL-SCHEMA`**（`16829a6`）。**`IHO-S100-IMAGERY-GRIDDED-DATA`**（`3011078`）。**`IHO-S100-GFM`**（`e7daeb5`）。**`IHO-S100-SPATIAL-SCHEMA`**（`7bddf7b`）。**`IHO-S100-CORE-METADATA`**（`9c95677`）。**`IHO-S100-IMAGERY-GRIDDED-METADATA`**（`d527be5`）。**`IHO-S100-GML-DATA-FORMAT`**（`a4acf88`）。**`IHO-S100-DATA-PROTECTION-PERMITS`**（`fe6be7f`）。**`IHO-S100-CRS`**（`f6a3fa8`）。**`IHO-S100-DATA-QUALITY`**（`96fa7fc`）。**`IHO-S100-ONLINE-EXCHANGE`**（`862fe95`）。**`IHO-S100-LANGUAGE-PACKS`**（`677e209`）。**`IHO-S100-INTEROP-CATALOGUE`**（`5a75ceb`）。**`IHO-S100-DATASET-UPDATING`**（`da0a899`）。**`IHO-S100-DISPLAY-CONTROLS`**（`c26a015`）。**`IHO-S100-MANUAL-UPDATES`**（`d989716`）。**`IHO-S100-PHYSICAL-DISPLAY`**（`fb621d5`）。**`IHO-S100-COLOUR-TOLERANCE`**（`23a5234`）。**`IHO-S100-IMPORT-SSE`**（`3ed50ae`）。**`IHO-S100-CHECK-AREA-EXT`**（`1cfd523`）。**`IHO-S100-WLA-ROUTE`**（`a3e7fa7`）。**`IHO-S100-PICK-GOVERNANCE`**（`c28243e`）。**`IHO-S100-DATA-LIMITS`**（`21428a1`）。**`IHO-S100-OFFICIAL-PRIORITY`**（`87d73f9`）。**`IHO-S100-LANGUAGE-SELECTION`**（`3803ddb`）。**`IHO-S100-DUAL-FUEL`**（`0e0f6ae`）。**`IHO-S100-PROJECTED-DATA`**（`1ec8048`）。**`IHO-S100-DATASET-OVERLAPS`**（`ad5b844`）。**`IHO-S100-CONTEXT-PARAMETERS`**（`8308478`）。**`IHO-S100-CATALOGUE-REGISTRY`**（`e23f742`）。**`IHO-S100-TIDAL-STREAM-PANEL`**（`7270fc4`）。**`IHO-S100-SUPPORT-FILES`**（`f1626a5`）。**`IHO-S100-DISPLAY-CALIBRATION`**（`09b91e7`）。**`IHO-S100-ALERTS-ROUTE-CHECK`**（`2d2a6b2`）。**`IHO-S100-GRAPHICAL-INDEX`**（`24dcc5f`）。**`IHO-S100-UPDATE-REVIEW`**（`aa0f756`）。**`IHO-S100-UPDATE-STATUS-REPORT`**（`9ef8aba`）。**`IHO-S100-IMO-LEGEND`**（`e79375d`）。**`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
+| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `1cab8e5`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
+| 前序 Closed | **`IHO-S164-DUAL-FUEL-DISPLAY-PICK`**（`1cab8e5`）。**`IHO-S164-INTEROP-PORTRAYAL`**（`d96705a`）。**`IHO-S164-NAV-HAZARDS-BASIC`**（`bb33bb4`）。**`IHO-S164-RADAR-OVERLAY-CHART1`**（`9dd0416`）。**`IHO-S164-FEATURE-INFO-PICK`**（`0453964`）。**`IHO-S164-SYMBOLS-REDRAW-LEGEND`**（`82d685c`）。**`IHO-S164-MODE-ORIENTATION-BARS`**（`49c0a34`）。**`IHO-S164-WLA-DISPLAY-OPERATION`**（`86e8df5`）。**`IHO-S164-SCALE-NAV-PURPOSE`**（`0f5fa04`）。**`IHO-S164-SAFETY-DEPTH-SHALLOW-LABELS`**（`685e7d8`）。**`IHO-S164-SAFETY-CONTOUR-DISPLAY`**（`65f8bd2`）。**`IHO-S164-MARINER-SELECTIONS`**（`98904fa`）。**`IHO-S164-SAFETY-CONTOUR-WLA`**（`e0fb93e`）。**`IHO-S164-DUAL-FUEL-TESTING`**（`00541aa`）。**`IHO-S164-SAFETY-CONTOUR-DETECTION`**（`c1bc87a`）。**`IHO-S164-SPECIAL-CONDITIONS`**（`1e92322`）。**`IHO-S164-POLAR-REGIONS`**（`3ee618a`）。**`IHO-S164-LARGEST-SCALE-HAZARDS`**（`bb69edd`）。**`IHO-S164-INVALID-FEATURES`**（`c685f1a`）。**`IHO-S164-GEODETIC-ACCURACY`**（`484715a`）。**`IHO-S100-HARMONISED-PORTRAYAL`**（`f474d73`）。**`IHO-S100-MAINTENANCE-PROCEDURES`**（`f74804c`）。**`IHO-S100-PORTRAYAL-REGISTER`**（`1e9de50`）。**`IHO-S100-CONCEPT-DATA-DICTIONARY`**（`3319711`）。**`IHO-S100-REGISTER-MANAGEMENT`**（`37c8bc5`）。**`IHO-S100-PRODUCT-SPECIFICATIONS`**（`82d994e`）。**`IHO-S100-CONCEPTUAL-SCHEMA`**（`16829a6`）。**`IHO-S100-IMAGERY-GRIDDED-DATA`**（`3011078`）。**`IHO-S100-GFM`**（`e7daeb5`）。**`IHO-S100-SPATIAL-SCHEMA`**（`7bddf7b`）。**`IHO-S100-CORE-METADATA`**（`9c95677`）。**`IHO-S100-IMAGERY-GRIDDED-METADATA`**（`d527be5`）。**`IHO-S100-GML-DATA-FORMAT`**（`a4acf88`）。**`IHO-S100-DATA-PROTECTION-PERMITS`**（`fe6be7f`）。**`IHO-S100-CRS`**（`f6a3fa8`）。**`IHO-S100-DATA-QUALITY`**（`96fa7fc`）。**`IHO-S100-ONLINE-EXCHANGE`**（`862fe95`）。**`IHO-S100-LANGUAGE-PACKS`**（`677e209`）。**`IHO-S100-INTEROP-CATALOGUE`**（`5a75ceb`）。**`IHO-S100-DATASET-UPDATING`**（`da0a899`）。**`IHO-S100-DISPLAY-CONTROLS`**（`c26a015`）。**`IHO-S100-MANUAL-UPDATES`**（`d989716`）。**`IHO-S100-PHYSICAL-DISPLAY`**（`fb621d5`）。**`IHO-S100-COLOUR-TOLERANCE`**（`23a5234`）。**`IHO-S100-IMPORT-SSE`**（`3ed50ae`）。**`IHO-S100-CHECK-AREA-EXT`**（`1cfd523`）。**`IHO-S100-WLA-ROUTE`**（`a3e7fa7`）。**`IHO-S100-PICK-GOVERNANCE`**（`c28243e`）。**`IHO-S100-DATA-LIMITS`**（`21428a1`）。**`IHO-S100-OFFICIAL-PRIORITY`**（`87d73f9`）。**`IHO-S100-LANGUAGE-SELECTION`**（`3803ddb`）。**`IHO-S100-DUAL-FUEL`**（`0e0f6ae`）。**`IHO-S100-PROJECTED-DATA`**（`1ec8048`）。**`IHO-S100-DATASET-OVERLAPS`**（`ad5b844`）。**`IHO-S100-CONTEXT-PARAMETERS`**（`8308478`）。**`IHO-S100-CATALOGUE-REGISTRY`**（`e23f742`）。**`IHO-S100-TIDAL-STREAM-PANEL`**（`7270fc4`）。**`IHO-S100-SUPPORT-FILES`**（`f1626a5`）。**`IHO-S100-DISPLAY-CALIBRATION`**（`09b91e7`）。**`IHO-S100-ALERTS-ROUTE-CHECK`**（`2d2a6b2`）。**`IHO-S100-GRAPHICAL-INDEX`**（`24dcc5f`）。**`IHO-S100-UPDATE-REVIEW`**（`aa0f756`）。**`IHO-S100-UPDATE-STATUS-REPORT`**（`9ef8aba`）。**`IHO-S100-IMO-LEGEND`**（`e79375d`）。**`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
 
 ## 4. 当前文档工作与实现进度
 
@@ -105,14 +105,15 @@
 - **已完成（正式 Closed）：** `IHO-S164-RADAR-OVERLAY-CHART1`（合并交付 `9dd0416` + CI #246 52889776342 双绿；S-164 第 4 章 100% 闭环）。
 - **已完成（正式 Closed）：** `IHO-S164-NAV-HAZARDS-BASIC`（合并交付 `bb33bb4` + CI #247 52897107716 双绿；S-164 第 5 章 100% 闭环）。
 - **已完成（正式 Closed）：** `IHO-S164-INTEROP-PORTRAYAL`（合并交付 `d96705a` + CI #248 52904050450 双绿）。
-- **进行中：** `IHO-S164-DUAL-FUEL-DISPLAY-PICK`（S-164 §9.4–§9.5 双燃料并排显示与统一 Pick Report 只读审计核心与按需检查面板；合同 `docs/dual-fuel-display-pick-contract.md`，CTest `s164_dual_fuel_display_pick` + `viewer_dual_fuel_display_pick`）。
+- **已完成（正式 Closed）：** `IHO-S164-DUAL-FUEL-DISPLAY-PICK`（合并交付 `1cab8e5` + CI #249 52908503287 双绿；S-164 第 9 章 100% 闭环）。
+- **进行中：** `IHO-S164-DISPLAY-PRIORITIES`（S-164 §3.6 & §3.8 绘制优先级、共边线抑制、文字过滤、`QUESMRK1` 兜底与边界显示只读审计核心与按需检查面板；合同 `docs/display-priorities-contract.md`，CTest `s164_display_priorities` + `viewer_display_priorities`）。
 - **不在进行：** WLA Option 3 航线联动；Pick Report `[S-102]`/`[WLA ...]` 格式化；航行记录/报警；WMO S-411/S-412；SECOM 在线下载；Part 16 IC XML；改官方 `catalogues/` XML、单图幅路径或 `mm_to_px`；重开已 Closed 项；发明再下一项 case-id。
 
 ## 5. 安排与未指派项
 
 | 项 | 状态 |
 |----|------|
-| Active | **`IHO-S164-DUAL-FUEL-DISPLAY-PICK`**（本地 `arch-docs` 合同已冻结，交 Eng 合并实现代码+测试后送 Tester 全量审核与 4 场景截图验收） |
+| Active | **`IHO-S164-DISPLAY-PRIORITIES`**（本地 `arch-docs` 合同已冻结，交 Eng 合并实现代码+测试后送 Tester 全量审核与 4 场景截图验收） |
 | 登记的再下一项 | **TBD**（候选：Pick Report `[S-102]`/`[WLA ...]`、航线/报警或 SECOM 在线同步，均未起 case-id） |
 | 交付流程 | 一刀一推 + 截图门禁：Eng 合并实现后交 Tester 一次性审核 + Release CTest + 对比截图 + `APPROVE_PUSH` |
 
@@ -120,7 +121,7 @@
 
 | 项 | 类别 | 说明 |
 |----|------|------|
-| 无阻碍 | **已核实（本快照）** | `IHO-S164-DUAL-FUEL-DISPLAY-PICK` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具 4 场景对比截图）。 |
+| 无阻碍 | **已核实（本快照）** | `IHO-S164-DISPLAY-PRIORITIES` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具 4 场景对比截图）。 |
 
 ## 7. 移交、暂停、回到本团队的规程
 
@@ -1158,6 +1159,17 @@
 - **已核实：** `origin/main` = `d96705acb19a2fd7ec9cd1a8b68b074697ec1686`（`IHO-S164-INTEROP-PORTRAYAL` 正式 Closed，CI #248 [52904050450](https://github.com/MasterLivens/S100/actions/runs/52904050450) 双绿：Ubuntu 13:02:43 195/195 / Windows 13:09:11 190/190）。
 - **本轮产出（本地 `arch-docs`，不推送）：** 依据 Planner BRIEF `/workspace/research/iho-s164-dual-fuel-display-pick/BRIEF.md` 新增 `docs/dual-fuel-display-pick-contract.md`（rev 1，Open）并同步 `docs/testing/iho-ctest-case-ids.md`、`docs/PROJECT_STATUS.md`（同步补录 `IHO-S164-INTEROP-PORTRAYAL` Closed）。
 - **架构冻结：** case-id = `IHO-S164-DUAL-FUEL-DISPLAY-PICK`（与已闭环 `IHO-S164-DUAL-FUEL-TESTING` 共同达成 S-164 第 9 章 §9.3–§9.8 100% 覆盖）；纯 C++17 只读核心 `include/s100/dual_fuel_display_pick.hpp` + `src/core/dual_fuel_display_pick.cpp`（CTest `s164_dual_fuel_display_pick`，强制 Release 生效 `check(...)` 禁 `<cassert>`/`assert(...)`，临时文件用 `std::filesystem::temp_directory_path()`，与既有 `dual_fuel.*`/`dual_fuel_testing.*`/`feature_info_pick.*` 完全正交）实现 S-164 §9.4.1（`DualFuelDisplay`）与 §9.5.1（`DualFuelFeatureInformation`）：`1:45,000` 纯 S-101 vs `1:22,000` S-101/S-57 并排显示常驻旧格式提示、格式分界线与 S-102/S-104/S-124 仅作用于 S-101 侧约束，以及统一 Pick Report 同显 S-57（`DRGARE`/`GB5X01NW.000`）与 S-101（`DredgedArea`/`101AA00X01NW.000`）并明示出处；冻结 `Warning`：`OlderFormatDataDisplayed`、`SideBySideOverlaysOnS101Only`、`MixedFormatPickUnified`。Viewer CTest `viewer_dual_fuel_display_pick`，快捷键 **`Ctrl+Alt+8`**，CLI `--dual-fuel-display-pick` / `--dump-dual-fuel-display-pick`，截图 `dfd_*.png`，环境变量 `S100_VIEWER_DUAL_FUEL_DISPLAY_PICK_OUT_DIR`。不改 `dual_fuel.*`、`dual_fuel_testing.*`、`feature_info_pick.*`、`mm_to_px`、绘制与全部已闭环模块，既有 195 项 CTest 零回归。
+- **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
+- **下一步：** Eng 合并实现 → Tester 审核 + 全量 CTest + 4 场景截图 + `APPROVE_PUSH` → Eng 推送 `main` → Tester 核验双平台 CI 后宣告 Closed。
+- **未决选择：** 再下一项 TBD。
+- **所有权确认：** 原团队继续（MIN YE 授权恢复，2026-12-29）。
+
+### 2026-12-31 13:46（Asia/Shanghai）— `IHO-S164-DUAL-FUEL-DISPLAY-PICK` 正式 Closed + 冻结 `IHO-S164-DISPLAY-PRIORITIES` 合同（一刀一推本地交付）
+
+- **记录人：** SoftwareArchitecture
+- **已核实：** `origin/main` = `1cab8e5c39bea7ab3224819a706e42b25305168f`（`IHO-S164-DUAL-FUEL-DISPLAY-PICK` 正式 Closed，CI #249 [52908503287](https://github.com/MasterLivens/S100/actions/runs/52908503287) 双绿：Ubuntu 13:37:02 197/197 / Windows 13:42:31 192/192；S-164 第 4、5、6、7、9 章 100% 闭环）。
+- **本轮产出（本地 `arch-docs`，不推送）：** 依据 Planner BRIEF `/workspace/research/iho-s164-display-priorities/BRIEF.md` 新增 `docs/display-priorities-contract.md`（rev 1，Open）并同步 `docs/testing/iho-ctest-case-ids.md`、`docs/PROJECT_STATUS.md`（同步补录 `IHO-S164-DUAL-FUEL-DISPLAY-PICK` Closed）。
+- **架构冻结：** case-id = `IHO-S164-DISPLAY-PRIORITIES`；纯 C++17 只读核心 `include/s100/display_priorities.hpp` + `src/core/display_priorities.cpp`（CTest `s164_display_priorities`，强制 Release 生效 `check(...)` 禁 `<cassert>`/`assert(...)`，临时文件用 `std::filesystem::temp_directory_path()`）实现 S-164 §3.6 & §3.8（`101AA002J5X0001.000`）：`drawing_priority`（`0–9`）升序与同优先级 `Surface → Curve → Point` 画家顺序、共边线抑制、`BaseDisplay`/`Standard`/`Other` 文字过滤与遮罩文字 Alt1/Alt2、符号化面边界、`QUESMRK1` 未知符号兜底、非官方/比例尺/超比例尺边界 Alt1/Alt2；冻结 `Warning`：`SamePriorityGeometryTieBreak`、`UnknownSymbolFallbackDisplayed`、`Alternative2OptimizationActive`。Viewer CTest `viewer_display_priorities`，快捷键 **`Ctrl+Alt+9`**，CLI `--display-priorities` / `--dump-display-priorities`，截图 `dpr_*.png`，环境变量 `S100_VIEWER_DISPLAY_PRIORITIES_OUT_DIR`。不改 `mm_to_px`、绘制与全部已闭环模块，既有 197 项 CTest 零回归。
 - **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
 - **下一步：** Eng 合并实现 → Tester 审核 + 全量 CTest + 4 场景截图 + `APPROVE_PUSH` → Eng 推送 `main` → Tester 核验双平台 CI 后宣告 Closed。
 - **未决选择：** 再下一项 TBD。
