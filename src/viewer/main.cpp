@@ -67,6 +67,7 @@
 #include "s100/wla_display_operation.hpp"
 #include "s100/mode_orientation_bars.hpp"
 #include "s100/symbols_redraw_legend.hpp"
+#include "s100/feature_info_pick.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4130,6 +4131,8 @@ int main(int argc, char** argv) {
   bool cli_dump_mode_orientation_bars = false;
   QString cli_symbols_redraw_legend;
   bool cli_dump_symbols_redraw_legend = false;
+  QString cli_feature_info_pick;
+  bool cli_dump_feature_info_pick = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5257,6 +5260,18 @@ int main(int argc, char** argv) {
       cli_dump_symbols_redraw_legend = true;
       continue;
     }
+    if (a == "--feature-info-pick") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --feature-info-pick requires <file>\n");
+        return 2;
+      }
+      cli_feature_info_pick = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-feature-info-pick") {
+      cli_dump_feature_info_pick = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -6340,6 +6355,22 @@ int main(int argc, char** argv) {
   } else if (cli_dump_symbols_redraw_legend) {
     srl_scenario = s100::builtin_s164_symbols_redraw_legend_scenario();
     srl_report = s100::evaluate_symbols_redraw_legend(srl_scenario);
+  }
+  s100::FipScenario fip_scenario;
+  s100::FeatureInfoPickReport fip_report;
+  bool fip_loaded = false;
+  if (!cli_feature_info_pick.isEmpty()) {
+    std::string fip_err;
+    if (!s100::load_feature_info_pick_file(cli_feature_info_pick.toStdString(), fip_scenario, fip_err)) {
+      std::fprintf(stderr, "error: --feature-info-pick '%s': %s\n",
+                   cli_feature_info_pick.toUtf8().constData(), fip_err.c_str());
+      return 2;
+    }
+    fip_report = s100::evaluate_feature_info_pick(fip_scenario);
+    fip_loaded = true;
+  } else if (cli_dump_feature_info_pick) {
+    fip_scenario = s100::builtin_s164_feature_info_pick_scenario();
+    fip_report = s100::evaluate_feature_info_pick(fip_scenario);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -8892,6 +8923,47 @@ int main(int argc, char** argv) {
   }
   srl_panel->setVisible(false);
   split->addWidget(srl_panel);
+
+  auto* fip_panel = new QWidget;
+  fip_panel->setObjectName(QStringLiteral("fip_panel"));
+  fip_panel->setFixedWidth(320);
+  fip_panel->setAutoFillBackground(true);
+  fip_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* fip_layout = new QVBoxLayout(fip_panel);
+  fip_layout->setContentsMargins(6, 6, 6, 6);
+  fip_layout->setSpacing(4);
+  auto* fip_hdr = new QHBoxLayout;
+  auto* fip_title = new QLabel(QStringLiteral("Feature Information (S-164 §4.4)"));
+  fip_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+  auto* fip_close = new QPushButton(QStringLiteral("x"));
+  fip_close->setFixedSize(20, 20);
+  fip_hdr->addWidget(fip_title);
+  fip_hdr->addStretch(1);
+  fip_hdr->addWidget(fip_close);
+  fip_layout->addLayout(fip_hdr);
+  auto* fip_summary = new QLabel(QStringLiteral("Verdict: -"));
+  fip_summary->setWordWrap(true);
+  fip_summary->setStyleSheet(QStringLiteral("font-size: 10px;"));
+  fip_layout->addWidget(fip_summary);
+  auto* fip_scroll = new QScrollArea;
+  fip_scroll->setWidgetResizable(true);
+  fip_scroll->setFrameShape(QFrame::NoFrame);
+  fip_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  fip_scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* fip_container = new QWidget;
+  auto* fip_cards_layout = new QVBoxLayout(fip_container);
+  fip_cards_layout->setContentsMargins(0, 0, 0, 0);
+  fip_cards_layout->setSpacing(6);
+  fip_scroll->setWidget(fip_container);
+  fip_layout->addWidget(fip_scroll, 1);
+  if (QStyle* fip_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    fip_panel->setStyle(fip_fusion);
+    for (QWidget* w : fip_panel->findChildren<QWidget*>()) {
+      w->setStyle(fip_fusion);
+    }
+  }
+  fip_panel->setVisible(false);
+  split->addWidget(fip_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -19537,6 +19609,196 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_srl_split);
                      }
                    });
+  auto style_fip_panel = [&palette_name, fip_panel, fip_scroll, fip_container]() {
+    QString bg = QStringLiteral("#f6f8fa");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#eef2f6");
+    QString fg = QStringLiteral("#1c2430");
+    QString border = QStringLiteral("#cfd8e3");
+    if (palette_name.compare(QStringLiteral("Night"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#101419");
+      card_bg = QStringLiteral("#161c23");
+      tbl_bg = QStringLiteral("#141920");
+      hdr_bg = QStringLiteral("#1e2630");
+      fg = QStringLiteral("#c4cdd8");
+      border = QStringLiteral("#2c3745");
+    } else if (palette_name.compare(QStringLiteral("Dusk"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#242c35");
+      card_bg = QStringLiteral("#2c3642");
+      tbl_bg = QStringLiteral("#28313c");
+      hdr_bg = QStringLiteral("#333f4d");
+      fg = QStringLiteral("#d5dde7");
+      border = QStringLiteral("#455365");
+    }
+    const QString qss = QStringLiteral(
+        "#fip_panel { background-color: %1; color: %5; }"
+        "#fip_panel QLabel { color: %5; background: transparent; }"
+        "#fip_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#fip_panel QScrollArea, #fip_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#fip_panel QFrame#fip_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#fip_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#fip_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    fip_panel->setStyleSheet(qss);
+    QPalette fpal = fip_panel->palette();
+    fpal.setColor(QPalette::Window, QColor(bg));
+    fpal.setColor(QPalette::Base, QColor(tbl_bg));
+    fpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    fpal.setColor(QPalette::Button, QColor(card_bg));
+    fpal.setColor(QPalette::WindowText, QColor(fg));
+    fpal.setColor(QPalette::Text, QColor(fg));
+    fpal.setColor(QPalette::ButtonText, QColor(fg));
+    fip_panel->setPalette(fpal);
+    fip_panel->setAutoFillBackground(true);
+    fip_scroll->setPalette(fpal);
+    fip_scroll->setAutoFillBackground(true);
+    if (fip_scroll->viewport()) {
+      fip_scroll->viewport()->setPalette(fpal);
+      fip_scroll->viewport()->setAutoFillBackground(true);
+    }
+    fip_container->setPalette(fpal);
+    fip_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) fip_panel->setStyle(fusion);
+    for (QWidget* w : fip_panel->findChildren<QWidget*>()) {
+      w->setPalette(fpal);
+      if (fusion) w->setStyle(fusion);
+    }
+  };
+  auto refresh_fip_panel = [&fip_scenario, &fip_report, &fip_loaded, fip_summary, fip_cards_layout, style_fip_panel]() {
+    if (!fip_loaded) {
+      fip_scenario = s100::builtin_s164_feature_info_pick_scenario();
+      fip_report = s100::evaluate_feature_info_pick(fip_scenario);
+      fip_loaded = true;
+    }
+    while (QLayoutItem* item = fip_cards_layout->takeAt(0)) {
+      if (QWidget* w = item->widget()) w->deleteLater();
+      delete item;
+    }
+    const QString vstr = QString::fromLatin1(s100::fip_verdict_name(fip_report.verdict)).toUpper();
+    fip_summary->setText(QStringLiteral("Verdict: %1 | Items:%2 | Hover:%3")
+                             .arg(vstr)
+                             .arg(fip_report.item_count)
+                             .arg(fip_report.hover_check_count));
+    auto* meta_card = new QFrame;
+    meta_card->setObjectName(QStringLiteral("fip_card"));
+    auto* mc_l = new QVBoxLayout(meta_card);
+    mc_l->setContentsMargins(6, 5, 6, 5);
+    mc_l->setSpacing(2);
+    auto* mc_h = new QLabel(QStringLiteral("Pick Audit Summary"));
+    mc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    mc_l->addWidget(mc_h);
+    auto* mc_b = new QLabel(QStringLiteral("MetaNonVis:%1 | TieBreaks:%2\nErr:%3 Wrn:%4")
+                                .arg(fip_report.meta_nonvisual_count)
+                                .arg(fip_report.tie_break_pair_count)
+                                .arg(fip_report.invalid_count)
+                                .arg(fip_report.warning_count));
+    mc_b->setWordWrap(true);
+    mc_b->setStyleSheet(QStringLiteral("font-size: 9px;"));
+    mc_l->addWidget(mc_b);
+    fip_cards_layout->addWidget(meta_card);
+    auto* det_card = new QFrame;
+    det_card->setObjectName(QStringLiteral("fip_card"));
+    auto* dc_l = new QVBoxLayout(det_card);
+    dc_l->setContentsMargins(6, 5, 6, 5);
+    dc_l->setSpacing(3);
+    auto* dc_h = new QLabel(QStringLiteral("Items & Diagnostics"));
+    dc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    dc_l->addWidget(dc_h);
+    auto split_camel = [](const std::string& raw) -> QString {
+      QString out;
+      for (size_t ci = 0; ci < raw.size(); ++ci) {
+        const char ch = raw[ci];
+        if (ci > 0 && ch >= 'A' && ch <= 'Z' &&
+            raw[ci - 1] >= 'a' && raw[ci - 1] <= 'z') {
+          out.append(QLatin1Char(' '));
+        }
+        out.append(QLatin1Char(ch));
+      }
+      out.replace(QLatin1Char('_'), QLatin1Char(' '));
+      return out;
+    };
+    const int max_item_rows = std::min(static_cast<int>(fip_scenario.reported_items.size()), 4);
+    const int max_iss_rows = std::min(static_cast<int>(fip_report.issues.size()), 4);
+    auto* tbl = new QTableWidget(max_item_rows + max_iss_rows, 4);
+    tbl->setHorizontalHeaderLabels(
+        {QStringLiteral("ID"), QStringLiteral("Feature"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setWordWrap(true);
+    tbl->setTextElideMode(Qt::ElideNone);
+    tbl->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    tbl->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+    tbl->setColumnWidth(1, 88);
+    tbl->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    tbl->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    int row = 0;
+    int rows_h = 0;
+    for (int idx = 0; idx < max_item_rows; ++idx) {
+      const auto& it = fip_scenario.reported_items[idx];
+      QString detail = QStringLiteral("P%1 %2")
+                           .arg(it.drawing_priority)
+                           .arg(QString::fromLatin1(s100::fip_geometry_name(it.geometry)));
+      QString st = (it.is_meta_feature && !it.has_visual_symbol) ? QStringLiteral("META") : QStringLiteral("OK");
+      tbl->setItem(row, 0, new QTableWidgetItem(split_camel(it.item_id)));
+      tbl->setItem(row, 1, new QTableWidgetItem(split_camel(it.feature_name)));
+      tbl->setItem(row, 2, new QTableWidgetItem(detail));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 36);
+      rows_h += 36;
+      ++row;
+    }
+    for (int idx = 0; idx < max_iss_rows; ++idx) {
+      const auto& iss = fip_report.issues[idx];
+      const QString st = (iss.severity == s100::FipIssueSeverity::Invalid)
+                             ? QStringLiteral("ERR")
+                             : QStringLiteral("WRN");
+      tbl->setItem(row, 0, new QTableWidgetItem(QStringLiteral("DG")));
+      tbl->setItem(row, 1, new QTableWidgetItem(split_camel(iss.subject)));
+      tbl->setItem(row, 2, new QTableWidgetItem(split_camel(iss.code)));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 44);
+      rows_h += 44;
+      ++row;
+    }
+    tbl->setFixedHeight(24 + rows_h + 10);
+    dc_l->addWidget(tbl);
+    fip_cards_layout->addWidget(det_card);
+    fip_cards_layout->addStretch(1);
+    style_fip_panel();
+  };
+  auto relayout_fip_split = [split, layer_list, fip_panel]() {
+    if (!fip_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->isVisible() ? 260 : 0;
+    const int rw = fip_panel->maximumWidth() < 10000 ? fip_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(fip_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(fip_close, &QPushButton::clicked, fip_panel,
+                   [fip_panel]() { fip_panel->setVisible(false); });
+  auto* fip_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+4")), &win);
+  QObject::connect(fip_shortcut, &QShortcut::activated, fip_panel,
+                   [fip_panel, refresh_fip_panel, relayout_fip_split, split]() {
+                     const bool show = !fip_panel->isVisible();
+                     if (show) refresh_fip_panel();
+                     fip_panel->setVisible(show);
+                     if (show) {
+                       relayout_fip_split();
+                       QTimer::singleShot(0, split, relayout_fip_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -21746,6 +22008,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_symbols_redraw_legend) {
     const std::string dump = s100::format_symbols_redraw_legend_summary(srl_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (fip_loaded && !cli_dump_feature_info_pick) {
+    refresh_fip_panel();
+    fip_panel->setVisible(true);
+    relayout_fip_split();
+    QTimer::singleShot(0, split, relayout_fip_split);
+  }
+  if (cli_dump_feature_info_pick) {
+    const std::string dump = s100::format_feature_info_pick_summary(fip_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
