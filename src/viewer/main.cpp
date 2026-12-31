@@ -70,6 +70,7 @@
 #include "s100/feature_info_pick.hpp"
 #include "s100/radar_overlay_chart1.hpp"
 #include "s100/nav_hazards_basic.hpp"
+#include "s100/interop_portrayal.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4139,6 +4140,8 @@ int main(int argc, char** argv) {
   bool cli_dump_radar_overlay_chart1 = false;
   QString cli_nav_hazards_basic;
   bool cli_dump_nav_hazards_basic = false;
+  QString cli_interop_portrayal;
+  bool cli_dump_interop_portrayal = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5302,6 +5305,18 @@ int main(int argc, char** argv) {
       cli_dump_nav_hazards_basic = true;
       continue;
     }
+    if (a == "--interop-portrayal") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --interop-portrayal requires <file>\n");
+        return 2;
+      }
+      cli_interop_portrayal = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-interop-portrayal") {
+      cli_dump_interop_portrayal = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -6433,6 +6448,22 @@ int main(int argc, char** argv) {
   } else if (cli_dump_nav_hazards_basic) {
     nhb_scenario = s100::builtin_s164_nav_hazards_basic_scenario();
     nhb_report = s100::evaluate_nav_hazards_basic(nhb_scenario);
+  }
+  s100::IopScenario iop_scenario;
+  s100::InteropPortrayalReport iop_report;
+  bool iop_loaded = false;
+  if (!cli_interop_portrayal.isEmpty()) {
+    std::string iop_err;
+    if (!s100::load_interop_portrayal_file(cli_interop_portrayal.toStdString(), iop_scenario, iop_err)) {
+      std::fprintf(stderr, "error: --interop-portrayal '%s': %s\n",
+                   cli_interop_portrayal.toUtf8().constData(), iop_err.c_str());
+      return 2;
+    }
+    iop_report = s100::evaluate_interop_portrayal(iop_scenario);
+    iop_loaded = true;
+  } else if (cli_dump_interop_portrayal) {
+    iop_scenario = s100::builtin_s164_interop_portrayal_scenario();
+    iop_report = s100::evaluate_interop_portrayal(iop_scenario);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -9108,6 +9139,47 @@ int main(int argc, char** argv) {
   }
   nhb_panel->setVisible(false);
   split->addWidget(nhb_panel);
+
+  auto* iop_panel = new QWidget;
+  iop_panel->setObjectName(QStringLiteral("iop_panel"));
+  iop_panel->setFixedWidth(320);
+  iop_panel->setAutoFillBackground(true);
+  iop_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* iop_layout = new QVBoxLayout(iop_panel);
+  iop_layout->setContentsMargins(6, 6, 6, 6);
+  iop_layout->setSpacing(4);
+  auto* iop_hdr = new QHBoxLayout;
+  auto* iop_title = new QLabel(QStringLiteral("Interop Portrayal (S-164 §3.7)"));
+  iop_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+  auto* iop_close = new QPushButton(QStringLiteral("x"));
+  iop_close->setFixedSize(20, 20);
+  iop_hdr->addWidget(iop_title);
+  iop_hdr->addStretch(1);
+  iop_hdr->addWidget(iop_close);
+  iop_layout->addLayout(iop_hdr);
+  auto* iop_summary = new QLabel(QStringLiteral("Verdict: -"));
+  iop_summary->setWordWrap(true);
+  iop_summary->setStyleSheet(QStringLiteral("font-size: 10px;"));
+  iop_layout->addWidget(iop_summary);
+  auto* iop_scroll = new QScrollArea;
+  iop_scroll->setWidgetResizable(true);
+  iop_scroll->setFrameShape(QFrame::NoFrame);
+  iop_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  iop_scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* iop_container = new QWidget;
+  auto* iop_cards_layout = new QVBoxLayout(iop_container);
+  iop_cards_layout->setContentsMargins(0, 0, 0, 0);
+  iop_cards_layout->setSpacing(6);
+  iop_scroll->setWidget(iop_container);
+  iop_layout->addWidget(iop_scroll, 1);
+  if (QStyle* iop_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    iop_panel->setStyle(iop_fusion);
+    for (QWidget* w : iop_panel->findChildren<QWidget*>()) {
+      w->setStyle(iop_fusion);
+    }
+  }
+  iop_panel->setVisible(false);
+  split->addWidget(iop_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -20328,6 +20400,201 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_nhb_split);
                      }
                    });
+
+  auto style_iop_panel = [&palette_name, iop_panel, iop_scroll, iop_container]() {
+    QString bg = QStringLiteral("#f6f8fa");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#eef2f6");
+    QString fg = QStringLiteral("#1c2430");
+    QString border = QStringLiteral("#cfd8e3");
+    if (palette_name.compare(QStringLiteral("Night"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#101419");
+      card_bg = QStringLiteral("#161c23");
+      tbl_bg = QStringLiteral("#141920");
+      hdr_bg = QStringLiteral("#1e2630");
+      fg = QStringLiteral("#c4cdd8");
+      border = QStringLiteral("#2c3745");
+    } else if (palette_name.compare(QStringLiteral("Dusk"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#242c35");
+      card_bg = QStringLiteral("#2c3642");
+      tbl_bg = QStringLiteral("#28313c");
+      hdr_bg = QStringLiteral("#333f4d");
+      fg = QStringLiteral("#d5dde7");
+      border = QStringLiteral("#455365");
+    }
+    const QString qss = QStringLiteral(
+        "#iop_panel { background-color: %1; color: %5; }"
+        "#iop_panel QLabel { color: %5; background: transparent; }"
+        "#iop_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#iop_panel QScrollArea, #iop_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#iop_panel QFrame#iop_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#iop_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#iop_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    iop_panel->setStyleSheet(qss);
+    QPalette ipal = iop_panel->palette();
+    ipal.setColor(QPalette::Window, QColor(bg));
+    ipal.setColor(QPalette::Base, QColor(tbl_bg));
+    ipal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    ipal.setColor(QPalette::Button, QColor(card_bg));
+    ipal.setColor(QPalette::WindowText, QColor(fg));
+    ipal.setColor(QPalette::Text, QColor(fg));
+    ipal.setColor(QPalette::ButtonText, QColor(fg));
+    iop_panel->setPalette(ipal);
+    iop_panel->setAutoFillBackground(true);
+    iop_scroll->setPalette(ipal);
+    iop_scroll->setAutoFillBackground(true);
+    if (iop_scroll->viewport()) {
+      iop_scroll->viewport()->setPalette(ipal);
+      iop_scroll->viewport()->setAutoFillBackground(true);
+    }
+    iop_container->setPalette(ipal);
+    iop_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) iop_panel->setStyle(fusion);
+    for (QWidget* w : iop_panel->findChildren<QWidget*>()) {
+      w->setPalette(ipal);
+      if (fusion) w->setStyle(fusion);
+    }
+  };
+  auto refresh_iop_panel = [&iop_scenario, &iop_report, &iop_loaded, iop_summary, iop_cards_layout, style_iop_panel]() {
+    if (!iop_loaded) {
+      iop_scenario = s100::builtin_s164_interop_portrayal_scenario();
+      iop_report = s100::evaluate_interop_portrayal(iop_scenario);
+      iop_loaded = true;
+    }
+    while (QLayoutItem* item = iop_cards_layout->takeAt(0)) {
+      if (QWidget* w = item->widget()) w->deleteLater();
+      delete item;
+    }
+    const QString vstr = QString::fromLatin1(s100::iop_verdict_name(iop_report.verdict)).toUpper();
+    iop_summary->setText(QStringLiteral("Verdict: %1 | IC:%2 Prt:%3 L2:%4")
+                             .arg(vstr)
+                             .arg(iop_report.install_check_count)
+                             .arg(iop_report.portrayal_check_count)
+                             .arg(iop_report.level2_active_count));
+    auto* meta_card = new QFrame;
+    meta_card->setObjectName(QStringLiteral("iop_card"));
+    auto* mc_l = new QVBoxLayout(meta_card);
+    mc_l->setContentsMargins(6, 5, 6, 5);
+    mc_l->setSpacing(2);
+    auto* mc_h = new QLabel(QStringLiteral("Interoperability Summary"));
+    mc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    mc_l->addWidget(mc_h);
+    auto* mc_b = new QLabel(QStringLiteral("CorruptRej:%1 | Trans:%2\nErr:%3 Wrn:%4")
+                                .arg(iop_report.corrupt_rejected_count)
+                                .arg(iop_report.transition_count)
+                                .arg(iop_report.invalid_count)
+                                .arg(iop_report.warning_count));
+    mc_b->setWordWrap(true);
+    mc_b->setStyleSheet(QStringLiteral("font-size: 9px;"));
+    mc_l->addWidget(mc_b);
+    iop_cards_layout->addWidget(meta_card);
+    auto* det_card = new QFrame;
+    det_card->setObjectName(QStringLiteral("iop_card"));
+    auto* dc_l = new QVBoxLayout(det_card);
+    dc_l->setContentsMargins(6, 5, 6, 5);
+    dc_l->setSpacing(3);
+    auto* dc_h = new QLabel(QStringLiteral("Checks & Diagnostics"));
+    dc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    dc_l->addWidget(dc_h);
+    auto split_camel = [](const std::string& raw) -> QString {
+      QString out;
+      for (size_t ci = 0; ci < raw.size(); ++ci) {
+        const char ch = raw[ci];
+        if (ci > 0 && ch >= 'A' && ch <= 'Z' &&
+            raw[ci - 1] >= 'a' && raw[ci - 1] <= 'z') {
+          out.append(QLatin1Char(' '));
+        }
+        out.append(QLatin1Char(ch));
+      }
+      out.replace(QLatin1Char('_'), QLatin1Char(' '));
+      return out;
+    };
+    const int max_p_rows = std::min(static_cast<int>(iop_scenario.portrayal_checks.size()), 4);
+    const int max_iss_rows = std::min(static_cast<int>(iop_report.issues.size()), 4);
+    auto* tbl = new QTableWidget(max_p_rows + max_iss_rows, 4);
+    tbl->setHorizontalHeaderLabels(
+        {QStringLiteral("Cat"), QStringLiteral("Target"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setWordWrap(true);
+    tbl->setTextElideMode(Qt::ElideNone);
+    tbl->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    tbl->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+    tbl->setColumnWidth(1, 88);
+    tbl->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    tbl->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    int row = 0;
+    int rows_h = 0;
+    for (int idx = 0; idx < max_p_rows; ++idx) {
+      const auto& pc = iop_scenario.portrayal_checks[idx];
+      const QString lvl = QStringLiteral("L%1").arg(pc.active_level);
+      const QString det = pc.observed_substitution_applied
+                              ? QStringLiteral("Interleave + Subst")
+                              : QStringLiteral("Interleave only");
+      const QString st = pc.active_level == 2
+                             ? (pc.level2_notice_shown ? QStringLiteral("NTF") : QStringLiteral("ERR"))
+                             : QStringLiteral("OK");
+      tbl->setItem(row, 0, new QTableWidgetItem(lvl));
+      tbl->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(pc.combination_id)));
+      tbl->setItem(row, 2, new QTableWidgetItem(det));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 36);
+      rows_h += 36;
+      ++row;
+    }
+    for (int idx = 0; idx < max_iss_rows; ++idx) {
+      const auto& iss = iop_report.issues[idx];
+      const QString st = (iss.severity == s100::IopIssueSeverity::Invalid)
+                             ? QStringLiteral("ERR")
+                             : QStringLiteral("WRN");
+      tbl->setItem(row, 0, new QTableWidgetItem(QStringLiteral("DG")));
+      tbl->setItem(row, 1, new QTableWidgetItem(split_camel(iss.subject)));
+      tbl->setItem(row, 2, new QTableWidgetItem(split_camel(iss.code)));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 44);
+      rows_h += 44;
+      ++row;
+    }
+    tbl->setFixedHeight(24 + rows_h + 10);
+    dc_l->addWidget(tbl);
+    iop_cards_layout->addWidget(det_card);
+    iop_cards_layout->addStretch(1);
+    style_iop_panel();
+  };
+  auto relayout_iop_split = [split, layer_list, iop_panel]() {
+    if (!iop_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->isVisible() ? 260 : 0;
+    const int rw = iop_panel->maximumWidth() < 10000 ? iop_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(iop_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(iop_close, &QPushButton::clicked, iop_panel,
+                   [iop_panel]() { iop_panel->setVisible(false); });
+  auto* iop_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+7")), &win);
+  QObject::connect(iop_shortcut, &QShortcut::activated, iop_panel,
+                   [iop_panel, refresh_iop_panel, relayout_iop_split, split]() {
+                     const bool show = !iop_panel->isVisible();
+                     if (show) refresh_iop_panel();
+                     iop_panel->setVisible(show);
+                     if (show) {
+                       relayout_iop_split();
+                       QTimer::singleShot(0, split, relayout_iop_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -22582,6 +22849,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_nav_hazards_basic) {
     const std::string dump = s100::format_nav_hazards_basic_summary(nhb_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (iop_loaded && !cli_dump_interop_portrayal) {
+    refresh_iop_panel();
+    iop_panel->setVisible(true);
+    relayout_iop_split();
+    QTimer::singleShot(0, split, relayout_iop_split);
+  }
+  if (cli_dump_interop_portrayal) {
+    const std::string dump = s100::format_interop_portrayal_summary(iop_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
