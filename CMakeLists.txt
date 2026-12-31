@@ -139,6 +139,7 @@ add_library(s100_core
   src/core/enc_viewing_groups.cpp
   src/core/data_services_status.cpp
   src/core/multi_provider_permits.cpp
+  src/core/manual_updates_audit.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -538,6 +539,9 @@ add_test(NAME s164_data_services_status COMMAND $<TARGET_FILE:s164_data_services
 add_executable(s164_multi_provider_permits_tests tests/test_multi_provider_permits.cpp)
 target_link_libraries(s164_multi_provider_permits_tests PRIVATE s100_core)
 add_test(NAME s164_multi_provider_permits COMMAND $<TARGET_FILE:s164_multi_provider_permits_tests>)
+add_executable(s164_manual_updates_audit_tests tests/test_manual_updates_audit.cpp)
+target_link_libraries(s164_manual_updates_audit_tests PRIVATE s100_core)
+add_test(NAME s164_manual_updates_audit COMMAND $<TARGET_FILE:s164_manual_updates_audit_tests>)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -1284,6 +1288,13 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_multi_provider_permits
     COMMAND $<TARGET_FILE:s100_viewer_multi_provider_permits_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_multi_provider_permits PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
+    TIMEOUT 120)
+  add_executable(s100_viewer_manual_updates_audit_tests tests/test_viewer_manual_updates_audit.cpp)
+  target_link_libraries(s100_viewer_manual_updates_audit_tests PRIVATE Qt6::Widgets)
+  add_test(NAME viewer_manual_updates_audit
+    COMMAND $<TARGET_FILE:s100_viewer_manual_updates_audit_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_manual_updates_audit PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare

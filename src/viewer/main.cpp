@@ -78,6 +78,7 @@
 #include "s100/enc_viewing_groups.hpp"
 #include "s100/data_services_status.hpp"
 #include "s100/multi_provider_permits.hpp"
+#include "s100/manual_updates_audit.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4163,6 +4164,8 @@ int main(int argc, char** argv) {
   bool cli_dump_data_services_status = false;
   QString cli_multi_provider_permits;
   bool cli_dump_multi_provider_permits = false;
+  QString cli_manual_updates_audit;
+  bool cli_dump_manual_updates_audit = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5420,6 +5423,18 @@ int main(int argc, char** argv) {
     }
     if (a == "--dump-multi-provider-permits") {
       cli_dump_multi_provider_permits = true;
+      continue;
+    }
+    if (a == "--manual-updates-audit") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --manual-updates-audit requires <file>\n");
+        return 2;
+      }
+      cli_manual_updates_audit = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-manual-updates-audit") {
+      cli_dump_manual_updates_audit = true;
       continue;
     }
     if (a == "--update-review") {
@@ -6697,6 +6712,26 @@ int main(int argc, char** argv) {
   } else if (cli_dump_multi_provider_permits) {
     mpp_scenario = s100::builtin_s164_multi_provider_permits_scenario();
     mpp_report = s100::evaluate_multi_provider_permits(mpp_scenario);
+  }
+  s100::MuaScenario mua_scenario;
+  s100::ManualUpdatesAuditReport mua_report;
+  bool mua_loaded = false;
+  if (!cli_manual_updates_audit.isEmpty()) {
+    if (cli_manual_updates_audit == QStringLiteral("builtin")) {
+      mua_scenario = s100::builtin_s164_manual_updates_scenario();
+    } else {
+      std::string mua_err;
+      if (!s100::load_manual_updates_audit_file(cli_manual_updates_audit.toStdString(), mua_scenario, mua_err)) {
+        std::fprintf(stderr, "error: --manual-updates-audit '%s': %s\n",
+                     cli_manual_updates_audit.toUtf8().constData(), mua_err.c_str());
+        return 2;
+      }
+    }
+    mua_report = s100::evaluate_manual_updates_audit(mua_scenario);
+    mua_loaded = true;
+  } else if (cli_dump_manual_updates_audit) {
+    mua_scenario = s100::builtin_s164_manual_updates_scenario();
+    mua_report = s100::evaluate_manual_updates_audit(mua_scenario);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -9700,6 +9735,84 @@ int main(int argc, char** argv) {
   }
   mpp_panel->setVisible(false);
   split->addWidget(mpp_panel);
+
+  auto* mua_panel = new QWidget;
+  mua_panel->setObjectName(QStringLiteral("mua_panel"));
+  mua_panel->setFixedWidth(320);
+  mua_panel->setAutoFillBackground(true);
+  mua_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* mua_layout = new QVBoxLayout(mua_panel);
+  mua_layout->setContentsMargins(6, 6, 6, 6);
+  mua_layout->setSpacing(4);
+  auto* mua_hdr = new QHBoxLayout;
+  auto* mua_title = new QLabel(QStringLiteral("Manual Updates (S-164 §2.4)"));
+  mua_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+  auto* mua_close = new QPushButton(QStringLiteral("x"));
+  mua_close->setFixedSize(20, 20);
+  mua_hdr->addWidget(mua_title);
+  mua_hdr->addStretch(1);
+  mua_hdr->addWidget(mua_close);
+  mua_layout->addLayout(mua_hdr);
+  auto* mua_verdict_lbl = new QLabel;
+  mua_verdict_lbl->setStyleSheet(QStringLiteral("font-size: 9px;"));
+  mua_verdict_lbl->setWordWrap(true);
+  mua_layout->addWidget(mua_verdict_lbl);
+  auto* mua_summary_box = new QFrame;
+  mua_summary_box->setObjectName(QStringLiteral("mua_summary_box"));
+  mua_summary_box->setFrameShape(QFrame::StyledPanel);
+  auto* mua_sum_lay = new QVBoxLayout(mua_summary_box);
+  mua_sum_lay->setContentsMargins(6, 4, 6, 4);
+  mua_sum_lay->setSpacing(2);
+  auto* mua_sum_hdr = new QLabel(QStringLiteral("Manual Updates Summary"));
+  mua_sum_hdr->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 9px;"));
+  auto* mua_sum_line1 = new QLabel;
+  mua_sum_line1->setStyleSheet(QStringLiteral("font-size: 8px;"));
+  mua_sum_line1->setWordWrap(true);
+  auto* mua_sum_line2 = new QLabel;
+  mua_sum_line2->setStyleSheet(QStringLiteral("font-size: 8px;"));
+  mua_sum_line2->setWordWrap(true);
+  mua_sum_lay->addWidget(mua_sum_hdr);
+  mua_sum_lay->addWidget(mua_sum_line1);
+  mua_sum_lay->addWidget(mua_sum_line2);
+  mua_layout->addWidget(mua_summary_box);
+  auto* mua_tbl_box = new QFrame;
+  mua_tbl_box->setObjectName(QStringLiteral("mua_tbl_box"));
+  mua_tbl_box->setFrameShape(QFrame::StyledPanel);
+  auto* mua_tbl_lay = new QVBoxLayout(mua_tbl_box);
+  mua_tbl_lay->setContentsMargins(6, 4, 6, 4);
+  mua_tbl_lay->setSpacing(3);
+  auto* mua_tbl_hdr = new QLabel(QStringLiteral("Checks & Diagnostics"));
+  mua_tbl_hdr->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 9px;"));
+  mua_tbl_lay->addWidget(mua_tbl_hdr);
+  auto* mua_table = new QTableWidget(0, 4);
+  mua_table->setObjectName(QStringLiteral("mua_table"));
+  mua_table->setHorizontalHeaderLabels({QStringLiteral("Cat"), QStringLiteral("Target"), QStringLiteral("Detail"), QStringLiteral("St")});
+  mua_table->verticalHeader()->setVisible(false);
+  mua_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  mua_table->setSelectionMode(QAbstractItemView::NoSelection);
+  mua_table->setFocusPolicy(Qt::NoFocus);
+  mua_table->setWordWrap(true);
+  mua_table->setTextElideMode(Qt::ElideNone);
+  mua_table->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  mua_table->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  mua_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
+  mua_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+  mua_table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+  mua_table->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Fixed);
+  mua_table->setColumnWidth(0, 34);
+  mua_table->setColumnWidth(1, 88);
+  mua_table->setColumnWidth(3, 38);
+  mua_tbl_lay->addWidget(mua_table);
+  mua_layout->addWidget(mua_tbl_box);
+  mua_layout->addStretch(1);
+  if (auto* st = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    mua_panel->setStyle(st);
+    for (auto* w : mua_panel->findChildren<QWidget*>()) {
+      w->setStyle(st);
+    }
+  }
+  mua_panel->setVisible(false);
+  split->addWidget(mua_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -22608,6 +22721,152 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_mpp_split);
                      }
                    });
+
+  auto refresh_mua_panel = [mua_panel, mua_title, mua_close, mua_verdict_lbl,
+                            mua_summary_box, mua_sum_hdr, mua_sum_line1, mua_sum_line2,
+                            mua_tbl_box, mua_tbl_hdr, mua_table, &palette_name,
+                            &mua_scenario, &mua_report, &mua_loaded]() {
+    if (!mua_loaded) {
+      mua_scenario = s100::builtin_s164_manual_updates_scenario();
+      mua_report = s100::evaluate_manual_updates_audit(mua_scenario);
+      mua_loaded = true;
+    }
+    const QString pal_name = palette_name;
+    const bool is_night = (pal_name == QStringLiteral("Night"));
+    const bool is_dusk = (pal_name == QStringLiteral("Dusk"));
+    const QColor bg = is_night ? QColor(18, 22, 28) : (is_dusk ? QColor(42, 50, 62) : QColor(246, 248, 250));
+    const QColor card_bg = is_night ? QColor(24, 30, 38) : (is_dusk ? QColor(50, 59, 73) : QColor(255, 255, 255));
+    const QColor hdr_bg = is_night ? QColor(30, 38, 48) : (is_dusk ? QColor(60, 71, 88) : QColor(232, 236, 240));
+    const QColor fg = is_night ? QColor(220, 228, 238) : (is_dusk ? QColor(230, 236, 244) : QColor(24, 30, 38));
+    const QColor bd = is_night ? QColor(55, 68, 84) : (is_dusk ? QColor(85, 98, 118) : QColor(200, 208, 218));
+    QPalette qpal = mua_panel->palette();
+    qpal.setColor(QPalette::Window, bg);
+    qpal.setColor(QPalette::Base, card_bg);
+    qpal.setColor(QPalette::AlternateBase, card_bg);
+    qpal.setColor(QPalette::WindowText, fg);
+    qpal.setColor(QPalette::Text, fg);
+    qpal.setColor(QPalette::Button, hdr_bg);
+    qpal.setColor(QPalette::ButtonText, fg);
+    mua_panel->setPalette(qpal);
+    for (auto* w : mua_panel->findChildren<QWidget*>()) w->setPalette(qpal);
+    const QString qss = QStringLiteral(
+        "QWidget#mua_panel { background-color: %1; color: %2; }"
+        "QFrame#mua_summary_box, QFrame#mua_tbl_box { background-color: %3; border: 1px solid %4; border-radius: 3px; }"
+        "QLabel { color: %2; background: transparent; }"
+        "QPushButton { background-color: %5; color: %2; border: 1px solid %4; border-radius: 2px; font-size: 9px; }"
+        "QTableWidget#mua_table { background-color: %3; color: %2; gridline-color: %4; border: 1px solid %4; font-size: 8px; }"
+        "QHeaderView::section { background-color: %5; color: %2; border: 1px solid %4; padding: 2px; font-size: 8px; }")
+        .arg(bg.name(), fg.name(), card_bg.name(), bd.name(), hdr_bg.name());
+    mua_panel->setStyleSheet(qss);
+    (void)mua_title; (void)mua_close; (void)mua_summary_box; (void)mua_sum_hdr; (void)mua_tbl_box; (void)mua_tbl_hdr;
+
+    const QString v_txt = QString::fromLatin1(s100::mua_verdict_name(mua_report.verdict)).toUpper();
+    mua_verdict_lbl->setText(QStringLiteral("Verdict: %1 | Ent:%2 Ret:%3")
+                                 .arg(v_txt)
+                                 .arg(mua_report.entry_check_count)
+                                 .arg(mua_report.retention_check_count));
+    mua_sum_line1->setText(QStringLiteral("DateHid:%1 Ret90d:%2 Arch:%3")
+                               .arg(mua_report.date_gated_hidden_count)
+                               .arg(mua_report.retained_removed_count)
+                               .arg(mua_report.archived_post_retention_count));
+    mua_sum_line2->setText(QStringLiteral("Err:%1 Wrn:%2")
+                               .arg(mua_report.invalid_count)
+                               .arg(mua_report.warning_count));
+
+    auto split_camel = [](const std::string& s) -> QString {
+      std::string out;
+      for (std::size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '_') { out.push_back(' '); continue; }
+        if (i > 0 && std::isupper(static_cast<unsigned char>(s[i])) &&
+            std::islower(static_cast<unsigned char>(s[i - 1]))) {
+          out.push_back(' ');
+        }
+        out.push_back(s[i]);
+      }
+      return QString::fromStdString(out);
+    };
+
+    struct Row { QString cat; QString target; QString detail; QString st; };
+    std::vector<Row> rows;
+    int shown_entries = 0;
+    for (const auto& e : mua_scenario.entry_checks) {
+      if (shown_entries >= 3) break;
+      if (!e.has_effective_window && e.operation == s100::MuaOperation::Insert &&
+          mua_scenario.entry_checks.size() > 3) {
+        continue;
+      }
+      const char* op_short = (e.operation == s100::MuaOperation::Insert) ? "INS" :
+                             (e.operation == s100::MuaOperation::Modify) ? "MOD" :
+                             (e.operation == s100::MuaOperation::Move) ? "MOV" : "DEL";
+      QString det = e.has_effective_window
+                        ? QStringLiteral("%1 (%2)").arg(split_camel(e.feature_label), QString::fromStdString(e.viewing_date_iso))
+                        : split_camel(e.feature_label);
+      QString st = e.observed_visible ? QStringLiteral("VIS") : QStringLiteral("HID");
+      rows.push_back({QString::fromLatin1(op_short), QString::fromStdString(e.check_id), det, st});
+      ++shown_entries;
+    }
+    int shown_ret = 0;
+    for (const auto& r : mua_scenario.retention_checks) {
+      if (shown_ret >= 2) break;
+      QString det = QStringLiteral("%1 %2d").arg(split_camel(r.feature_label)).arg(r.days_since_removal);
+      QString st = r.retained_for_review ? QStringLiteral("RTN") : QStringLiteral("ARC");
+      rows.push_back({QStringLiteral("RET"), QString::fromStdString(r.check_id), det, st});
+      ++shown_ret;
+    }
+    for (const auto& iss : mua_report.issues) {
+      if (rows.size() >= 8) break;
+      QString st = (iss.severity == s100::MuaIssueSeverity::Invalid) ? QStringLiteral("ERR") : QStringLiteral("WRN");
+      rows.push_back({QStringLiteral("DG"), QString::fromStdString(iss.subject), split_camel(iss.code), st});
+    }
+
+    mua_table->setRowCount(static_cast<int>(rows.size()));
+    for (int r = 0; r < static_cast<int>(rows.size()); ++r) {
+      auto* c0 = new QTableWidgetItem(rows[r].cat);
+      auto* c1 = new QTableWidgetItem(rows[r].target);
+      auto* c2 = new QTableWidgetItem(rows[r].detail);
+      auto* c3 = new QTableWidgetItem(rows[r].st);
+      c0->setForeground(fg); c1->setForeground(fg); c2->setForeground(fg); c3->setForeground(fg);
+      mua_table->setItem(r, 0, c0);
+      mua_table->setItem(r, 1, c1);
+      mua_table->setItem(r, 2, c2);
+      mua_table->setItem(r, 3, c3);
+    }
+    mua_table->resizeRowsToContents();
+    int total_h = mua_table->horizontalHeader()->height() + 4;
+    for (int r = 0; r < mua_table->rowCount(); ++r) {
+      total_h += std::max(22, mua_table->rowHeight(r) + 2);
+      mua_table->setRowHeight(r, std::max(22, mua_table->rowHeight(r) + 2));
+    }
+    mua_table->setFixedHeight(std::min(total_h, 500));
+  };
+  auto relayout_mua_split = [split, mua_panel]() {
+    if (!mua_panel->isVisible()) return;
+    const int tot = std::max(1280, split->width());
+    const int rw = mua_panel->width();
+    const int lw = std::min(260, std::max(180, split->widget(0)->width()));
+    const int cw = std::max(300, tot - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (sizes.size() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(mua_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(mua_close, &QPushButton::clicked, mua_panel,
+                   [mua_panel]() { mua_panel->setVisible(false); });
+  auto* mua_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Alt+E")), &win);
+  QObject::connect(mua_shortcut, &QShortcut::activated, mua_panel,
+                   [mua_panel, refresh_mua_panel, relayout_mua_split, split]() {
+                     const bool show = !mua_panel->isVisible();
+                     if (show) refresh_mua_panel();
+                     mua_panel->setVisible(show);
+                     if (show) {
+                       relayout_mua_split();
+                       QTimer::singleShot(0, split, relayout_mua_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -24982,6 +25241,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_multi_provider_permits) {
     const std::string dump = s100::format_multi_provider_permits_summary(mpp_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (mua_loaded && !cli_dump_manual_updates_audit) {
+    refresh_mua_panel();
+    mua_panel->setVisible(true);
+    relayout_mua_split();
+    QTimer::singleShot(0, split, relayout_mua_split);
+  }
+  if (cli_dump_manual_updates_audit) {
+    const std::string dump = s100::format_manual_updates_audit_summary(mua_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
