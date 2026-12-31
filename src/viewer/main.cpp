@@ -71,6 +71,7 @@
 #include "s100/radar_overlay_chart1.hpp"
 #include "s100/nav_hazards_basic.hpp"
 #include "s100/interop_portrayal.hpp"
+#include "s100/dual_fuel_display_pick.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4142,6 +4143,8 @@ int main(int argc, char** argv) {
   bool cli_dump_nav_hazards_basic = false;
   QString cli_interop_portrayal;
   bool cli_dump_interop_portrayal = false;
+  QString cli_dual_fuel_display_pick;
+  bool cli_dump_dual_fuel_display_pick = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5317,6 +5320,18 @@ int main(int argc, char** argv) {
       cli_dump_interop_portrayal = true;
       continue;
     }
+    if (a == "--dual-fuel-display-pick") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --dual-fuel-display-pick requires <file>\n");
+        return 2;
+      }
+      cli_dual_fuel_display_pick = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-dual-fuel-display-pick") {
+      cli_dump_dual_fuel_display_pick = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -6464,6 +6479,22 @@ int main(int argc, char** argv) {
   } else if (cli_dump_interop_portrayal) {
     iop_scenario = s100::builtin_s164_interop_portrayal_scenario();
     iop_report = s100::evaluate_interop_portrayal(iop_scenario);
+  }
+  s100::DfdScenario dfd_scenario;
+  s100::DualFuelDisplayPickReport dfd_report;
+  bool dfd_loaded = false;
+  if (!cli_dual_fuel_display_pick.isEmpty()) {
+    std::string dfd_err;
+    if (!s100::load_dual_fuel_display_pick_file(cli_dual_fuel_display_pick.toStdString(), dfd_scenario, dfd_err)) {
+      std::fprintf(stderr, "error: --dual-fuel-display-pick '%s': %s\n",
+                   cli_dual_fuel_display_pick.toUtf8().constData(), dfd_err.c_str());
+      return 2;
+    }
+    dfd_report = s100::evaluate_dual_fuel_display_pick(dfd_scenario);
+    dfd_loaded = true;
+  } else if (cli_dump_dual_fuel_display_pick) {
+    dfd_scenario = s100::builtin_s164_dual_fuel_display_pick_scenario();
+    dfd_report = s100::evaluate_dual_fuel_display_pick(dfd_scenario);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -9180,6 +9211,47 @@ int main(int argc, char** argv) {
   }
   iop_panel->setVisible(false);
   split->addWidget(iop_panel);
+
+  auto* dfd_panel = new QWidget;
+  dfd_panel->setObjectName(QStringLiteral("dfd_panel"));
+  dfd_panel->setFixedWidth(320);
+  dfd_panel->setAutoFillBackground(true);
+  dfd_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* dfd_layout = new QVBoxLayout(dfd_panel);
+  dfd_layout->setContentsMargins(6, 6, 6, 6);
+  dfd_layout->setSpacing(4);
+  auto* dfd_hdr = new QHBoxLayout;
+  auto* dfd_title = new QLabel(QStringLiteral("Dual Fuel Display & Pick (S-164 §9.4–§9.5)"));
+  dfd_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+  auto* dfd_close = new QPushButton(QStringLiteral("x"));
+  dfd_close->setFixedSize(20, 20);
+  dfd_hdr->addWidget(dfd_title);
+  dfd_hdr->addStretch(1);
+  dfd_hdr->addWidget(dfd_close);
+  dfd_layout->addLayout(dfd_hdr);
+  auto* dfd_summary = new QLabel(QStringLiteral("Verdict: -"));
+  dfd_summary->setWordWrap(true);
+  dfd_summary->setStyleSheet(QStringLiteral("font-size: 10px;"));
+  dfd_layout->addWidget(dfd_summary);
+  auto* dfd_scroll = new QScrollArea;
+  dfd_scroll->setWidgetResizable(true);
+  dfd_scroll->setFrameShape(QFrame::NoFrame);
+  dfd_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  dfd_scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* dfd_container = new QWidget;
+  auto* dfd_cards_layout = new QVBoxLayout(dfd_container);
+  dfd_cards_layout->setContentsMargins(0, 0, 0, 0);
+  dfd_cards_layout->setSpacing(6);
+  dfd_scroll->setWidget(dfd_container);
+  dfd_layout->addWidget(dfd_scroll, 1);
+  if (QStyle* dfd_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    dfd_panel->setStyle(dfd_fusion);
+    for (QWidget* w : dfd_panel->findChildren<QWidget*>()) {
+      w->setStyle(dfd_fusion);
+    }
+  }
+  dfd_panel->setVisible(false);
+  split->addWidget(dfd_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -20595,6 +20667,212 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_iop_split);
                      }
                    });
+
+  auto style_dfd_panel = [&palette_name, dfd_panel, dfd_scroll, dfd_container]() {
+    QString bg = QStringLiteral("#f6f8fa");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#eef2f6");
+    QString fg = QStringLiteral("#1c2430");
+    QString border = QStringLiteral("#cfd8e3");
+    if (palette_name.compare(QStringLiteral("Night"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#101419");
+      card_bg = QStringLiteral("#161c23");
+      tbl_bg = QStringLiteral("#141920");
+      hdr_bg = QStringLiteral("#1e2630");
+      fg = QStringLiteral("#c4cdd8");
+      border = QStringLiteral("#2c3745");
+    } else if (palette_name.compare(QStringLiteral("Dusk"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#242c35");
+      card_bg = QStringLiteral("#2c3642");
+      tbl_bg = QStringLiteral("#28313c");
+      hdr_bg = QStringLiteral("#333f4d");
+      fg = QStringLiteral("#d5dde7");
+      border = QStringLiteral("#455365");
+    }
+    const QString qss = QStringLiteral(
+        "#dfd_panel { background-color: %1; color: %5; }"
+        "#dfd_panel QLabel { color: %5; background: transparent; }"
+        "#dfd_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#dfd_panel QScrollArea, #dfd_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#dfd_panel QFrame#dfd_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#dfd_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#dfd_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    dfd_panel->setStyleSheet(qss);
+    QPalette dpal = dfd_panel->palette();
+    dpal.setColor(QPalette::Window, QColor(bg));
+    dpal.setColor(QPalette::Base, QColor(tbl_bg));
+    dpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    dpal.setColor(QPalette::Button, QColor(card_bg));
+    dpal.setColor(QPalette::WindowText, QColor(fg));
+    dpal.setColor(QPalette::Text, QColor(fg));
+    dpal.setColor(QPalette::ButtonText, QColor(fg));
+    dfd_panel->setPalette(dpal);
+    dfd_panel->setAutoFillBackground(true);
+    dfd_scroll->setPalette(dpal);
+    dfd_scroll->setAutoFillBackground(true);
+    if (dfd_scroll->viewport()) {
+      dfd_scroll->viewport()->setPalette(dpal);
+      dfd_scroll->viewport()->setAutoFillBackground(true);
+    }
+    dfd_container->setPalette(dpal);
+    dfd_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) dfd_panel->setStyle(fusion);
+    for (QWidget* w : dfd_panel->findChildren<QWidget*>()) {
+      w->setPalette(dpal);
+      if (fusion) w->setStyle(fusion);
+    }
+  };
+  auto refresh_dfd_panel = [&dfd_scenario, &dfd_report, &dfd_loaded, dfd_summary, dfd_cards_layout, style_dfd_panel]() {
+    if (!dfd_loaded) {
+      dfd_scenario = s100::builtin_s164_dual_fuel_display_pick_scenario();
+      dfd_report = s100::evaluate_dual_fuel_display_pick(dfd_scenario);
+      dfd_loaded = true;
+    }
+    while (QLayoutItem* item = dfd_cards_layout->takeAt(0)) {
+      if (QWidget* w = item->widget()) w->deleteLater();
+      delete item;
+    }
+    const QString vstr = QString::fromLatin1(s100::dfd_verdict_name(dfd_report.verdict)).toUpper();
+    dfd_summary->setText(QStringLiteral("Verdict: %1 | Disp:%2 Pick:%3 Side:%4")
+                             .arg(vstr)
+                             .arg(dfd_report.display_check_count)
+                             .arg(dfd_report.pick_check_count)
+                             .arg(dfd_report.side_by_side_count));
+    auto* meta_card = new QFrame;
+    meta_card->setObjectName(QStringLiteral("dfd_card"));
+    auto* mc_l = new QVBoxLayout(meta_card);
+    mc_l->setContentsMargins(6, 5, 6, 5);
+    mc_l->setSpacing(2);
+    auto* mc_h = new QLabel(QStringLiteral("Dual Fuel Display & Pick Summary"));
+    mc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    mc_l->addWidget(mc_h);
+    auto* mc_b = new QLabel(QStringLiteral("UnifiedMixedPick:%1\nErr:%2 Wrn:%3")
+                                .arg(dfd_report.unified_mixed_pick_count)
+                                .arg(dfd_report.invalid_count)
+                                .arg(dfd_report.warning_count));
+    mc_b->setWordWrap(true);
+    mc_b->setStyleSheet(QStringLiteral("font-size: 9px;"));
+    mc_l->addWidget(mc_b);
+    dfd_cards_layout->addWidget(meta_card);
+    auto* det_card = new QFrame;
+    det_card->setObjectName(QStringLiteral("dfd_card"));
+    auto* dc_l = new QVBoxLayout(det_card);
+    dc_l->setContentsMargins(6, 5, 6, 5);
+    dc_l->setSpacing(3);
+    auto* dc_h = new QLabel(QStringLiteral("Checks & Diagnostics"));
+    dc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    dc_l->addWidget(dc_h);
+    auto split_camel = [](const std::string& raw) -> QString {
+      QString out;
+      for (size_t ci = 0; ci < raw.size(); ++ci) {
+        const char ch = raw[ci];
+        if (ci > 0 && ch >= 'A' && ch <= 'Z' &&
+            raw[ci - 1] >= 'a' && raw[ci - 1] <= 'z') {
+          out.append(QLatin1Char(' '));
+        }
+        out.append(QLatin1Char(ch));
+      }
+      out.replace(QLatin1Char('_'), QLatin1Char(' '));
+      return out;
+    };
+    const int max_d_rows = std::min(static_cast<int>(dfd_scenario.display_checks.size()), 2);
+    const int max_p_rows = std::min(static_cast<int>(dfd_scenario.pick_checks.size()), 2);
+    const int max_iss_rows = std::min(static_cast<int>(dfd_report.issues.size()), 4);
+    auto* tbl = new QTableWidget(max_d_rows + max_p_rows + max_iss_rows, 4);
+    tbl->setHorizontalHeaderLabels(
+        {QStringLiteral("Cat"), QStringLiteral("Target"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setWordWrap(true);
+    tbl->setTextElideMode(Qt::ElideNone);
+    tbl->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    tbl->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+    tbl->setColumnWidth(1, 88);
+    tbl->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    tbl->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    int row = 0;
+    int rows_h = 0;
+    for (int idx = 0; idx < max_d_rows; ++idx) {
+      const auto& dc = dfd_scenario.display_checks[idx];
+      const QString det = dc.s57_portrayed
+                              ? QStringLiteral("1:%1 S101+S57").arg(dc.display_scale_den)
+                              : QStringLiteral("1:%1 S101 only").arg(dc.display_scale_den);
+      const QString st = (dc.s57_portrayed && dc.older_format_notice_shown && dc.format_boundary_shown)
+                             ? QStringLiteral("DF")
+                             : QStringLiteral("OK");
+      tbl->setItem(row, 0, new QTableWidgetItem(QStringLiteral("DP")));
+      tbl->setItem(row, 1, new QTableWidgetItem(split_camel(dc.check_id)));
+      tbl->setItem(row, 2, new QTableWidgetItem(det));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 36);
+      rows_h += 36;
+      ++row;
+    }
+    for (int idx = 0; idx < max_p_rows; ++idx) {
+      const auto& pc = dfd_scenario.pick_checks[idx];
+      const QString det = QStringLiteral("1:%1 Entries:%2").arg(pc.display_scale_den).arg(pc.entries.size());
+      const QString st = pc.unified_display ? QStringLiteral("UNI") : QStringLiteral("ERR");
+      tbl->setItem(row, 0, new QTableWidgetItem(QStringLiteral("PK")));
+      tbl->setItem(row, 1, new QTableWidgetItem(split_camel(pc.check_id)));
+      tbl->setItem(row, 2, new QTableWidgetItem(det));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 36);
+      rows_h += 36;
+      ++row;
+    }
+    for (int idx = 0; idx < max_iss_rows; ++idx) {
+      const auto& iss = dfd_report.issues[idx];
+      const QString st = (iss.severity == s100::DfdIssueSeverity::Invalid)
+                             ? QStringLiteral("ERR")
+                             : QStringLiteral("WRN");
+      tbl->setItem(row, 0, new QTableWidgetItem(QStringLiteral("DG")));
+      tbl->setItem(row, 1, new QTableWidgetItem(split_camel(iss.subject)));
+      tbl->setItem(row, 2, new QTableWidgetItem(split_camel(iss.code)));
+      tbl->setItem(row, 3, new QTableWidgetItem(st));
+      tbl->setRowHeight(row, 44);
+      rows_h += 44;
+      ++row;
+    }
+    tbl->setFixedHeight(24 + rows_h + 10);
+    dc_l->addWidget(tbl);
+    dfd_cards_layout->addWidget(det_card);
+    dfd_cards_layout->addStretch(1);
+    style_dfd_panel();
+  };
+  auto relayout_dfd_split = [split, layer_list, dfd_panel]() {
+    if (!dfd_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->isVisible() ? 260 : 0;
+    const int rw = dfd_panel->maximumWidth() < 10000 ? dfd_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(dfd_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(dfd_close, &QPushButton::clicked, dfd_panel,
+                   [dfd_panel]() { dfd_panel->setVisible(false); });
+  auto* dfd_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+8")), &win);
+  QObject::connect(dfd_shortcut, &QShortcut::activated, dfd_panel,
+                   [dfd_panel, refresh_dfd_panel, relayout_dfd_split, split]() {
+                     const bool show = !dfd_panel->isVisible();
+                     if (show) refresh_dfd_panel();
+                     dfd_panel->setVisible(show);
+                     if (show) {
+                       relayout_dfd_split();
+                       QTimer::singleShot(0, split, relayout_dfd_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -22864,6 +23142,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_interop_portrayal) {
     const std::string dump = s100::format_interop_portrayal_summary(iop_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (dfd_loaded && !cli_dump_dual_fuel_display_pick) {
+    refresh_dfd_panel();
+    dfd_panel->setVisible(true);
+    relayout_dfd_split();
+    QTimer::singleShot(0, split, relayout_dfd_split);
+  }
+  if (cli_dump_dual_fuel_display_pick) {
+    const std::string dump = s100::format_dual_fuel_display_pick_summary(dfd_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
