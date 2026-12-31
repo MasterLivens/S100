@@ -81,6 +81,7 @@
 #include "s100/manual_updates_audit.hpp"
 #include "s100/senc_permit_lifecycle.hpp"
 #include "s100/catalogue_loading_audit.hpp"
+#include "s100/unencrypted_dataset_updates.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4172,6 +4173,8 @@ int main(int argc, char** argv) {
   bool cli_dump_senc_permit_lifecycle = false;
   QString cli_catalogue_loading_audit;
   bool cli_dump_catalogue_loading_audit = false;
+  QString cli_unencrypted_dataset_updates;
+  bool cli_dump_unencrypted_dataset_updates = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5465,6 +5468,18 @@ int main(int argc, char** argv) {
     }
     if (a == "--dump-catalogue-loading-audit") {
       cli_dump_catalogue_loading_audit = true;
+      continue;
+    }
+    if (a == "--unencrypted-dataset-updates") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --unencrypted-dataset-updates requires <file>\n");
+        return 2;
+      }
+      cli_unencrypted_dataset_updates = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-unencrypted-dataset-updates") {
+      cli_dump_unencrypted_dataset_updates = true;
       continue;
     }
     if (a == "--update-review") {
@@ -6802,6 +6817,26 @@ int main(int argc, char** argv) {
   } else if (cli_dump_catalogue_loading_audit) {
     cla_scenario = s100::builtin_s164_catalogue_loading_scenario();
     cla_report = s100::evaluate_catalogue_loading_audit(cla_scenario);
+  }
+  s100::UduScenario udu_scenario;
+  s100::UnencryptedDatasetUpdatesReport udu_report;
+  bool udu_loaded = false;
+  if (!cli_unencrypted_dataset_updates.isEmpty()) {
+    if (cli_unencrypted_dataset_updates == QStringLiteral("builtin")) {
+      udu_scenario = s100::builtin_s164_unencrypted_dataset_updates_scenario();
+    } else {
+      std::string udu_err;
+      if (!s100::load_unencrypted_dataset_updates_file(cli_unencrypted_dataset_updates.toStdString(), udu_scenario, udu_err)) {
+        std::fprintf(stderr, "error: --unencrypted-dataset-updates '%s': %s\n",
+                     cli_unencrypted_dataset_updates.toUtf8().constData(), udu_err.c_str());
+        return 2;
+      }
+    }
+    udu_report = s100::evaluate_unencrypted_dataset_updates(udu_scenario);
+    udu_loaded = true;
+  } else if (cli_dump_unencrypted_dataset_updates) {
+    udu_scenario = s100::builtin_s164_unencrypted_dataset_updates_scenario();
+    udu_report = s100::evaluate_unencrypted_dataset_updates(udu_scenario);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -10039,6 +10074,84 @@ int main(int argc, char** argv) {
   }
   cla_panel->setVisible(false);
   split->addWidget(cla_panel);
+
+  auto* udu_panel = new QWidget;
+  udu_panel->setObjectName(QStringLiteral("udu_panel"));
+  udu_panel->setFixedWidth(320);
+  udu_panel->setAutoFillBackground(true);
+  udu_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* udu_layout = new QVBoxLayout(udu_panel);
+  udu_layout->setContentsMargins(6, 6, 6, 6);
+  udu_layout->setSpacing(4);
+  auto* udu_hdr = new QHBoxLayout;
+  auto* udu_title = new QLabel(QStringLiteral("Unencrypted Updates (S-164 §2.2–§2.3)"));
+  udu_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 9px;"));
+  auto* udu_close = new QPushButton(QStringLiteral("x"));
+  udu_close->setFixedSize(20, 20);
+  udu_hdr->addWidget(udu_title);
+  udu_hdr->addStretch(1);
+  udu_hdr->addWidget(udu_close);
+  udu_layout->addLayout(udu_hdr);
+  auto* udu_verdict_lbl = new QLabel;
+  udu_verdict_lbl->setStyleSheet(QStringLiteral("font-size: 9px;"));
+  udu_verdict_lbl->setWordWrap(true);
+  udu_layout->addWidget(udu_verdict_lbl);
+  auto* udu_summary_box = new QFrame;
+  udu_summary_box->setObjectName(QStringLiteral("udu_summary_box"));
+  udu_summary_box->setFrameShape(QFrame::StyledPanel);
+  auto* udu_sum_lay = new QVBoxLayout(udu_summary_box);
+  udu_sum_lay->setContentsMargins(6, 4, 6, 4);
+  udu_sum_lay->setSpacing(2);
+  auto* udu_sum_hdr = new QLabel(QStringLiteral("Dataset & Updates Summary"));
+  udu_sum_hdr->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 9px;"));
+  auto* udu_sum_line1 = new QLabel;
+  udu_sum_line1->setStyleSheet(QStringLiteral("font-size: 8px;"));
+  udu_sum_line1->setWordWrap(true);
+  auto* udu_sum_line2 = new QLabel;
+  udu_sum_line2->setStyleSheet(QStringLiteral("font-size: 8px;"));
+  udu_sum_line2->setWordWrap(true);
+  udu_sum_lay->addWidget(udu_sum_hdr);
+  udu_sum_lay->addWidget(udu_sum_line1);
+  udu_sum_lay->addWidget(udu_sum_line2);
+  udu_layout->addWidget(udu_summary_box);
+  auto* udu_tbl_box = new QFrame;
+  udu_tbl_box->setObjectName(QStringLiteral("udu_tbl_box"));
+  udu_tbl_box->setFrameShape(QFrame::StyledPanel);
+  auto* udu_tbl_lay = new QVBoxLayout(udu_tbl_box);
+  udu_tbl_lay->setContentsMargins(6, 4, 6, 4);
+  udu_tbl_lay->setSpacing(3);
+  auto* udu_tbl_hdr = new QLabel(QStringLiteral("Checks & Diagnostics"));
+  udu_tbl_hdr->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 9px;"));
+  udu_tbl_lay->addWidget(udu_tbl_hdr);
+  auto* udu_table = new QTableWidget(0, 4);
+  udu_table->setObjectName(QStringLiteral("udu_table"));
+  udu_table->setHorizontalHeaderLabels({QStringLiteral("Cat"), QStringLiteral("Target"), QStringLiteral("Detail"), QStringLiteral("St")});
+  udu_table->verticalHeader()->setVisible(false);
+  udu_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  udu_table->setSelectionMode(QAbstractItemView::NoSelection);
+  udu_table->setFocusPolicy(Qt::NoFocus);
+  udu_table->setWordWrap(true);
+  udu_table->setTextElideMode(Qt::ElideNone);
+  udu_table->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  udu_table->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  udu_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
+  udu_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+  udu_table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+  udu_table->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Fixed);
+  udu_table->setColumnWidth(0, 34);
+  udu_table->setColumnWidth(1, 88);
+  udu_table->setColumnWidth(3, 38);
+  udu_tbl_lay->addWidget(udu_table);
+  udu_layout->addWidget(udu_tbl_box);
+  udu_layout->addStretch(1);
+  if (auto* st = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    udu_panel->setStyle(st);
+    for (auto* w : udu_panel->findChildren<QWidget*>()) {
+      w->setStyle(st);
+    }
+  }
+  udu_panel->setVisible(false);
+  split->addWidget(udu_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -23391,6 +23504,150 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_cla_split);
                      }
                    });
+
+  auto refresh_udu_panel = [udu_panel, udu_title, udu_close, udu_verdict_lbl,
+                            udu_summary_box, udu_sum_hdr, udu_sum_line1, udu_sum_line2,
+                            udu_tbl_box, udu_tbl_hdr, udu_table, &palette_name,
+                            &udu_scenario, &udu_report, &udu_loaded]() {
+    if (!udu_loaded) {
+      udu_scenario = s100::builtin_s164_unencrypted_dataset_updates_scenario();
+      udu_report = s100::evaluate_unencrypted_dataset_updates(udu_scenario);
+      udu_loaded = true;
+    }
+    const QString pal_name = palette_name;
+    const bool is_night = (pal_name == QStringLiteral("Night"));
+    const bool is_dusk = (pal_name == QStringLiteral("Dusk"));
+    const QColor bg = is_night ? QColor(18, 22, 28) : (is_dusk ? QColor(42, 50, 62) : QColor(246, 248, 250));
+    const QColor card_bg = is_night ? QColor(24, 30, 38) : (is_dusk ? QColor(50, 59, 73) : QColor(255, 255, 255));
+    const QColor hdr_bg = is_night ? QColor(30, 38, 48) : (is_dusk ? QColor(60, 71, 88) : QColor(232, 236, 240));
+    const QColor fg = is_night ? QColor(220, 228, 238) : (is_dusk ? QColor(230, 236, 244) : QColor(24, 30, 38));
+    const QColor bd = is_night ? QColor(55, 68, 84) : (is_dusk ? QColor(85, 98, 118) : QColor(200, 208, 218));
+    QPalette qpal = udu_panel->palette();
+    qpal.setColor(QPalette::Window, bg);
+    qpal.setColor(QPalette::Base, card_bg);
+    qpal.setColor(QPalette::AlternateBase, card_bg);
+    qpal.setColor(QPalette::WindowText, fg);
+    qpal.setColor(QPalette::Text, fg);
+    qpal.setColor(QPalette::Button, hdr_bg);
+    qpal.setColor(QPalette::ButtonText, fg);
+    udu_panel->setPalette(qpal);
+    for (auto* w : udu_panel->findChildren<QWidget*>()) w->setPalette(qpal);
+    const QString qss = QStringLiteral(
+        "QWidget#udu_panel { background-color: %1; color: %2; }"
+        "QFrame#udu_summary_box, QFrame#udu_tbl_box { background-color: %3; border: 1px solid %4; border-radius: 3px; }"
+        "QLabel { color: %2; background: transparent; }"
+        "QPushButton { background-color: %5; color: %2; border: 1px solid %4; border-radius: 2px; font-size: 9px; }"
+        "QTableWidget#udu_table { background-color: %3; color: %2; gridline-color: %4; border: 1px solid %4; font-size: 8px; }"
+        "QHeaderView::section { background-color: %5; color: %2; border: 1px solid %4; padding: 2px; font-size: 8px; }")
+        .arg(bg.name(), fg.name(), card_bg.name(), bd.name(), hdr_bg.name());
+    udu_panel->setStyleSheet(qss);
+    (void)udu_title; (void)udu_close; (void)udu_summary_box; (void)udu_sum_hdr; (void)udu_tbl_box; (void)udu_tbl_hdr;
+
+    const QString v_txt = QString::fromLatin1(s100::udu_verdict_name(udu_report.verdict)).toUpper();
+    udu_verdict_lbl->setText(QStringLiteral("Verdict: %1 | Ld:%2 Up:%3 Mr:%4")
+                                 .arg(v_txt)
+                                 .arg(udu_report.load_check_count)
+                                 .arg(udu_report.update_check_count)
+                                 .arg(udu_report.rejection_check_count));
+    udu_sum_line1->setText(QStringLiteral("Rej:%1 Outdated:%2 ManAnn:%3")
+                               .arg(udu_report.corrupt_or_rejected_count)
+                               .arg(udu_report.permanent_outdated_active_count)
+                               .arg(udu_report.manual_rejection_annotated_count));
+    udu_sum_line2->setText(QStringLiteral("Err:%1 Wrn:%2")
+                               .arg(udu_report.invalid_count)
+                               .arg(udu_report.warning_count));
+
+    auto split_camel = [](const std::string& s) -> QString {
+      std::string out;
+      for (std::size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '_') { out.push_back(' '); continue; }
+        if (i > 0 && std::isupper(static_cast<unsigned char>(s[i])) &&
+            std::islower(static_cast<unsigned char>(s[i - 1]))) {
+          out.push_back(' ');
+        }
+        out.push_back(s[i]);
+      }
+      return QString::fromStdString(out);
+    };
+
+    struct Row { QString cat; QString target; QString detail; QString st; };
+    std::vector<Row> rows;
+    if (!udu_scenario.load_checks.empty()) {
+      const auto& c = udu_scenario.load_checks.back();
+      rows.push_back({QStringLiteral("LD"), QString::fromStdString(c.check_id),
+                      split_camel(s100::udu_load_action_name(c.action)),
+                      c.action == s100::UduLoadAction::CorruptData ? QStringLiteral("BLK") : QStringLiteral("OK")});
+    }
+    int shown_up = 0;
+    for (const auto& u : udu_scenario.update_checks) {
+      if (shown_up >= 3) break;
+      if (u.kind == s100::UduUpdateKind::CorruptUpdate || u.kind == s100::UduUpdateKind::Sequential ||
+          u.kind == s100::UduUpdateKind::InvalidSequence) {
+        QString st = (u.kind == s100::UduUpdateKind::Sequential) ? QStringLiteral("OK") : QStringLiteral("WRN");
+        rows.push_back({QStringLiteral("UP"), QString::fromStdString(u.check_id),
+                        split_camel(s100::udu_update_kind_name(u.kind)), st});
+        ++shown_up;
+      }
+    }
+    if (!udu_scenario.rejection_checks.empty()) {
+      const auto& m = udu_scenario.rejection_checks[0];
+      rows.push_back({QStringLiteral("MR"), QString::fromStdString(m.check_id),
+                      split_camel(m.feature_label), QStringLiteral("ANN")});
+    }
+    for (const auto& iss : udu_report.issues) {
+      if (rows.size() >= 8) break;
+      QString st = (iss.severity == s100::UduIssueSeverity::Invalid) ? QStringLiteral("ERR") : QStringLiteral("WRN");
+      rows.push_back({QStringLiteral("DG"), QString::fromStdString(iss.subject), split_camel(iss.code), st});
+    }
+
+    udu_table->setRowCount(static_cast<int>(rows.size()));
+    for (int r = 0; r < static_cast<int>(rows.size()); ++r) {
+      auto* c0 = new QTableWidgetItem(rows[r].cat);
+      auto* c1 = new QTableWidgetItem(rows[r].target);
+      auto* c2 = new QTableWidgetItem(rows[r].detail);
+      auto* c3 = new QTableWidgetItem(rows[r].st);
+      c0->setForeground(fg); c1->setForeground(fg); c2->setForeground(fg); c3->setForeground(fg);
+      udu_table->setItem(r, 0, c0);
+      udu_table->setItem(r, 1, c1);
+      udu_table->setItem(r, 2, c2);
+      udu_table->setItem(r, 3, c3);
+    }
+    udu_table->resizeRowsToContents();
+    int total_h = udu_table->horizontalHeader()->height() + 4;
+    for (int r = 0; r < udu_table->rowCount(); ++r) {
+      total_h += std::max(22, udu_table->rowHeight(r) + 2);
+      udu_table->setRowHeight(r, std::max(22, udu_table->rowHeight(r) + 2));
+    }
+    udu_table->setFixedHeight(std::min(total_h, 500));
+  };
+  auto relayout_udu_split = [split, udu_panel]() {
+    if (!udu_panel->isVisible()) return;
+    const int tot = std::max(1280, split->width());
+    const int rw = udu_panel->width();
+    const int lw = std::min(260, std::max(180, split->widget(0)->width()));
+    const int cw = std::max(300, tot - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (sizes.size() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(udu_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(udu_close, &QPushButton::clicked, udu_panel,
+                   [udu_panel]() { udu_panel->setVisible(false); });
+  auto* udu_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Alt+H")), &win);
+  QObject::connect(udu_shortcut, &QShortcut::activated, udu_panel,
+                   [udu_panel, refresh_udu_panel, relayout_udu_split, split]() {
+                     const bool show = !udu_panel->isVisible();
+                     if (show) refresh_udu_panel();
+                     udu_panel->setVisible(show);
+                     if (show) {
+                       relayout_udu_split();
+                       QTimer::singleShot(0, split, relayout_udu_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -25810,6 +26067,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_catalogue_loading_audit) {
     const std::string dump = s100::format_catalogue_loading_audit_summary(cla_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (udu_loaded && !cli_dump_unencrypted_dataset_updates) {
+    refresh_udu_panel();
+    udu_panel->setVisible(true);
+    relayout_udu_split();
+    QTimer::singleShot(0, split, relayout_udu_split);
+  }
+  if (cli_dump_unencrypted_dataset_updates) {
+    const std::string dump = s100::format_unencrypted_dataset_updates_summary(udu_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
