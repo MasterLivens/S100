@@ -68,6 +68,7 @@
 #include "s100/mode_orientation_bars.hpp"
 #include "s100/symbols_redraw_legend.hpp"
 #include "s100/feature_info_pick.hpp"
+#include "s100/radar_overlay_chart1.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4133,6 +4134,8 @@ int main(int argc, char** argv) {
   bool cli_dump_symbols_redraw_legend = false;
   QString cli_feature_info_pick;
   bool cli_dump_feature_info_pick = false;
+  QString cli_radar_overlay_chart1;
+  bool cli_dump_radar_overlay_chart1 = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5272,6 +5275,18 @@ int main(int argc, char** argv) {
       cli_dump_feature_info_pick = true;
       continue;
     }
+    if (a == "--radar-overlay-chart1") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --radar-overlay-chart1 requires <file>\n");
+        return 2;
+      }
+      cli_radar_overlay_chart1 = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-radar-overlay-chart1") {
+      cli_dump_radar_overlay_chart1 = true;
+      continue;
+    }
     if (a == "--update-review") {
       cli_ur_enabled = true;
       continue;
@@ -6371,6 +6386,22 @@ int main(int argc, char** argv) {
   } else if (cli_dump_feature_info_pick) {
     fip_scenario = s100::builtin_s164_feature_info_pick_scenario();
     fip_report = s100::evaluate_feature_info_pick(fip_scenario);
+  }
+  s100::RocScenario roc_scenario;
+  s100::RadarOverlayChart1Report roc_report;
+  bool roc_loaded = false;
+  if (!cli_radar_overlay_chart1.isEmpty()) {
+    std::string roc_err;
+    if (!s100::load_radar_overlay_chart1_file(cli_radar_overlay_chart1.toStdString(), roc_scenario, roc_err)) {
+      std::fprintf(stderr, "error: --radar-overlay-chart1 '%s': %s\n",
+                   cli_radar_overlay_chart1.toUtf8().constData(), roc_err.c_str());
+      return 2;
+    }
+    roc_report = s100::evaluate_radar_overlay_chart1(roc_scenario);
+    roc_loaded = true;
+  } else if (cli_dump_radar_overlay_chart1) {
+    roc_scenario = s100::builtin_s164_radar_overlay_chart1_scenario();
+    roc_report = s100::evaluate_radar_overlay_chart1(roc_scenario);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -8964,6 +8995,47 @@ int main(int argc, char** argv) {
   }
   fip_panel->setVisible(false);
   split->addWidget(fip_panel);
+
+  auto* roc_panel = new QWidget;
+  roc_panel->setObjectName(QStringLiteral("roc_panel"));
+  roc_panel->setFixedWidth(320);
+  roc_panel->setAutoFillBackground(true);
+  roc_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* roc_layout = new QVBoxLayout(roc_panel);
+  roc_layout->setContentsMargins(6, 6, 6, 6);
+  roc_layout->setSpacing(4);
+  auto* roc_hdr = new QHBoxLayout;
+  auto* roc_title = new QLabel(QStringLiteral("Radar Overlay & Chart 1 (S-164 §4.5, §4.9.1)"));
+  roc_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+  auto* roc_close = new QPushButton(QStringLiteral("x"));
+  roc_close->setFixedSize(20, 20);
+  roc_hdr->addWidget(roc_title);
+  roc_hdr->addStretch(1);
+  roc_hdr->addWidget(roc_close);
+  roc_layout->addLayout(roc_hdr);
+  auto* roc_summary = new QLabel(QStringLiteral("Verdict: -"));
+  roc_summary->setWordWrap(true);
+  roc_summary->setStyleSheet(QStringLiteral("font-size: 10px;"));
+  roc_layout->addWidget(roc_summary);
+  auto* roc_scroll = new QScrollArea;
+  roc_scroll->setWidgetResizable(true);
+  roc_scroll->setFrameShape(QFrame::NoFrame);
+  roc_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  roc_scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  auto* roc_container = new QWidget;
+  auto* roc_cards_layout = new QVBoxLayout(roc_container);
+  roc_cards_layout->setContentsMargins(0, 0, 0, 0);
+  roc_cards_layout->setSpacing(6);
+  roc_scroll->setWidget(roc_container);
+  roc_layout->addWidget(roc_scroll, 1);
+  if (QStyle* roc_fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    roc_panel->setStyle(roc_fusion);
+    for (QWidget* w : roc_panel->findChildren<QWidget*>()) {
+      w->setStyle(roc_fusion);
+    }
+  }
+  roc_panel->setVisible(false);
+  split->addWidget(roc_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -19799,6 +19871,197 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_fip_split);
                      }
                    });
+  auto style_roc_panel = [&palette_name, roc_panel, roc_scroll, roc_container]() {
+    QString bg = QStringLiteral("#f6f8fa");
+    QString card_bg = QStringLiteral("#ffffff");
+    QString tbl_bg = QStringLiteral("#ffffff");
+    QString hdr_bg = QStringLiteral("#eef2f6");
+    QString fg = QStringLiteral("#1c2430");
+    QString border = QStringLiteral("#cfd8e3");
+    if (palette_name.compare(QStringLiteral("Night"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#101419");
+      card_bg = QStringLiteral("#161c23");
+      tbl_bg = QStringLiteral("#141920");
+      hdr_bg = QStringLiteral("#1e2630");
+      fg = QStringLiteral("#c4cdd8");
+      border = QStringLiteral("#2c3745");
+    } else if (palette_name.compare(QStringLiteral("Dusk"), Qt::CaseInsensitive) == 0) {
+      bg = QStringLiteral("#242c35");
+      card_bg = QStringLiteral("#2c3642");
+      tbl_bg = QStringLiteral("#28313c");
+      hdr_bg = QStringLiteral("#333f4d");
+      fg = QStringLiteral("#d5dde7");
+      border = QStringLiteral("#455365");
+    }
+    const QString qss = QStringLiteral(
+        "#roc_panel { background-color: %1; color: %5; }"
+        "#roc_panel QLabel { color: %5; background: transparent; }"
+        "#roc_panel QPushButton { background-color: %2; color: %5; border: 1px solid %6; }"
+        "#roc_panel QScrollArea, #roc_panel QScrollArea > QWidget > QWidget { background-color: %1; }"
+        "#roc_panel QFrame#roc_card { background-color: %2; border: 1px solid %6; border-radius: 3px; }"
+        "#roc_panel QTableWidget { background-color: %3; color: %5; gridline-color: %6; border: 1px solid %6; font-size: 9px; }"
+        "#roc_panel QHeaderView::section { background-color: %4; color: %5; border: 1px solid %6; padding: 2px; font-size: 9px; }")
+        .arg(bg, card_bg, tbl_bg, hdr_bg, fg, border);
+    roc_panel->setStyleSheet(qss);
+    QPalette rpal = roc_panel->palette();
+    rpal.setColor(QPalette::Window, QColor(bg));
+    rpal.setColor(QPalette::Base, QColor(tbl_bg));
+    rpal.setColor(QPalette::AlternateBase, QColor(card_bg));
+    rpal.setColor(QPalette::Button, QColor(card_bg));
+    rpal.setColor(QPalette::WindowText, QColor(fg));
+    rpal.setColor(QPalette::Text, QColor(fg));
+    rpal.setColor(QPalette::ButtonText, QColor(fg));
+    roc_panel->setPalette(rpal);
+    roc_panel->setAutoFillBackground(true);
+    roc_scroll->setPalette(rpal);
+    roc_scroll->setAutoFillBackground(true);
+    if (roc_scroll->viewport()) {
+      roc_scroll->viewport()->setPalette(rpal);
+      roc_scroll->viewport()->setAutoFillBackground(true);
+    }
+    roc_container->setPalette(rpal);
+    roc_container->setAutoFillBackground(true);
+    QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"));
+    if (fusion) roc_panel->setStyle(fusion);
+    for (QWidget* w : roc_panel->findChildren<QWidget*>()) {
+      w->setPalette(rpal);
+      if (fusion) w->setStyle(fusion);
+    }
+  };
+  auto refresh_roc_panel = [&roc_scenario, &roc_report, &roc_loaded, roc_summary, roc_cards_layout, style_roc_panel]() {
+    if (!roc_loaded) {
+      roc_scenario = s100::builtin_s164_radar_overlay_chart1_scenario();
+      roc_report = s100::evaluate_radar_overlay_chart1(roc_scenario);
+      roc_loaded = true;
+    }
+    while (QLayoutItem* item = roc_cards_layout->takeAt(0)) {
+      if (QWidget* w = item->widget()) w->deleteLater();
+      delete item;
+    }
+    const QString vstr = QString::fromLatin1(s100::roc_verdict_name(roc_report.verdict)).toUpper();
+    roc_summary->setText(QStringLiteral("Verdict: %1 | Radar:%2 Plots:%3 Qry:%4")
+                             .arg(vstr)
+                             .arg(roc_report.radar_check_count)
+                             .arg(roc_report.plot_check_count)
+                             .arg(roc_report.interrogation_count));
+    auto* meta_card = new QFrame;
+    meta_card->setObjectName(QStringLiteral("roc_card"));
+    auto* mc_l = new QVBoxLayout(meta_card);
+    mc_l->setContentsMargins(6, 5, 6, 5);
+    mc_l->setSpacing(2);
+    auto* mc_h = new QLabel(QStringLiteral("Radar & Chart 1 Summary"));
+    mc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    mc_l->addWidget(mc_h);
+    auto* mc_b = new QLabel(QStringLiteral("Overrides:%1 | Noise:%2\nErr:%3 Wrn:%4")
+                                .arg(roc_report.plot_override_count)
+                                .arg(roc_scenario.high_radar_echo_noise ? QStringLiteral("High") : QStringLiteral("Norm"))
+                                .arg(roc_report.invalid_count)
+                                .arg(roc_report.warning_count));
+    mc_b->setWordWrap(true);
+    mc_b->setStyleSheet(QStringLiteral("font-size: 9px;"));
+    mc_l->addWidget(mc_b);
+    roc_cards_layout->addWidget(meta_card);
+    auto* det_card = new QFrame;
+    det_card->setObjectName(QStringLiteral("roc_card"));
+    auto* dc_l = new QVBoxLayout(det_card);
+    dc_l->setContentsMargins(6, 5, 6, 5);
+    dc_l->setSpacing(3);
+    auto* dc_h = new QLabel(QStringLiteral("Checks & Diagnostics"));
+    dc_h->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 10px;"));
+    dc_l->addWidget(dc_h);
+    auto split_camel = [](const std::string& raw) -> QString {
+      QString out;
+      for (size_t ci = 0; ci < raw.size(); ++ci) {
+        const char ch = raw[ci];
+        if (ci > 0 && ch >= 'A' && ch <= 'Z' &&
+            raw[ci - 1] >= 'a' && raw[ci - 1] <= 'z') {
+          out.append(QLatin1Char(' '));
+        }
+        out.append(QLatin1Char(ch));
+      }
+      out.replace(QLatin1Char('_'), QLatin1Char(' '));
+      return out;
+    };
+    struct RowItem { QString col0; QString col1; QString col2; QString col3; int h; };
+    std::vector<RowItem> rows;
+    for (int i = 0; i < std::min(static_cast<int>(roc_scenario.radar_checks.size()), 2); ++i) {
+      const auto& rc = roc_scenario.radar_checks[i];
+      rows.push_back({QStringLiteral("RAD"), split_camel(rc.feature_name),
+                      QStringLiteral("%1 %2").arg(QString::fromLatin1(s100::roc_radar_priority_name(rc.observed_priority)), QString::fromStdString(rc.palette)),
+                      QStringLiteral("OK"), 36});
+    }
+    for (int i = 0; i < std::min(static_cast<int>(roc_scenario.plot_checks.size()), 2); ++i) {
+      const auto& pc = roc_scenario.plot_checks[i];
+      rows.push_back({QStringLiteral("PLT"), QStringLiteral("Plot #%1").arg(pc.plot_number),
+                      QStringLiteral("1:%1k %2").arg(pc.compilation_scale_den / 1000).arg(pc.simplified_point_symbols ? QStringLiteral("Simp") : (pc.accuracy_selected ? QStringLiteral("Acc") : QStringLiteral("Std"))),
+                      QStringLiteral("OK"), 36});
+    }
+    const int max_iss_rows = std::min(static_cast<int>(roc_report.issues.size()), 4);
+    for (int idx = 0; idx < max_iss_rows; ++idx) {
+      const auto& iss = roc_report.issues[idx];
+      const QString st = (iss.severity == s100::RocIssueSeverity::Invalid)
+                             ? QStringLiteral("ERR")
+                             : QStringLiteral("WRN");
+      rows.push_back({QStringLiteral("DG"), split_camel(iss.subject), split_camel(iss.code), st, 44});
+    }
+    auto* tbl = new QTableWidget(static_cast<int>(rows.size()), 4);
+    tbl->setHorizontalHeaderLabels(
+        {QStringLiteral("Kind"), QStringLiteral("Subject"), QStringLiteral("Detail"), QStringLiteral("St")});
+    tbl->verticalHeader()->setVisible(false);
+    tbl->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tbl->setSelectionMode(QAbstractItemView::NoSelection);
+    tbl->setWordWrap(true);
+    tbl->setTextElideMode(Qt::ElideNone);
+    tbl->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    tbl->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+    tbl->setColumnWidth(1, 88);
+    tbl->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    tbl->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    tbl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tbl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    int rows_h = 0;
+    for (int r = 0; r < static_cast<int>(rows.size()); ++r) {
+      tbl->setItem(r, 0, new QTableWidgetItem(rows[r].col0));
+      tbl->setItem(r, 1, new QTableWidgetItem(rows[r].col1));
+      tbl->setItem(r, 2, new QTableWidgetItem(rows[r].col2));
+      tbl->setItem(r, 3, new QTableWidgetItem(rows[r].col3));
+      tbl->setRowHeight(r, rows[r].h);
+      rows_h += rows[r].h;
+    }
+    tbl->setFixedHeight(24 + rows_h + 10);
+    dc_l->addWidget(tbl);
+    roc_cards_layout->addWidget(det_card);
+    roc_cards_layout->addStretch(1);
+    style_roc_panel();
+  };
+  auto relayout_roc_split = [split, layer_list, roc_panel]() {
+    if (!roc_panel->isVisible()) return;
+    const int total = split->width() > 0 ? split->width() : 1280;
+    const int lw = layer_list->isVisible() ? 260 : 0;
+    const int rw = roc_panel->maximumWidth() < 10000 ? roc_panel->maximumWidth() : 320;
+    const int cw = std::max(200, total - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (split->count() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(roc_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(roc_close, &QPushButton::clicked, roc_panel,
+                   [roc_panel]() { roc_panel->setVisible(false); });
+  auto* roc_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+5")), &win);
+  QObject::connect(roc_shortcut, &QShortcut::activated, roc_panel,
+                   [roc_panel, refresh_roc_panel, relayout_roc_split, split]() {
+                     const bool show = !roc_panel->isVisible();
+                     if (show) refresh_roc_panel();
+                     roc_panel->setVisible(show);
+                     if (show) {
+                       relayout_roc_split();
+                       QTimer::singleShot(0, split, relayout_roc_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -22023,6 +22286,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_feature_info_pick) {
     const std::string dump = s100::format_feature_info_pick_summary(fip_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (roc_loaded && !cli_dump_radar_overlay_chart1) {
+    refresh_roc_panel();
+    roc_panel->setVisible(true);
+    relayout_roc_split();
+    QTimer::singleShot(0, split, relayout_roc_split);
+  }
+  if (cli_dump_radar_overlay_chart1) {
+    const std::string dump = s100::format_radar_overlay_chart1_summary(roc_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
