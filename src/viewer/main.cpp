@@ -79,6 +79,7 @@
 #include "s100/data_services_status.hpp"
 #include "s100/multi_provider_permits.hpp"
 #include "s100/manual_updates_audit.hpp"
+#include "s100/senc_permit_lifecycle.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4166,6 +4167,8 @@ int main(int argc, char** argv) {
   bool cli_dump_multi_provider_permits = false;
   QString cli_manual_updates_audit;
   bool cli_dump_manual_updates_audit = false;
+  QString cli_senc_permit_lifecycle;
+  bool cli_dump_senc_permit_lifecycle = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5435,6 +5438,18 @@ int main(int argc, char** argv) {
     }
     if (a == "--dump-manual-updates-audit") {
       cli_dump_manual_updates_audit = true;
+      continue;
+    }
+    if (a == "--senc-permit-lifecycle") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --senc-permit-lifecycle requires <file>\n");
+        return 2;
+      }
+      cli_senc_permit_lifecycle = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-senc-permit-lifecycle") {
+      cli_dump_senc_permit_lifecycle = true;
       continue;
     }
     if (a == "--update-review") {
@@ -6732,6 +6747,26 @@ int main(int argc, char** argv) {
   } else if (cli_dump_manual_updates_audit) {
     mua_scenario = s100::builtin_s164_manual_updates_scenario();
     mua_report = s100::evaluate_manual_updates_audit(mua_scenario);
+  }
+  s100::SplScenario spl_scenario;
+  s100::SencPermitLifecycleReport spl_report;
+  bool spl_loaded = false;
+  if (!cli_senc_permit_lifecycle.isEmpty()) {
+    if (cli_senc_permit_lifecycle == QStringLiteral("builtin")) {
+      spl_scenario = s100::builtin_s164_senc_permit_lifecycle_scenario();
+    } else {
+      std::string spl_err;
+      if (!s100::load_senc_permit_lifecycle_file(cli_senc_permit_lifecycle.toStdString(), spl_scenario, spl_err)) {
+        std::fprintf(stderr, "error: --senc-permit-lifecycle '%s': %s\n",
+                     cli_senc_permit_lifecycle.toUtf8().constData(), spl_err.c_str());
+        return 2;
+      }
+    }
+    spl_report = s100::evaluate_senc_permit_lifecycle(spl_scenario);
+    spl_loaded = true;
+  } else if (cli_dump_senc_permit_lifecycle) {
+    spl_scenario = s100::builtin_s164_senc_permit_lifecycle_scenario();
+    spl_report = s100::evaluate_senc_permit_lifecycle(spl_scenario);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -9813,6 +9848,84 @@ int main(int argc, char** argv) {
   }
   mua_panel->setVisible(false);
   split->addWidget(mua_panel);
+
+  auto* spl_panel = new QWidget;
+  spl_panel->setObjectName(QStringLiteral("spl_panel"));
+  spl_panel->setFixedWidth(320);
+  spl_panel->setAutoFillBackground(true);
+  spl_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* spl_layout = new QVBoxLayout(spl_panel);
+  spl_layout->setContentsMargins(6, 6, 6, 6);
+  spl_layout->setSpacing(4);
+  auto* spl_hdr = new QHBoxLayout;
+  auto* spl_title = new QLabel(QStringLiteral("SENC & Permit Lifecycle (S-164 §2.5–§2.7)"));
+  spl_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 9px;"));
+  auto* spl_close = new QPushButton(QStringLiteral("x"));
+  spl_close->setFixedSize(20, 20);
+  spl_hdr->addWidget(spl_title);
+  spl_hdr->addStretch(1);
+  spl_hdr->addWidget(spl_close);
+  spl_layout->addLayout(spl_hdr);
+  auto* spl_verdict_lbl = new QLabel;
+  spl_verdict_lbl->setStyleSheet(QStringLiteral("font-size: 9px;"));
+  spl_verdict_lbl->setWordWrap(true);
+  spl_layout->addWidget(spl_verdict_lbl);
+  auto* spl_summary_box = new QFrame;
+  spl_summary_box->setObjectName(QStringLiteral("spl_summary_box"));
+  spl_summary_box->setFrameShape(QFrame::StyledPanel);
+  auto* spl_sum_lay = new QVBoxLayout(spl_summary_box);
+  spl_sum_lay->setContentsMargins(6, 4, 6, 4);
+  spl_sum_lay->setSpacing(2);
+  auto* spl_sum_hdr = new QLabel(QStringLiteral("Lifecycle Summary"));
+  spl_sum_hdr->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 9px;"));
+  auto* spl_sum_line1 = new QLabel;
+  spl_sum_line1->setStyleSheet(QStringLiteral("font-size: 8px;"));
+  spl_sum_line1->setWordWrap(true);
+  auto* spl_sum_line2 = new QLabel;
+  spl_sum_line2->setStyleSheet(QStringLiteral("font-size: 8px;"));
+  spl_sum_line2->setWordWrap(true);
+  spl_sum_lay->addWidget(spl_sum_hdr);
+  spl_sum_lay->addWidget(spl_sum_line1);
+  spl_sum_lay->addWidget(spl_sum_line2);
+  spl_layout->addWidget(spl_summary_box);
+  auto* spl_tbl_box = new QFrame;
+  spl_tbl_box->setObjectName(QStringLiteral("spl_tbl_box"));
+  spl_tbl_box->setFrameShape(QFrame::StyledPanel);
+  auto* spl_tbl_lay = new QVBoxLayout(spl_tbl_box);
+  spl_tbl_lay->setContentsMargins(6, 4, 6, 4);
+  spl_tbl_lay->setSpacing(3);
+  auto* spl_tbl_hdr = new QLabel(QStringLiteral("Checks & Diagnostics"));
+  spl_tbl_hdr->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 9px;"));
+  spl_tbl_lay->addWidget(spl_tbl_hdr);
+  auto* spl_table = new QTableWidget(0, 4);
+  spl_table->setObjectName(QStringLiteral("spl_table"));
+  spl_table->setHorizontalHeaderLabels({QStringLiteral("Cat"), QStringLiteral("Target"), QStringLiteral("Detail"), QStringLiteral("St")});
+  spl_table->verticalHeader()->setVisible(false);
+  spl_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  spl_table->setSelectionMode(QAbstractItemView::NoSelection);
+  spl_table->setFocusPolicy(Qt::NoFocus);
+  spl_table->setWordWrap(true);
+  spl_table->setTextElideMode(Qt::ElideNone);
+  spl_table->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  spl_table->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  spl_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
+  spl_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+  spl_table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+  spl_table->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Fixed);
+  spl_table->setColumnWidth(0, 34);
+  spl_table->setColumnWidth(1, 88);
+  spl_table->setColumnWidth(3, 38);
+  spl_tbl_lay->addWidget(spl_table);
+  spl_layout->addWidget(spl_tbl_box);
+  spl_layout->addStretch(1);
+  if (auto* st = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    spl_panel->setStyle(st);
+    for (auto* w : spl_panel->findChildren<QWidget*>()) {
+      w->setStyle(st);
+    }
+  }
+  spl_panel->setVisible(false);
+  split->addWidget(spl_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -22867,6 +22980,159 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_mua_split);
                      }
                    });
+
+  auto refresh_spl_panel = [spl_panel, spl_title, spl_close, spl_verdict_lbl,
+                            spl_summary_box, spl_sum_hdr, spl_sum_line1, spl_sum_line2,
+                            spl_tbl_box, spl_tbl_hdr, spl_table, &palette_name,
+                            &spl_scenario, &spl_report, &spl_loaded]() {
+    if (!spl_loaded) {
+      spl_scenario = s100::builtin_s164_senc_permit_lifecycle_scenario();
+      spl_report = s100::evaluate_senc_permit_lifecycle(spl_scenario);
+      spl_loaded = true;
+    }
+    const QString pal_name = palette_name;
+    const bool is_night = (pal_name == QStringLiteral("Night"));
+    const bool is_dusk = (pal_name == QStringLiteral("Dusk"));
+    const QColor bg = is_night ? QColor(18, 22, 28) : (is_dusk ? QColor(42, 50, 62) : QColor(246, 248, 250));
+    const QColor card_bg = is_night ? QColor(24, 30, 38) : (is_dusk ? QColor(50, 59, 73) : QColor(255, 255, 255));
+    const QColor hdr_bg = is_night ? QColor(30, 38, 48) : (is_dusk ? QColor(60, 71, 88) : QColor(232, 236, 240));
+    const QColor fg = is_night ? QColor(220, 228, 238) : (is_dusk ? QColor(230, 236, 244) : QColor(24, 30, 38));
+    const QColor bd = is_night ? QColor(55, 68, 84) : (is_dusk ? QColor(85, 98, 118) : QColor(200, 208, 218));
+    QPalette qpal = spl_panel->palette();
+    qpal.setColor(QPalette::Window, bg);
+    qpal.setColor(QPalette::Base, card_bg);
+    qpal.setColor(QPalette::AlternateBase, card_bg);
+    qpal.setColor(QPalette::WindowText, fg);
+    qpal.setColor(QPalette::Text, fg);
+    qpal.setColor(QPalette::Button, hdr_bg);
+    qpal.setColor(QPalette::ButtonText, fg);
+    spl_panel->setPalette(qpal);
+    for (auto* w : spl_panel->findChildren<QWidget*>()) w->setPalette(qpal);
+    const QString qss = QStringLiteral(
+        "QWidget#spl_panel { background-color: %1; color: %2; }"
+        "QFrame#spl_summary_box, QFrame#spl_tbl_box { background-color: %3; border: 1px solid %4; border-radius: 3px; }"
+        "QLabel { color: %2; background: transparent; }"
+        "QPushButton { background-color: %5; color: %2; border: 1px solid %4; border-radius: 2px; font-size: 9px; }"
+        "QTableWidget#spl_table { background-color: %3; color: %2; gridline-color: %4; border: 1px solid %4; font-size: 8px; }"
+        "QHeaderView::section { background-color: %5; color: %2; border: 1px solid %4; padding: 2px; font-size: 8px; }")
+        .arg(bg.name(), fg.name(), card_bg.name(), bd.name(), hdr_bg.name());
+    spl_panel->setStyleSheet(qss);
+    (void)spl_title; (void)spl_close; (void)spl_summary_box; (void)spl_sum_hdr; (void)spl_tbl_box; (void)spl_tbl_hdr;
+
+    const QString v_txt = QString::fromLatin1(s100::spl_verdict_name(spl_report.verdict)).toUpper();
+    spl_verdict_lbl->setText(QStringLiteral("Verdict: %1 | S:%2 P:%3 SA:%4")
+                                 .arg(v_txt)
+                                 .arg(spl_report.senc_check_count)
+                                 .arg(spl_report.permit_check_count)
+                                 .arg(spl_report.sa_cert_check_count));
+    spl_sum_line1->setText(QStringLiteral("Exp30d:%1 Blocked:%2 SAUpd:%3")
+                               .arg(spl_report.permit_expiring_soon_count)
+                               .arg(spl_report.rejected_defect_count)
+                               .arg(spl_report.sa_cert_updated_count));
+    spl_sum_line2->setText(QStringLiteral("Err:%1 Wrn:%2")
+                               .arg(spl_report.invalid_count)
+                               .arg(spl_report.warning_count));
+
+    auto split_camel = [](const std::string& s) -> QString {
+      std::string out;
+      for (std::size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '_') { out.push_back(' '); continue; }
+        if (i > 0 && std::isupper(static_cast<unsigned char>(s[i])) &&
+            std::islower(static_cast<unsigned char>(s[i - 1]))) {
+          out.push_back(' ');
+        }
+        out.push_back(s[i]);
+      }
+      return QString::fromStdString(out);
+    };
+
+    struct Row { QString cat; QString target; QString detail; QString st; };
+    std::vector<Row> rows;
+    if (!spl_scenario.senc_checks.empty()) {
+      const auto& c = spl_scenario.senc_checks[0];
+      rows.push_back({QStringLiteral("SNC"), QString::fromStdString(c.check_id),
+                      split_camel(c.stage_name),
+                      c.senc_delivery_enabled ? QStringLiteral("OK") : QStringLiteral("SKP")});
+    }
+    int shown_p = 0;
+    for (const auto& p : spl_scenario.permit_checks) {
+      if (shown_p >= 2) break;
+      if (p.days_until_expiry > 30 && p.crc_valid && p.format_valid &&
+          p.cell_key_matches && p.enc_integrity_valid && spl_scenario.permit_checks.size() > 2) {
+        continue;
+      }
+      QString det = p.days_until_expiry < 0
+                        ? QStringLiteral("%1 Expired").arg(QString::fromStdString(p.cell_name))
+                        : (p.days_until_expiry <= 30
+                               ? QStringLiteral("%1 %2d left").arg(QString::fromStdString(p.cell_name)).arg(p.days_until_expiry)
+                               : QStringLiteral("%1 Defect").arg(QString::fromStdString(p.cell_name)));
+      QString st = p.load_allowed ? QStringLiteral("WRN") : QStringLiteral("BLK");
+      rows.push_back({QStringLiteral("PRM"), QString::fromStdString(p.check_id), det, st});
+      ++shown_p;
+    }
+    int shown_sa = 0;
+    for (const auto& sa : spl_scenario.sa_cert_checks) {
+      if (shown_sa >= 2) break;
+      QString st = sa.verification_allowed ? (sa.is_certificate_update ? QStringLiteral("UPD") : QStringLiteral("OK"))
+                                           : QStringLiteral("BLK");
+      rows.push_back({QStringLiteral("SA"), QString::fromStdString(sa.check_id),
+                      split_camel(sa.cert_label), st});
+      ++shown_sa;
+    }
+    for (const auto& iss : spl_report.issues) {
+      if (rows.size() >= 8) break;
+      QString st = (iss.severity == s100::SplIssueSeverity::Invalid) ? QStringLiteral("ERR") : QStringLiteral("WRN");
+      rows.push_back({QStringLiteral("DG"), QString::fromStdString(iss.subject), split_camel(iss.code), st});
+    }
+
+    spl_table->setRowCount(static_cast<int>(rows.size()));
+    for (int r = 0; r < static_cast<int>(rows.size()); ++r) {
+      auto* c0 = new QTableWidgetItem(rows[r].cat);
+      auto* c1 = new QTableWidgetItem(rows[r].target);
+      auto* c2 = new QTableWidgetItem(rows[r].detail);
+      auto* c3 = new QTableWidgetItem(rows[r].st);
+      c0->setForeground(fg); c1->setForeground(fg); c2->setForeground(fg); c3->setForeground(fg);
+      spl_table->setItem(r, 0, c0);
+      spl_table->setItem(r, 1, c1);
+      spl_table->setItem(r, 2, c2);
+      spl_table->setItem(r, 3, c3);
+    }
+    spl_table->resizeRowsToContents();
+    int total_h = spl_table->horizontalHeader()->height() + 4;
+    for (int r = 0; r < spl_table->rowCount(); ++r) {
+      total_h += std::max(22, spl_table->rowHeight(r) + 2);
+      spl_table->setRowHeight(r, std::max(22, spl_table->rowHeight(r) + 2));
+    }
+    spl_table->setFixedHeight(std::min(total_h, 500));
+  };
+  auto relayout_spl_split = [split, spl_panel]() {
+    if (!spl_panel->isVisible()) return;
+    const int tot = std::max(1280, split->width());
+    const int rw = spl_panel->width();
+    const int lw = std::min(260, std::max(180, split->widget(0)->width()));
+    const int cw = std::max(300, tot - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (sizes.size() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(spl_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(spl_close, &QPushButton::clicked, spl_panel,
+                   [spl_panel]() { spl_panel->setVisible(false); });
+  auto* spl_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Alt+F")), &win);
+  QObject::connect(spl_shortcut, &QShortcut::activated, spl_panel,
+                   [spl_panel, refresh_spl_panel, relayout_spl_split, split]() {
+                     const bool show = !spl_panel->isVisible();
+                     if (show) refresh_spl_panel();
+                     spl_panel->setVisible(show);
+                     if (show) {
+                       relayout_spl_split();
+                       QTimer::singleShot(0, split, relayout_spl_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -25256,6 +25522,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_manual_updates_audit) {
     const std::string dump = s100::format_manual_updates_audit_summary(mua_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (spl_loaded && !cli_dump_senc_permit_lifecycle) {
+    refresh_spl_panel();
+    spl_panel->setVisible(true);
+    relayout_spl_split();
+    QTimer::singleShot(0, split, relayout_spl_split);
+  }
+  if (cli_dump_senc_permit_lifecycle) {
+    const std::string dump = s100::format_senc_permit_lifecycle_summary(spl_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
