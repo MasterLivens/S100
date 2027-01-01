@@ -82,6 +82,7 @@
 #include "s100/senc_permit_lifecycle.hpp"
 #include "s100/catalogue_loading_audit.hpp"
 #include "s100/unencrypted_dataset_updates.hpp"
+#include "s100/s104_dcf_validation.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4175,6 +4176,8 @@ int main(int argc, char** argv) {
   bool cli_dump_catalogue_loading_audit = false;
   QString cli_unencrypted_dataset_updates;
   bool cli_dump_unencrypted_dataset_updates = false;
+  QString cli_s104_dcf_validation;
+  bool cli_dump_s104_dcf_validation = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5480,6 +5483,18 @@ int main(int argc, char** argv) {
     }
     if (a == "--dump-unencrypted-dataset-updates") {
       cli_dump_unencrypted_dataset_updates = true;
+      continue;
+    }
+    if (a == "--s104-dcf-validation") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --s104-dcf-validation requires <file>\n");
+        return 2;
+      }
+      cli_s104_dcf_validation = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-s104-dcf-validation") {
+      cli_dump_s104_dcf_validation = true;
       continue;
     }
     if (a == "--update-review") {
@@ -6837,6 +6852,26 @@ int main(int argc, char** argv) {
   } else if (cli_dump_unencrypted_dataset_updates) {
     udu_scenario = s100::builtin_s164_unencrypted_dataset_updates_scenario();
     udu_report = s100::evaluate_unencrypted_dataset_updates(udu_scenario);
+  }
+  s100::S4vScenario s4v_scenario;
+  s100::S104DcfValidationReport s4v_report;
+  bool s4v_loaded = false;
+  if (!cli_s104_dcf_validation.isEmpty()) {
+    if (cli_s104_dcf_validation == QStringLiteral("builtin")) {
+      s4v_scenario = s100::builtin_s104_dcf_validation_scenario();
+    } else {
+      std::string s4v_err;
+      if (!s100::load_s104_dcf_validation_file(cli_s104_dcf_validation.toStdString(), s4v_scenario, s4v_err)) {
+        std::fprintf(stderr, "error: --s104-dcf-validation '%s': %s\n",
+                     cli_s104_dcf_validation.toUtf8().constData(), s4v_err.c_str());
+        return 2;
+      }
+    }
+    s4v_report = s100::evaluate_s104_dcf_validation(s4v_scenario);
+    s4v_loaded = true;
+  } else if (cli_dump_s104_dcf_validation) {
+    s4v_scenario = s100::builtin_s104_dcf_validation_scenario();
+    s4v_report = s100::evaluate_s104_dcf_validation(s4v_scenario);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -10152,6 +10187,84 @@ int main(int argc, char** argv) {
   }
   udu_panel->setVisible(false);
   split->addWidget(udu_panel);
+
+  auto* s4v_panel = new QWidget;
+  s4v_panel->setObjectName(QStringLiteral("s4v_panel"));
+  s4v_panel->setFixedWidth(320);
+  s4v_panel->setAutoFillBackground(true);
+  s4v_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* s4v_layout = new QVBoxLayout(s4v_panel);
+  s4v_layout->setContentsMargins(6, 6, 6, 6);
+  s4v_layout->setSpacing(4);
+  auto* s4v_hdr = new QHBoxLayout;
+  auto* s4v_title = new QLabel(QStringLiteral("S-104 Ed.2 DCF & Trend (S-158:104)"));
+  s4v_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 9px;"));
+  auto* s4v_close = new QPushButton(QStringLiteral("x"));
+  s4v_close->setFixedSize(20, 20);
+  s4v_hdr->addWidget(s4v_title);
+  s4v_hdr->addStretch(1);
+  s4v_hdr->addWidget(s4v_close);
+  s4v_layout->addLayout(s4v_hdr);
+  auto* s4v_verdict_lbl = new QLabel;
+  s4v_verdict_lbl->setStyleSheet(QStringLiteral("font-size: 9px;"));
+  s4v_verdict_lbl->setWordWrap(true);
+  s4v_layout->addWidget(s4v_verdict_lbl);
+  auto* s4v_summary_box = new QFrame;
+  s4v_summary_box->setObjectName(QStringLiteral("s4v_summary_box"));
+  s4v_summary_box->setFrameShape(QFrame::StyledPanel);
+  auto* s4v_sum_lay = new QVBoxLayout(s4v_summary_box);
+  s4v_sum_lay->setContentsMargins(6, 4, 6, 4);
+  s4v_sum_lay->setSpacing(2);
+  auto* s4v_sum_hdr = new QLabel(QStringLiteral("DCF & Metadata Summary"));
+  s4v_sum_hdr->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 9px;"));
+  auto* s4v_sum_line1 = new QLabel;
+  s4v_sum_line1->setStyleSheet(QStringLiteral("font-size: 8px;"));
+  s4v_sum_line1->setWordWrap(true);
+  auto* s4v_sum_line2 = new QLabel;
+  s4v_sum_line2->setStyleSheet(QStringLiteral("font-size: 8px;"));
+  s4v_sum_line2->setWordWrap(true);
+  s4v_sum_lay->addWidget(s4v_sum_hdr);
+  s4v_sum_lay->addWidget(s4v_sum_line1);
+  s4v_sum_lay->addWidget(s4v_sum_line2);
+  s4v_layout->addWidget(s4v_summary_box);
+  auto* s4v_tbl_box = new QFrame;
+  s4v_tbl_box->setObjectName(QStringLiteral("s4v_tbl_box"));
+  s4v_tbl_box->setFrameShape(QFrame::StyledPanel);
+  auto* s4v_tbl_lay = new QVBoxLayout(s4v_tbl_box);
+  s4v_tbl_lay->setContentsMargins(6, 4, 6, 4);
+  s4v_tbl_lay->setSpacing(3);
+  auto* s4v_tbl_hdr = new QLabel(QStringLiteral("Checks & Diagnostics"));
+  s4v_tbl_hdr->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 9px;"));
+  s4v_tbl_lay->addWidget(s4v_tbl_hdr);
+  auto* s4v_table = new QTableWidget(0, 4);
+  s4v_table->setObjectName(QStringLiteral("s4v_table"));
+  s4v_table->setHorizontalHeaderLabels({QStringLiteral("Cat"), QStringLiteral("Target"), QStringLiteral("Detail"), QStringLiteral("St")});
+  s4v_table->verticalHeader()->setVisible(false);
+  s4v_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  s4v_table->setSelectionMode(QAbstractItemView::NoSelection);
+  s4v_table->setFocusPolicy(Qt::NoFocus);
+  s4v_table->setWordWrap(true);
+  s4v_table->setTextElideMode(Qt::ElideNone);
+  s4v_table->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  s4v_table->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  s4v_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
+  s4v_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+  s4v_table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+  s4v_table->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Fixed);
+  s4v_table->setColumnWidth(0, 34);
+  s4v_table->setColumnWidth(1, 88);
+  s4v_table->setColumnWidth(3, 38);
+  s4v_tbl_lay->addWidget(s4v_table);
+  s4v_layout->addWidget(s4v_tbl_box);
+  s4v_layout->addStretch(1);
+  if (auto* st = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    s4v_panel->setStyle(st);
+    for (auto* w : s4v_panel->findChildren<QWidget*>()) {
+      w->setStyle(st);
+    }
+  }
+  s4v_panel->setVisible(false);
+  split->addWidget(s4v_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -23648,6 +23761,147 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_udu_split);
                      }
                    });
+
+  auto refresh_s4v_panel = [s4v_panel, s4v_title, s4v_close, s4v_verdict_lbl,
+                            s4v_summary_box, s4v_sum_hdr, s4v_sum_line1, s4v_sum_line2,
+                            s4v_tbl_box, s4v_tbl_hdr, s4v_table, &palette_name,
+                            &s4v_scenario, &s4v_report, &s4v_loaded]() {
+    if (!s4v_loaded) {
+      s4v_scenario = s100::builtin_s104_dcf_validation_scenario();
+      s4v_report = s100::evaluate_s104_dcf_validation(s4v_scenario);
+      s4v_loaded = true;
+    }
+    const QString pal_name = palette_name;
+    const bool is_night = (pal_name == QStringLiteral("Night"));
+    const bool is_dusk = (pal_name == QStringLiteral("Dusk"));
+    const QColor bg = is_night ? QColor(18, 22, 28) : (is_dusk ? QColor(42, 50, 62) : QColor(246, 248, 250));
+    const QColor card_bg = is_night ? QColor(24, 30, 38) : (is_dusk ? QColor(50, 59, 73) : QColor(255, 255, 255));
+    const QColor hdr_bg = is_night ? QColor(30, 38, 48) : (is_dusk ? QColor(60, 71, 88) : QColor(232, 236, 240));
+    const QColor fg = is_night ? QColor(220, 228, 238) : (is_dusk ? QColor(230, 236, 244) : QColor(24, 30, 38));
+    const QColor bd = is_night ? QColor(55, 68, 84) : (is_dusk ? QColor(85, 98, 118) : QColor(200, 208, 218));
+    QPalette qpal = s4v_panel->palette();
+    qpal.setColor(QPalette::Window, bg);
+    qpal.setColor(QPalette::Base, card_bg);
+    qpal.setColor(QPalette::AlternateBase, card_bg);
+    qpal.setColor(QPalette::WindowText, fg);
+    qpal.setColor(QPalette::Text, fg);
+    qpal.setColor(QPalette::Button, hdr_bg);
+    qpal.setColor(QPalette::ButtonText, fg);
+    s4v_panel->setPalette(qpal);
+    for (auto* w : s4v_panel->findChildren<QWidget*>()) w->setPalette(qpal);
+    const QString qss = QStringLiteral(
+        "QWidget#s4v_panel { background-color: %1; color: %2; }"
+        "QFrame#s4v_summary_box, QFrame#s4v_tbl_box { background-color: %3; border: 1px solid %4; border-radius: 3px; }"
+        "QLabel { color: %2; background: transparent; }"
+        "QPushButton { background-color: %5; color: %2; border: 1px solid %4; border-radius: 2px; font-size: 9px; }"
+        "QTableWidget#s4v_table { background-color: %3; color: %2; gridline-color: %4; border: 1px solid %4; font-size: 8px; }"
+        "QHeaderView::section { background-color: %5; color: %2; border: 1px solid %4; padding: 2px; font-size: 8px; }")
+        .arg(bg.name(), fg.name(), card_bg.name(), bd.name(), hdr_bg.name());
+    s4v_panel->setStyleSheet(qss);
+    (void)s4v_title; (void)s4v_close; (void)s4v_summary_box; (void)s4v_sum_hdr; (void)s4v_tbl_box; (void)s4v_tbl_hdr;
+
+    const QString v_txt = QString::fromLatin1(s100::s4v_verdict_name(s4v_report.verdict)).toUpper();
+    s4v_verdict_lbl->setText(QStringLiteral("Verdict: %1 | Md:%2 Dcf:%3 Vt:%4")
+                                 .arg(v_txt)
+                                 .arg(s4v_report.metadata_check_count)
+                                 .arg(s4v_report.dcf_check_count)
+                                 .arg(s4v_report.value_trend_check_count));
+    s4v_sum_line1->setText(QStringLiteral("NonStd:%1 UncUnk:%2 TrendMis:%3")
+                               .arg(s4v_report.non_standard_dcf_fallback_count)
+                               .arg(s4v_report.uncertainty_unknown_count)
+                               .arg(s4v_report.trend_mismatch_warning_count));
+    s4v_sum_line2->setText(QStringLiteral("Err:%1 Wrn:%2")
+                               .arg(s4v_report.invalid_count)
+                               .arg(s4v_report.warning_count));
+
+    auto split_camel = [](const std::string& s) -> QString {
+      std::string out;
+      for (std::size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '_') { out.push_back(' '); continue; }
+        if (i > 0 && std::isupper(static_cast<unsigned char>(s[i])) &&
+            std::islower(static_cast<unsigned char>(s[i - 1]))) {
+          out.push_back(' ');
+        }
+        out.push_back(s[i]);
+      }
+      return QString::fromStdString(out);
+    };
+
+    struct Row { QString cat; QString target; QString detail; QString st; };
+    std::vector<Row> rows;
+    if (!s4v_scenario.metadata_checks.empty()) {
+      const auto& m = s4v_scenario.metadata_checks[0];
+      rows.push_back({QStringLiteral("MD"), QString::fromStdString(m.check_id),
+                      QStringLiteral("DCF=%1 %2").arg(m.data_coding_format).arg(split_camel(s100::s4v_dynamicity_name(m.data_dynamicity))),
+                      QStringLiteral("OK")});
+    }
+    for (const auto& d : s4v_scenario.dcf_checks) {
+      if (rows.size() >= 4) break;
+      QString st = (d.data_coding_format == 2 || d.data_coding_format == 8) ? QStringLiteral("OK") : QStringLiteral("WRN");
+      QString det = (d.data_coding_format == 2) ? QStringLiteral("DCF=2 Regular Grid")
+                    : (d.data_coding_format == 8 ? QStringLiteral("DCF=8 Fixed Station")
+                                                 : QStringLiteral("DCF=%1 Fallback").arg(d.data_coding_format));
+      rows.push_back({QStringLiteral("DC"), QString::fromStdString(d.check_id), det, st});
+    }
+    if (!s4v_scenario.value_trend_checks.empty()) {
+      const auto& v = s4v_scenario.value_trend_checks[0];
+      rows.push_back({QStringLiteral("VT"), QString::fromStdString(v.check_id),
+                      split_camel(s100::s4v_trend_name(v.observed_trend_code)), QStringLiteral("OK")});
+    }
+    for (const auto& iss : s4v_report.issues) {
+      if (rows.size() >= 8) break;
+      QString st = (iss.severity == s100::S4vIssueSeverity::Invalid) ? QStringLiteral("ERR") : QStringLiteral("WRN");
+      rows.push_back({QStringLiteral("DG"), QString::fromStdString(iss.subject), split_camel(iss.code), st});
+    }
+
+    s4v_table->setRowCount(static_cast<int>(rows.size()));
+    for (int r = 0; r < static_cast<int>(rows.size()); ++r) {
+      auto* c0 = new QTableWidgetItem(rows[r].cat);
+      auto* c1 = new QTableWidgetItem(rows[r].target);
+      auto* c2 = new QTableWidgetItem(rows[r].detail);
+      auto* c3 = new QTableWidgetItem(rows[r].st);
+      c0->setForeground(fg); c1->setForeground(fg); c2->setForeground(fg); c3->setForeground(fg);
+      s4v_table->setItem(r, 0, c0);
+      s4v_table->setItem(r, 1, c1);
+      s4v_table->setItem(r, 2, c2);
+      s4v_table->setItem(r, 3, c3);
+    }
+    s4v_table->resizeRowsToContents();
+    int total_h = s4v_table->horizontalHeader()->height() + 4;
+    for (int r = 0; r < s4v_table->rowCount(); ++r) {
+      total_h += std::max(22, s4v_table->rowHeight(r) + 2);
+      s4v_table->setRowHeight(r, std::max(22, s4v_table->rowHeight(r) + 2));
+    }
+    s4v_table->setFixedHeight(std::min(total_h, 500));
+  };
+  auto relayout_s4v_split = [split, s4v_panel]() {
+    if (!s4v_panel->isVisible()) return;
+    const int tot = std::max(1280, split->width());
+    const int rw = s4v_panel->width();
+    const int lw = std::min(260, std::max(180, split->widget(0)->width()));
+    const int cw = std::max(300, tot - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (sizes.size() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(s4v_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(s4v_close, &QPushButton::clicked, s4v_panel,
+                   [s4v_panel]() { s4v_panel->setVisible(false); });
+  auto* s4v_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Alt+I")), &win);
+  QObject::connect(s4v_shortcut, &QShortcut::activated, s4v_panel,
+                   [s4v_panel, refresh_s4v_panel, relayout_s4v_split, split]() {
+                     const bool show = !s4v_panel->isVisible();
+                     if (show) refresh_s4v_panel();
+                     s4v_panel->setVisible(show);
+                     if (show) {
+                       relayout_s4v_split();
+                       QTimer::singleShot(0, split, relayout_s4v_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -26082,6 +26336,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_unencrypted_dataset_updates) {
     const std::string dump = s100::format_unencrypted_dataset_updates_summary(udu_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (s4v_loaded && !cli_dump_s104_dcf_validation) {
+    refresh_s4v_panel();
+    s4v_panel->setVisible(true);
+    relayout_s4v_split();
+    QTimer::singleShot(0, split, relayout_s4v_split);
+  }
+  if (cli_dump_s104_dcf_validation) {
+    const std::string dump = s100::format_s104_dcf_validation_summary(s4v_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&

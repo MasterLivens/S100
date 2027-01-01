@@ -143,6 +143,7 @@ add_library(s100_core
   src/core/senc_permit_lifecycle.cpp
   src/core/catalogue_loading_audit.cpp
   src/core/unencrypted_dataset_updates.cpp
+  src/core/s104_dcf_validation.cpp
   src/core/powerup.cpp
 )
 target_include_directories(s100_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -554,6 +555,9 @@ add_test(NAME s164_catalogue_loading_audit COMMAND $<TARGET_FILE:s164_catalogue_
 add_executable(s164_unencrypted_dataset_updates_tests tests/test_unencrypted_dataset_updates.cpp)
 target_link_libraries(s164_unencrypted_dataset_updates_tests PRIVATE s100_core)
 add_test(NAME s164_unencrypted_dataset_updates COMMAND $<TARGET_FILE:s164_unencrypted_dataset_updates_tests>)
+add_executable(s104_dcf_validation_tests tests/test_s104_dcf_validation.cpp)
+target_link_libraries(s104_dcf_validation_tests PRIVATE s100_core)
+add_test(NAME s104_dcf_validation COMMAND $<TARGET_FILE:s104_dcf_validation_tests>)
 add_test(NAME s102_deepen_multigrid COMMAND s100_tests s102_deepen_multigrid)
 add_test(NAME s102_uncertainty COMMAND s100_tests s102_uncertainty)
 add_test(NAME s102_qbc_meta COMMAND s100_tests s102_qbc_meta)
@@ -1328,6 +1332,13 @@ if(S100_BUILD_VIEWER)
   add_test(NAME viewer_unencrypted_dataset_updates
     COMMAND $<TARGET_FILE:s100_viewer_unencrypted_dataset_updates_tests> $<TARGET_FILE:s100_viewer>)
   set_tests_properties(viewer_unencrypted_dataset_updates PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
+    TIMEOUT 120)
+  add_executable(s100_viewer_s104_dcf_validation_tests tests/test_viewer_s104_dcf_validation.cpp)
+  target_link_libraries(s100_viewer_s104_dcf_validation_tests PRIVATE Qt6::Widgets)
+  add_test(NAME viewer_s104_dcf_validation
+    COMMAND $<TARGET_FILE:s100_viewer_s104_dcf_validation_tests> $<TARGET_FILE:s100_viewer>)
+  set_tests_properties(viewer_s104_dcf_validation PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_OPENGL=software;S100_TESTDATA=${CMAKE_SOURCE_DIR}/testdata"
     TIMEOUT 120)
   add_test(NAME viewer_s164_display_compare
