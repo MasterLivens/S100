@@ -2,7 +2,7 @@
 
 本文是**可变的运作记录**：写负责人、当前进度、安排、阻碍，以及移交 / 暂停 / 恢复日志。它与相对稳定的交接总览 [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md)、计划 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) 和工程接手 [`engineering-handoff.md`](engineering-handoff.md) **分开**。日常进度不要去改写那些稳定文档的历史基线段；快照过期时只更新本文。
 
-项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S104-DCF-VALIDATION` 已正式 Closed（`1cb41ba` + CI [53082591049](https://github.com/MasterLivens/S100/actions/runs/53082591049) 双绿，路线 1 第 1 刀闭环）。按 MIN YE 2027-01-01 拍板的**路线 1**推进第 2 刀（S-104 ✓ → S-111），沿用**一刀一推精简流程**。当前 Active 为 **`IHO-S111-DCF-VALIDATION`**（S-111 Ed. 2.0.0 多 DCF 形态、多实例垂直基准、四通道不确定度与高密流矢抽稀只读审计核心与按需检查面板，含 4 场景截图门禁）。
+项目所有者已决定**仍由原团队继续**（2026-12-04）。`IHO-S111-DCF-VALIDATION` 已正式 Closed（`fd81dc7` + CI [53086614851](https://github.com/MasterLivens/S100/actions/runs/53086614851) 双绿，路线 1 第 2 刀闭环）。按 MIN YE 2027-01-01 拍板的**路线 1**推进第 3 刀（S-104 ✓ → S-111 ✓ → S-124），沿用**一刀一推精简流程**。当前 Active 为 **`IHO-S124-GML-GOVERNANCE`**（S-124 Ed. 2.0.0 5 类数据集、单警告基数、GML 复杂几何与 180° 反子午线拆分、多语种电文与取消引用链只读审计核心与按需检查面板，含 4 场景截图门禁）。
 
 ## 1. 负责人与角色
 
@@ -10,7 +10,7 @@
 |----|----------|
 | 项目所有者 | MIN YE |
 | **负责继续的团队** | **原团队继续**：规划（Research&Planner）、架构（SoftwareArchitecture）、实现（SoftwareEngineer）、验收（SoftwareTester）。 |
-| 当前 Active | **`IHO-S111-DCF-VALIDATION`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`s111-dcf-validation-contract.md`](s111-dcf-validation-contract.md)。CTest **`s111_dcf_validation`** + **`viewer_s111_dcf_validation`**。 |
+| 当前 Active | **`IHO-S124-GML-GOVERNANCE`**（合同已冻结，待 Eng 基于本地 `arch-docs` SHA 合并实现代码+测试一次交付；含 Tester 对比截图门禁）。合同 [`s124-gml-governance-contract.md`](s124-gml-governance-contract.md)。CTest **`s124_gml_governance`** + **`viewer_s124_gml_governance`**。 |
 | 团队角色（流程说明，不是本软件的运行依赖） | 规划与架构负责范围、BRIEF 与合同；实现按冻结合同改代码，通常由其推送；验收**独占**推送批准，且须针对**具体提交**并附该范围的 CTest 证明。 |
 
 ## 2. 本快照元数据
@@ -18,21 +18,21 @@
 | 项 | 值 |
 |----|----|
 | 记录人（写出方） | SoftwareArchitecture |
-| 记录时间 | 2027-01-01 11:57（Asia/Shanghai） |
-| 分支 | 本地 `arch-docs`（`IHO-S111-DCF-VALIDATION` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
-| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s111-ed2-dcf-validation/BRIEF.md` 冻结 `IHO-S111-DCF-VALIDATION` 合同并同步 3 份核心文档（同时补录 `IHO-S104-DCF-VALIDATION` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
+| 记录时间 | 2027-01-01 12:35（Asia/Shanghai） |
+| 分支 | 本地 `arch-docs`（`IHO-S124-GML-GOVERNANCE` Open 合同，按一刀一推流程直接交 Eng 合并实现） |
+| 请求范围 | 依据 Planner BRIEF `/workspace/research/iho-s124-ed2-gml-governance/BRIEF.md` 冻结 `IHO-S124-GML-GOVERNANCE` 合同并同步 3 份核心文档（同时补录 `IHO-S111-DCF-VALIDATION` 正式 Closed）。不重开已 Closed 项，不提前起再下一项 case-id。 |
 | 快照性质 | 运作状态；下次移交、暂停或恢复前须先与远端对账并改写本节与第 8 节日志 |
 
 ## 3. 已核实的提交（先 fetch）
 
-以下为 2027-01-01 11:57（Asia/Shanghai）对账：远端 `main` 现为 `1cb41ba`（`IHO-S104-DCF-VALIDATION` 正式 Closed，CI `53082591049` 双绿）。本 Open 合同基于 `1cb41ba` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
+以下为 2027-01-01 12:35（Asia/Shanghai）对账：远端 `main` 现为 `fd81dc7`（`IHO-S111-DCF-VALIDATION` 正式 Closed，CI `53086614851` 双绿）。本 Open 合同基于 `fd81dc7` 本地提交，按一刀一推流程直接交 Eng 合并代码+测试，不单独推送。
 
 | 项 | 已核实结果 |
 |----|------------|
-| 远端 `origin/main` | `1cb41bacb3116e6d25dd3cdcbbdfa31734b17a55`（`IHO-S104-DCF-VALIDATION` 合同+代码+测试+CI 合并交付）。CI [53082591049](https://github.com/MasterLivens/S100/actions/runs/53082591049) Ubuntu+Win 双绿（2027-01-01 11:46:45 / 11:53:11 Asia/Shanghai；Ubuntu 219/219，Windows 214/214，均含 `s104_dcf_validation` 与 `viewer_s104_dcf_validation` Passed）。 |
+| 远端 `origin/main` | `fd81dc7f5c6dcd9fbdcf1032f906f8f47f3e5193`（`IHO-S111-DCF-VALIDATION` 合同+代码+测试+CI 合并交付）。CI [53086614851](https://github.com/MasterLivens/S100/actions/runs/53086614851) Ubuntu+Win 双绿（2027-01-01 12:29:07 / 12:31:08 Asia/Shanghai；Ubuntu 221/221，Windows 216/216，均含 `s111_dcf_validation` 与 `viewer_s111_dcf_validation` Passed）。 |
 | FONT-UNIT Open tip（历史） | `d29346d`。Open CI [48200001019](https://github.com/MasterLivens/S100/actions/runs/48200001019) 双绿。 |
-| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `1cb41ba`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
-| 前序 Closed | **`IHO-S104-DCF-VALIDATION`**（`1cb41ba`）。**`IHO-S164-UNENCRYPTED-DATASET-UPDATES`**（`4a93b29`）。**`IHO-S164-CATALOGUE-LOADING`**（`c4cb590`）。**`IHO-S164-SENC-PERMIT-LIFECYCLE`**（`3b502c4`）。**`IHO-S164-MANUAL-UPDATES`**（`4177d3b`）。**`IHO-S164-MULTI-PROVIDER-PERMITS`**（`e47bf81`）。**`IHO-S164-DATA-SERVICES-STATUS`**（`51576eb`）。**`IHO-S164-ENC-VIEWING-GROUPS`**（`1d44898`）。**`IHO-S164-DISPLAY-SETTINGS-EXTRAS`**（`3cb51e9`）。**`IHO-S164-DATE-DEPENDENT-DISPLAY`**（`bdd0354`）。**`IHO-S164-DISPLAY-PRIORITIES`**（`a33dbdc`）。**`IHO-S164-DUAL-FUEL-DISPLAY-PICK`**（`1cab8e5`）。**`IHO-S164-INTEROP-PORTRAYAL`**（`d96705a`）。**`IHO-S164-NAV-HAZARDS-BASIC`**（`bb33bb4`）。**`IHO-S164-RADAR-OVERLAY-CHART1`**（`9dd0416`）。**`IHO-S164-FEATURE-INFO-PICK`**（`0453964`）。**`IHO-S164-SYMBOLS-REDRAW-LEGEND`**（`82d685c`）。**`IHO-S164-MODE-ORIENTATION-BARS`**（`49c0a34`）。**`IHO-S164-WLA-DISPLAY-OPERATION`**（`86e8df5`）。**`IHO-S164-SCALE-NAV-PURPOSE`**（`0f5fa04`）。**`IHO-S164-SAFETY-DEPTH-SHALLOW-LABELS`**（`685e7d8`）。**`IHO-S164-SAFETY-CONTOUR-DISPLAY`**（`65f8bd2`）。**`IHO-S164-MARINER-SELECTIONS`**（`98904fa`）。**`IHO-S164-SAFETY-CONTOUR-WLA`**（`e0fb93e`）。**`IHO-S164-DUAL-FUEL-TESTING`**（`00541aa`）。**`IHO-S164-SAFETY-CONTOUR-DETECTION`**（`c1bc87a`）。**`IHO-S164-SPECIAL-CONDITIONS`**（`1e92322`）。**`IHO-S164-POLAR-REGIONS`**（`3ee618a`）。**`IHO-S164-LARGEST-SCALE-HAZARDS`**（`bb69edd`）。**`IHO-S164-INVALID-FEATURES`**（`c685f1a`）。**`IHO-S164-GEODETIC-ACCURACY`**（`484715a`）。**`IHO-S100-HARMONISED-PORTRAYAL`**（`f474d73`）。**`IHO-S100-MAINTENANCE-PROCEDURES`**（`f74804c`）。**`IHO-S100-PORTRAYAL-REGISTER`**（`1e9de50`）。**`IHO-S100-CONCEPT-DATA-DICTIONARY`**（`3319711`）。**`IHO-S100-REGISTER-MANAGEMENT`**（`37c8bc5`）。**`IHO-S100-PRODUCT-SPECIFICATIONS`**（`82d994e`）。**`IHO-S100-CONCEPTUAL-SCHEMA`**（`16829a6`）。**`IHO-S100-IMAGERY-GRIDDED-DATA`**（`3011078`）。**`IHO-S100-GFM`**（`e7daeb5`）。**`IHO-S100-SPATIAL-SCHEMA`**（`7bddf7b`）。**`IHO-S100-CORE-METADATA`**（`9c95677`）。**`IHO-S100-IMAGERY-GRIDDED-METADATA`**（`d527be5`）。**`IHO-S100-GML-DATA-FORMAT`**（`a4acf88`）。**`IHO-S100-DATA-PROTECTION-PERMITS`**（`fe6be7f`）。**`IHO-S100-CRS`**（`f6a3fa8`）。**`IHO-S100-DATA-QUALITY`**（`96fa7fc`）。**`IHO-S100-ONLINE-EXCHANGE`**（`862fe95`）。**`IHO-S100-LANGUAGE-PACKS`**（`677e209`）。**`IHO-S100-INTEROP-CATALOGUE`**（`5a75ceb`）。**`IHO-S100-DATASET-UPDATING`**（`da0a899`）。**`IHO-S100-DISPLAY-CONTROLS`**（`c26a015`）。**`IHO-S100-MANUAL-UPDATES`**（`d989716`）。**`IHO-S100-PHYSICAL-DISPLAY`**（`fb621d5`）。**`IHO-S100-COLOUR-TOLERANCE`**（`23a5234`）。**`IHO-S100-IMPORT-SSE`**（`3ed50ae`）。**`IHO-S100-CHECK-AREA-EXT`**（`1cfd523`）。**`IHO-S100-WLA-ROUTE`**（`a3e7fa7`）。**`IHO-S100-PICK-GOVERNANCE`**（`c28243e`）。**`IHO-S100-DATA-LIMITS`**（`21428a1`）。**`IHO-S100-OFFICIAL-PRIORITY`**（`87d73f9`）。**`IHO-S100-LANGUAGE-SELECTION`**（`3803ddb`）。**`IHO-S100-DUAL-FUEL`**（`0e0f6ae`）。**`IHO-S100-PROJECTED-DATA`**（`1ec8048`）。**`IHO-S100-DATASET-OVERLAPS`**（`ad5b844`）。**`IHO-S100-CONTEXT-PARAMETERS`**（`8308478`）。**`IHO-S100-CATALOGUE-REGISTRY`**（`e23f742`）。**`IHO-S100-TIDAL-STREAM-PANEL`**（`7270fc4`）。**`IHO-S100-SUPPORT-FILES`**（`f1626a5`）。**`IHO-S100-DISPLAY-CALIBRATION`**（`09b91e7`）。**`IHO-S100-ALERTS-ROUTE-CHECK`**（`2d2a6b2`）。**`IHO-S100-GRAPHICAL-INDEX`**（`24dcc5f`）。**`IHO-S100-UPDATE-REVIEW`**（`aa0f756`）。**`IHO-S100-UPDATE-STATUS-REPORT`**（`9ef8aba`）。**`IHO-S100-IMO-LEGEND`**（`e79375d`）。**`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
+| 本 Open 合同 | 本地 `arch-docs` 提交（基于 `fd81dc7`，未推送），直接交 Eng 基于该 SHA 实现代码+测试后一并交 Tester 审核、CTest 与对比截图。 |
+| 前序 Closed | **`IHO-S111-DCF-VALIDATION`**（`fd81dc7`）。**`IHO-S104-DCF-VALIDATION`**（`1cb41ba`）。**`IHO-S164-UNENCRYPTED-DATASET-UPDATES`**（`4a93b29`）。**`IHO-S164-CATALOGUE-LOADING`**（`c4cb590`）。**`IHO-S164-SENC-PERMIT-LIFECYCLE`**（`3b502c4`）。**`IHO-S164-MANUAL-UPDATES`**（`4177d3b`）。**`IHO-S164-MULTI-PROVIDER-PERMITS`**（`e47bf81`）。**`IHO-S164-DATA-SERVICES-STATUS`**（`51576eb`）。**`IHO-S164-ENC-VIEWING-GROUPS`**（`1d44898`）。**`IHO-S164-DISPLAY-SETTINGS-EXTRAS`**（`3cb51e9`）。**`IHO-S164-DATE-DEPENDENT-DISPLAY`**（`bdd0354`）。**`IHO-S164-DISPLAY-PRIORITIES`**（`a33dbdc`）。**`IHO-S164-DUAL-FUEL-DISPLAY-PICK`**（`1cab8e5`）。**`IHO-S164-INTEROP-PORTRAYAL`**（`d96705a`）。**`IHO-S164-NAV-HAZARDS-BASIC`**（`bb33bb4`）。**`IHO-S164-RADAR-OVERLAY-CHART1`**（`9dd0416`）。**`IHO-S164-FEATURE-INFO-PICK`**（`0453964`）。**`IHO-S164-SYMBOLS-REDRAW-LEGEND`**（`82d685c`）。**`IHO-S164-MODE-ORIENTATION-BARS`**（`49c0a34`）。**`IHO-S164-WLA-DISPLAY-OPERATION`**（`86e8df5`）。**`IHO-S164-SCALE-NAV-PURPOSE`**（`0f5fa04`）。**`IHO-S164-SAFETY-DEPTH-SHALLOW-LABELS`**（`685e7d8`）。**`IHO-S164-SAFETY-CONTOUR-DISPLAY`**（`65f8bd2`）。**`IHO-S164-MARINER-SELECTIONS`**（`98904fa`）。**`IHO-S164-SAFETY-CONTOUR-WLA`**（`e0fb93e`）。**`IHO-S164-DUAL-FUEL-TESTING`**（`00541aa`）。**`IHO-S164-SAFETY-CONTOUR-DETECTION`**（`c1bc87a`）。**`IHO-S164-SPECIAL-CONDITIONS`**（`1e92322`）。**`IHO-S164-POLAR-REGIONS`**（`3ee618a`）。**`IHO-S164-LARGEST-SCALE-HAZARDS`**（`bb69edd`）。**`IHO-S164-INVALID-FEATURES`**（`c685f1a`）。**`IHO-S164-GEODETIC-ACCURACY`**（`484715a`）。**`IHO-S100-HARMONISED-PORTRAYAL`**（`f474d73`）。**`IHO-S100-MAINTENANCE-PROCEDURES`**（`f74804c`）。**`IHO-S100-PORTRAYAL-REGISTER`**（`1e9de50`）。**`IHO-S100-CONCEPT-DATA-DICTIONARY`**（`3319711`）。**`IHO-S100-REGISTER-MANAGEMENT`**（`37c8bc5`）。**`IHO-S100-PRODUCT-SPECIFICATIONS`**（`82d994e`）。**`IHO-S100-CONCEPTUAL-SCHEMA`**（`16829a6`）。**`IHO-S100-IMAGERY-GRIDDED-DATA`**（`3011078`）。**`IHO-S100-GFM`**（`e7daeb5`）。**`IHO-S100-SPATIAL-SCHEMA`**（`7bddf7b`）。**`IHO-S100-CORE-METADATA`**（`9c95677`）。**`IHO-S100-IMAGERY-GRIDDED-METADATA`**（`d527be5`）。**`IHO-S100-GML-DATA-FORMAT`**（`a4acf88`）。**`IHO-S100-DATA-PROTECTION-PERMITS`**（`fe6be7f`）。**`IHO-S100-CRS`**（`f6a3fa8`）。**`IHO-S100-DATA-QUALITY`**（`96fa7fc`）。**`IHO-S100-ONLINE-EXCHANGE`**（`862fe95`）。**`IHO-S100-LANGUAGE-PACKS`**（`677e209`）。**`IHO-S100-INTEROP-CATALOGUE`**（`5a75ceb`）。**`IHO-S100-DATASET-UPDATING`**（`da0a899`）。**`IHO-S100-DISPLAY-CONTROLS`**（`c26a015`）。**`IHO-S100-MANUAL-UPDATES`**（`d989716`）。**`IHO-S100-PHYSICAL-DISPLAY`**（`fb621d5`）。**`IHO-S100-COLOUR-TOLERANCE`**（`23a5234`）。**`IHO-S100-IMPORT-SSE`**（`3ed50ae`）。**`IHO-S100-CHECK-AREA-EXT`**（`1cfd523`）。**`IHO-S100-WLA-ROUTE`**（`a3e7fa7`）。**`IHO-S100-PICK-GOVERNANCE`**（`c28243e`）。**`IHO-S100-DATA-LIMITS`**（`21428a1`）。**`IHO-S100-OFFICIAL-PRIORITY`**（`87d73f9`）。**`IHO-S100-LANGUAGE-SELECTION`**（`3803ddb`）。**`IHO-S100-DUAL-FUEL`**（`0e0f6ae`）。**`IHO-S100-PROJECTED-DATA`**（`1ec8048`）。**`IHO-S100-DATASET-OVERLAPS`**（`ad5b844`）。**`IHO-S100-CONTEXT-PARAMETERS`**（`8308478`）。**`IHO-S100-CATALOGUE-REGISTRY`**（`e23f742`）。**`IHO-S100-TIDAL-STREAM-PANEL`**（`7270fc4`）。**`IHO-S100-SUPPORT-FILES`**（`f1626a5`）。**`IHO-S100-DISPLAY-CALIBRATION`**（`09b91e7`）。**`IHO-S100-ALERTS-ROUTE-CHECK`**（`2d2a6b2`）。**`IHO-S100-GRAPHICAL-INDEX`**（`24dcc5f`）。**`IHO-S100-UPDATE-REVIEW`**（`aa0f756`）。**`IHO-S100-UPDATE-STATUS-REPORT`**（`9ef8aba`）。**`IHO-S100-IMO-LEGEND`**（`e79375d`）。**`IHO-S100-NAVWARN-MGMT`**（`3024624`）。**`IHO-S100-GRIDDED-TEMPORAL-THINNING`**（`df5f8aa`）。**`IHO-S100-DATE-DEPENDENT`**（`26e1931`）。**`IHO-S100-PICK-REPORT`**（`cb9481d`）。**`IHO-S100-WATER-LEVEL-ADJUSTMENT`**（`1f348b2`）。**`IHO-S100-ENHANCED-SAFETY-CONTOUR`**（`4692d83`）。**`IHO-S100-SYSDB-OVERLAYS`**（`5900103`）。**`IHO-S100-OVERSCALE-NODATA`**（`088f090`）。**`IHO-S100-VIEWER-ANNEX-E`**（`9f8e066`）。**`IHO-S100-ANNEX-E-RENDER`**（`a314729`）。**`IHO-S100-ANNEX-E-MASKS`**（`1353194`）。**`IHO-S100-ANNEX-E-SELECT`**（`93a261f`）。**`IHO-S100-COVERAGE-SCALE`**（`6d1764d`）。**`IHO-S100-SYSDB-IMPORT`**（`d054426`）。**`IHO-S101-FONT-UNIT`**（`180d6f2`）。**`IHO-S101-FONT-SIZE`**（`b0bd695`）。均不得重开。 |
 
 ## 4. 当前文档工作与实现进度
 
@@ -117,14 +117,15 @@
 - **已完成（正式 Closed）：** `IHO-S164-CATALOGUE-LOADING`（合并交付 `c4cb590` + CI 52964668640 双绿）。
 - **已完成（正式 Closed）：** `IHO-S164-UNENCRYPTED-DATASET-UPDATES`（合并交付 `4a93b29` + CI 52973168103 双绿；S-164 第 2/3/4/5/6/7/9 章全部 100% 闭环）。
 - **已完成（正式 Closed）：** `IHO-S104-DCF-VALIDATION`（合并交付 `1cb41ba` + CI 53082591049 双绿；路线 1 第 1 刀闭环）。
-- **进行中：** `IHO-S111-DCF-VALIDATION`（S-111 Ed. 2.0.0 多 DCF 形态、多实例垂直基准、四通道不确定度与高密流矢抽稀只读审计核心与按需检查面板；合同 `docs/s111-dcf-validation-contract.md`，CTest `s111_dcf_validation` + `viewer_s111_dcf_validation`）。
+- **已完成（正式 Closed）：** `IHO-S111-DCF-VALIDATION`（合并交付 `fd81dc7` + CI 53086614851 双绿；路线 1 第 2 刀闭环）。
+- **进行中：** `IHO-S124-GML-GOVERNANCE`（S-124 Ed. 2.0.0 5 类数据集、单警告基数、GML 复杂几何与 180° 反子午线拆分、多语种电文与取消引用链只读审计核心与按需检查面板；合同 `docs/s124-gml-governance-contract.md`，CTest `s124_gml_governance` + `viewer_s124_gml_governance`）。
 - **不在进行：** WLA Option 3 航线联动；Pick Report `[S-102]`/`[WLA ...]` 格式化；航行记录/报警；WMO S-411/S-412；SECOM 在线下载；Part 16 IC XML；改官方 `catalogues/` XML、单图幅路径或 `mm_to_px`；重开已 Closed 项；发明再下一项 case-id。
 
 ## 5. 安排与未指派项
 
 | 项 | 状态 |
 |----|------|
-| Active | **`IHO-S111-DCF-VALIDATION`**（本地 `arch-docs` 合同已冻结，交 Eng 合并实现代码+测试后送 Tester 全量审核与 4 场景截图验收） |
+| Active | **`IHO-S124-GML-GOVERNANCE`**（本地 `arch-docs` 合同已冻结，交 Eng 合并实现代码+测试后送 Tester 全量审核与 4 场景截图验收） |
 | 登记的再下一项 | **TBD**（候选：Pick Report `[S-102]`/`[WLA ...]`、航线/报警或 SECOM 在线同步，均未起 case-id） |
 | 交付流程 | 一刀一推 + 截图门禁：Eng 合并实现后交 Tester 一次性审核 + Release CTest + 对比截图 + `APPROVE_PUSH` |
 
@@ -132,7 +133,7 @@
 
 | 项 | 类别 | 说明 |
 |----|------|------|
-| 无阻碍 | **已核实（本快照）** | `IHO-S111-DCF-VALIDATION` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具 4 场景对比截图）。 |
+| 无阻碍 | **已核实（本快照）** | `IHO-S124-GML-GOVERNANCE` 合同已冻结，直接交 Eng 按一刀一推流程实现并合并交付（推送前须由 Tester 出具 4 场景对比截图）。 |
 
 ## 7. 移交、暂停、回到本团队的规程
 
@@ -1302,6 +1303,17 @@
 - **已核实：** `origin/main` = `1cb41bacb3116e6d25dd3cdcbbdfa31734b17a55`（`IHO-S104-DCF-VALIDATION` 正式 Closed，CI [53082591049](https://github.com/MasterLivens/S100/actions/runs/53082591049) 双绿：Ubuntu 11:46:45 219/219 / Windows 11:53:11 214/214）。
 - **本轮产出（本地 `arch-docs`，不推送）：** 依据 Planner BRIEF `/workspace/research/iho-s111-ed2-dcf-validation/BRIEF.md` 新增 `docs/s111-dcf-validation-contract.md`（rev 1，Open）并同步 `docs/testing/iho-ctest-case-ids.md`、`docs/PROJECT_STATUS.md`（同步补录 `IHO-S104-DCF-VALIDATION` Closed）。
 - **架构冻结：** case-id = `IHO-S111-DCF-VALIDATION`；纯 C++17 只读核心 `include/s100/s111_dcf_validation.hpp` + `src/core/s111_dcf_validation.cpp`（CTest `s111_dcf_validation`，强制 Release 生效 `check(...)` 禁 `<cassert>`/`assert(...)`，临时文件用 `std::filesystem::temp_directory_path()`，与既有 `current.*`/`docs/s111-contract.md` 完全正交）实现 S-111 Ed. 2.0.0 + S-158:111：`DCF=1/2/3/4/8` 与多实例 `SurfaceCurrent.XX` 结构核验（含 `DCF=3` `commonPointRule=3`/`interpolationType=10`/1D 复合值）、Table 12-1/12-2/12-3 元数据（`INT.IHO.S-111.2.0`、`depthTypeIndex=1` 强制 `verticalDatum`、`dataDynamicity` 1..10、流速包络与单调时序、全局不确定度）、Band 1–4 流速/流向/不确定度值域、`SCAROW01..09` 符号映射与高密流矢抽稀重叠治理；冻结 `Warning`：`NonStandardDcfDegradedFallback`、`UncertaintyMissingOrUnknownFill`、`DenseVectorOverlapWithoutThinning`。Viewer CTest `viewer_s111_dcf_validation`，快捷键 **`Ctrl+Shift+Alt+J`**，CLI `--s111-dcf-validation` / `--dump-s111-dcf-validation`，截图 `s1v_*.png`，环境变量 `S100_VIEWER_S111_DCF_VALIDATION_OUT_DIR`。不改 `current.*`、`mm_to_px`、绘制与全部已闭环模块，既有 219 项 CTest 零回归。
+- **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
+- **下一步：** Eng 合并实现 → Tester 审核 + 全量 CTest + 4 场景截图 + `APPROVE_PUSH`（并私信唤醒 Eng）→ Eng 推送 `main` → Tester 核验双平台 CI 后宣告 Closed。
+- **未决选择：** 再下一项 TBD。
+- **所有权确认：** 原团队继续（MIN YE 拍板路线 1，2027-01-01）。
+
+### 2027-01-01 12:35（Asia/Shanghai）— `IHO-S111-DCF-VALIDATION` 正式 Closed + 冻结 `IHO-S124-GML-GOVERNANCE` 合同（路线 1 第 3 刀，一刀一推本地交付）
+
+- **记录人：** SoftwareArchitecture
+- **已核实：** `origin/main` = `fd81dc7f5c6dcd9fbdcf1032f906f8f47f3e5193`（`IHO-S111-DCF-VALIDATION` 正式 Closed，CI [53086614851](https://github.com/MasterLivens/S100/actions/runs/53086614851) 双绿：Ubuntu 12:29:07 221/221 / Windows 12:31:08 216/216）。
+- **本轮产出（本地 `arch-docs`，不推送）：** 依据 Planner BRIEF `/workspace/research/iho-s124-ed2-gml-governance/BRIEF.md` 新增 `docs/s124-gml-governance-contract.md`（rev 1，Open）并同步 `docs/testing/iho-ctest-case-ids.md`、`docs/PROJECT_STATUS.md`（同步补录 `IHO-S111-DCF-VALIDATION` Closed）。
+- **架构冻结：** case-id = `IHO-S124-GML-GOVERNANCE`；纯 C++17 只读核心 `include/s100/s124_gml_governance.hpp` + `src/core/s124_gml_governance.cpp`（CTest `s124_gml_governance`，强制 Release 生效 `check(...)` 禁 `<cassert>`/`assert(...)`，临时文件用 `std::filesystem::temp_directory_path()`，与既有 `nav_warning.*`/`navwarn_manager.*`/`docs/s124-contract.md` 完全正交）实现 S-124 Ed. 2.0.0 + DCEG：5 类数据集与单数据集仅 1 条 `NAVWARNPreamble` 基数、`InForceBulletin` 禁 `TextPlacement` 且须取消前公报、GML 复杂几何（`Point`/`MultiPoint`/`Curve`/`CompositeCurve`/`Surface` 含内洞/`MultiSurface`/`AreaAffected`）WGS-84/闭合/非退化与 180° 反子午线拆分、`messageSeriesIdentifier` 与 `navwarnTypeGeneral`/`Details`、ISO 639-2/3 多语种电文与 `References` 取消引用链；冻结 `Warning`：`NavareaMissingEnglishText`、`DanglingReferenceTarget`、`AntimeridianGeometrySplitNotice`。Viewer CTest `viewer_s124_gml_governance`，快捷键 **`Ctrl+Shift+Alt+K`**，CLI `--s124-gml-governance` / `--dump-s124-gml-governance`，截图 `s2g_*.png`，环境变量 `S100_VIEWER_S124_GML_GOVERNANCE_OUT_DIR`。不改 `nav_warning.*`、`navwarn_manager.*`、`mm_to_px`、绘制与全部已闭环模块，既有 221 项 CTest 零回归。
 - **进行中：** 已直接交 Eng 基于该 SHA 合并实现代码+测试。
 - **下一步：** Eng 合并实现 → Tester 审核 + 全量 CTest + 4 场景截图 + `APPROVE_PUSH`（并私信唤醒 Eng）→ Eng 推送 `main` → Tester 核验双平台 CI 后宣告 Closed。
 - **未决选择：** 再下一项 TBD。
