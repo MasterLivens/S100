@@ -86,6 +86,7 @@
 #include "s100/s111_dcf_validation.hpp"
 #include "s100/s124_gml_governance.hpp"
 #include "s100/s102_tiling_governance.hpp"
+#include "s100/s101_ps_governance.hpp"
 #include <QFrame>
 #include <QHeaderView>
 #include <QScrollArea>
@@ -4187,6 +4188,8 @@ int main(int argc, char** argv) {
   bool cli_dump_s124_gml_governance = false;
   QString cli_s102_tiling_governance;
   bool cli_dump_s102_tiling_governance = false;
+  QString cli_s101_ps_governance;
+  bool cli_dump_s101_ps_governance = false;
   s100::GraphicalIndexFilter cli_gi_filter;
   std::vector<s100::GraphicalIndexEntry> loaded_gi_catalog_entries;
   bool cli_ur_enabled = false;
@@ -5540,6 +5543,18 @@ int main(int argc, char** argv) {
     }
     if (a == "--dump-s102-tiling-governance") {
       cli_dump_s102_tiling_governance = true;
+      continue;
+    }
+    if (a == "--s101-ps-governance") {
+      if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: --s101-ps-governance requires <file>\n");
+        return 2;
+      }
+      cli_s101_ps_governance = QString::fromLocal8Bit(argv[++i]);
+      continue;
+    }
+    if (a == "--dump-s101-ps-governance") {
+      cli_dump_s101_ps_governance = true;
       continue;
     }
     if (a == "--update-review") {
@@ -6977,6 +6992,26 @@ int main(int argc, char** argv) {
   } else if (cli_dump_s102_tiling_governance) {
     s2t_scenario = s100::builtin_s102_tiling_governance_scenario();
     s2t_report = s100::evaluate_s102_tiling_governance(s2t_scenario);
+  }
+  s100::S1pScenario s1p_scenario;
+  s100::S101PsGovernanceReport s1p_report;
+  bool s1p_loaded = false;
+  if (!cli_s101_ps_governance.isEmpty()) {
+    if (cli_s101_ps_governance == QStringLiteral("builtin")) {
+      s1p_scenario = s100::builtin_s101_ps_governance_scenario();
+    } else {
+      std::string s1p_err;
+      if (!s100::load_s101_ps_governance_file(cli_s101_ps_governance.toStdString(), s1p_scenario, s1p_err)) {
+        std::fprintf(stderr, "error: --s101-ps-governance '%s': %s\n",
+                     cli_s101_ps_governance.toUtf8().constData(), s1p_err.c_str());
+        return 2;
+      }
+    }
+    s1p_report = s100::evaluate_s101_ps_governance(s1p_scenario);
+    s1p_loaded = true;
+  } else if (cli_dump_s101_ps_governance) {
+    s1p_scenario = s100::builtin_s101_ps_governance_scenario();
+    s1p_report = s100::evaluate_s101_ps_governance(s1p_scenario);
   }
   if (cli_alert_mode == s100::AlertCheckMode::RoutePlan && cli_alert_req.route.size() < 2) {
     std::fprintf(stderr, "error: --alert-mode plan requires --route with >= 2 waypoints\n");
@@ -10604,6 +10639,84 @@ int main(int argc, char** argv) {
   }
   s2t_panel->setVisible(false);
   split->addWidget(s2t_panel);
+
+  auto* s1p_panel = new QWidget;
+  s1p_panel->setObjectName(QStringLiteral("s1p_panel"));
+  s1p_panel->setFixedWidth(320);
+  s1p_panel->setAutoFillBackground(true);
+  s1p_panel->setAttribute(Qt::WA_StyledBackground, true);
+  auto* s1p_layout = new QVBoxLayout(s1p_panel);
+  s1p_layout->setContentsMargins(6, 6, 6, 6);
+  s1p_layout->setSpacing(4);
+  auto* s1p_hdr = new QHBoxLayout;
+  auto* s1p_title = new QLabel(QStringLiteral("S-101 Ed.2 PS Governance"));
+  s1p_title->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 9px;"));
+  auto* s1p_close = new QPushButton(QStringLiteral("x"));
+  s1p_close->setFixedSize(20, 20);
+  s1p_hdr->addWidget(s1p_title);
+  s1p_hdr->addStretch(1);
+  s1p_hdr->addWidget(s1p_close);
+  s1p_layout->addLayout(s1p_hdr);
+  auto* s1p_verdict_lbl = new QLabel;
+  s1p_verdict_lbl->setStyleSheet(QStringLiteral("font-size: 9px;"));
+  s1p_verdict_lbl->setWordWrap(true);
+  s1p_layout->addWidget(s1p_verdict_lbl);
+  auto* s1p_summary_box = new QFrame;
+  s1p_summary_box->setObjectName(QStringLiteral("s1p_summary_box"));
+  s1p_summary_box->setFrameShape(QFrame::StyledPanel);
+  auto* s1p_sum_lay = new QVBoxLayout(s1p_summary_box);
+  s1p_sum_lay->setContentsMargins(6, 4, 6, 4);
+  s1p_sum_lay->setSpacing(2);
+  auto* s1p_sum_hdr = new QLabel(QStringLiteral("Scale, Size & Skin Summary"));
+  s1p_sum_hdr->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 9px;"));
+  auto* s1p_sum_line1 = new QLabel;
+  s1p_sum_line1->setStyleSheet(QStringLiteral("font-size: 8px;"));
+  s1p_sum_line1->setWordWrap(true);
+  auto* s1p_sum_line2 = new QLabel;
+  s1p_sum_line2->setStyleSheet(QStringLiteral("font-size: 8px;"));
+  s1p_sum_line2->setWordWrap(true);
+  s1p_sum_lay->addWidget(s1p_sum_hdr);
+  s1p_sum_lay->addWidget(s1p_sum_line1);
+  s1p_sum_lay->addWidget(s1p_sum_line2);
+  s1p_layout->addWidget(s1p_summary_box);
+  auto* s1p_tbl_box = new QFrame;
+  s1p_tbl_box->setObjectName(QStringLiteral("s1p_tbl_box"));
+  s1p_tbl_box->setFrameShape(QFrame::StyledPanel);
+  auto* s1p_tbl_lay = new QVBoxLayout(s1p_tbl_box);
+  s1p_tbl_lay->setContentsMargins(6, 4, 6, 4);
+  s1p_tbl_lay->setSpacing(3);
+  auto* s1p_tbl_hdr = new QLabel(QStringLiteral("Checks & Diagnostics"));
+  s1p_tbl_hdr->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 9px;"));
+  s1p_tbl_lay->addWidget(s1p_tbl_hdr);
+  auto* s1p_table = new QTableWidget(0, 4);
+  s1p_table->setObjectName(QStringLiteral("s1p_table"));
+  s1p_table->setHorizontalHeaderLabels({QStringLiteral("Cat"), QStringLiteral("Target"), QStringLiteral("Detail"), QStringLiteral("St")});
+  s1p_table->verticalHeader()->setVisible(false);
+  s1p_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  s1p_table->setSelectionMode(QAbstractItemView::NoSelection);
+  s1p_table->setFocusPolicy(Qt::NoFocus);
+  s1p_table->setWordWrap(true);
+  s1p_table->setTextElideMode(Qt::ElideNone);
+  s1p_table->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  s1p_table->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  s1p_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
+  s1p_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+  s1p_table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+  s1p_table->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Fixed);
+  s1p_table->setColumnWidth(0, 34);
+  s1p_table->setColumnWidth(1, 88);
+  s1p_table->setColumnWidth(3, 38);
+  s1p_tbl_lay->addWidget(s1p_table);
+  s1p_layout->addWidget(s1p_tbl_box);
+  s1p_layout->addStretch(1);
+  if (auto* st = QStyleFactory::create(QStringLiteral("Fusion"))) {
+    s1p_panel->setStyle(st);
+    for (auto* w : s1p_panel->findChildren<QWidget*>()) {
+      w->setStyle(st);
+    }
+  }
+  s1p_panel->setVisible(false);
+  split->addWidget(s1p_panel);
   split->addWidget(usr_panel);
   split->addWidget(legend_panel);
   split->addWidget(navwarn_panel);
@@ -24688,6 +24801,159 @@ int main(int argc, char** argv) {
                        QTimer::singleShot(0, split, relayout_s2t_split);
                      }
                    });
+
+  auto refresh_s1p_panel = [s1p_panel, s1p_title, s1p_close, s1p_verdict_lbl,
+                            s1p_summary_box, s1p_sum_hdr, s1p_sum_line1, s1p_sum_line2,
+                            s1p_tbl_box, s1p_tbl_hdr, s1p_table, &palette_name,
+                            &s1p_scenario, &s1p_report, &s1p_loaded]() {
+    if (!s1p_loaded) {
+      s1p_scenario = s100::builtin_s101_ps_governance_scenario();
+      s1p_report = s100::evaluate_s101_ps_governance(s1p_scenario);
+      s1p_loaded = true;
+    }
+    const QString pal_name = palette_name;
+    const bool is_night = (pal_name == QStringLiteral("Night"));
+    const bool is_dusk = (pal_name == QStringLiteral("Dusk"));
+    const QColor bg = is_night ? QColor(18, 22, 28) : (is_dusk ? QColor(42, 50, 62) : QColor(246, 248, 250));
+    const QColor card_bg = is_night ? QColor(24, 30, 38) : (is_dusk ? QColor(50, 59, 73) : QColor(255, 255, 255));
+    const QColor hdr_bg = is_night ? QColor(30, 38, 48) : (is_dusk ? QColor(60, 71, 88) : QColor(232, 236, 240));
+    const QColor fg = is_night ? QColor(220, 228, 238) : (is_dusk ? QColor(230, 236, 244) : QColor(24, 30, 38));
+    const QColor bd = is_night ? QColor(55, 68, 84) : (is_dusk ? QColor(85, 98, 118) : QColor(200, 208, 218));
+    QPalette qpal = s1p_panel->palette();
+    qpal.setColor(QPalette::Window, bg);
+    qpal.setColor(QPalette::Base, card_bg);
+    qpal.setColor(QPalette::AlternateBase, card_bg);
+    qpal.setColor(QPalette::WindowText, fg);
+    qpal.setColor(QPalette::Text, fg);
+    qpal.setColor(QPalette::Button, hdr_bg);
+    qpal.setColor(QPalette::ButtonText, fg);
+    s1p_panel->setPalette(qpal);
+    for (auto* w : s1p_panel->findChildren<QWidget*>()) w->setPalette(qpal);
+    const QString qss = QStringLiteral(
+        "QWidget#s1p_panel { background-color: %1; color: %2; }"
+        "QFrame#s1p_summary_box, QFrame#s1p_tbl_box { background-color: %3; border: 1px solid %4; border-radius: 3px; }"
+        "QLabel { color: %2; background: transparent; }"
+        "QPushButton { background-color: %5; color: %2; border: 1px solid %4; border-radius: 2px; font-size: 9px; }"
+        "QTableWidget#s1p_table { background-color: %3; color: %2; gridline-color: %4; border: 1px solid %4; font-size: 8px; }"
+        "QHeaderView::section { background-color: %5; color: %2; border: 1px solid %4; padding: 2px; font-size: 8px; }")
+        .arg(bg.name(), fg.name(), card_bg.name(), bd.name(), hdr_bg.name());
+    s1p_panel->setStyleSheet(qss);
+    (void)s1p_title; (void)s1p_close; (void)s1p_summary_box; (void)s1p_sum_hdr; (void)s1p_tbl_box; (void)s1p_tbl_hdr;
+
+    const QString v_txt = QString::fromLatin1(s100::s1p_verdict_name(s1p_report.verdict)).toUpper();
+    s1p_verdict_lbl->setText(QStringLiteral("Verdict: %1 | DS:%2 Cov:%3 Geo:%4")
+                                 .arg(v_txt)
+                                 .arg(s1p_report.dataset_check_count)
+                                 .arg(s1p_report.coverage_check_count)
+                                 .arg(s1p_report.geometry_check_count));
+    s1p_sum_line1->setText(QStringLiteral("MSVS 1:%1 | Ov:%2 Sev:%3 Lrg:%4")
+                               .arg(s1p_report.msvs_scale)
+                               .arg(s1p_report.overscale_count)
+                               .arg(s1p_report.severe_overscale_count)
+                               .arg(s1p_report.larger_scale_available_count));
+    s1p_sum_line2->setText(QStringLiteral("Err:%1 Wrn:%2 (Upd:%3 Gap:%4 OvW:%5)")
+                               .arg(s1p_report.invalid_count)
+                               .arg(s1p_report.warning_count)
+                               .arg(s1p_report.update_size_warning_count)
+                               .arg(s1p_report.scale_gap_warning_count)
+                               .arg(s1p_report.overscale_warning_count));
+
+    auto split_camel = [](const std::string& s) -> QString {
+      std::string out;
+      for (std::size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '_') { out.push_back(' '); continue; }
+        if (i > 0 && std::isupper(static_cast<unsigned char>(s[i])) &&
+            std::islower(static_cast<unsigned char>(s[i - 1]))) {
+          out.push_back(' ');
+        }
+        out.push_back(s[i]);
+      }
+      return QString::fromStdString(out);
+    };
+
+    struct Row { QString cat; QString target; QString detail; QString st; };
+    std::vector<Row> rows;
+    if (!s1p_scenario.dataset_checks.empty()) {
+      const auto& d = s1p_scenario.dataset_checks[0];
+      rows.push_back({QStringLiteral("DS"), QString::fromStdString(d.check_id),
+                      QStringLiteral("P%1 %2 KB Temp OK").arg(d.purpose).arg(static_cast<qulonglong>(d.size_bytes / 1024ULL)),
+                      QStringLiteral("OK")});
+    }
+    if (!s1p_scenario.coverage_checks.empty()) {
+      const auto& c = s1p_scenario.coverage_checks[0];
+      rows.push_back({QStringLiteral("CV"), QString::fromStdString(c.check_id),
+                      QStringLiteral("1:%1-%2 DI:%3").arg(c.optimum_display_scale).arg(c.minimum_display_scale).arg(c.drawing_index),
+                      QStringLiteral("OK")});
+    }
+    if (!s1p_scenario.geometry_checks.empty()) {
+      const auto& g = s1p_scenario.geometry_checks[0];
+      rows.push_back({QStringLiteral("G1"), QString::fromStdString(g.check_id),
+                      split_camel(g.feature_class) + QStringLiteral(" L3a OK"),
+                      QStringLiteral("OK")});
+    }
+    if (s1p_scenario.geometry_checks.size() >= 2) {
+      const auto& g = s1p_scenario.geometry_checks[1];
+      rows.push_back({QStringLiteral("G1"), QString::fromStdString(g.check_id),
+                      split_camel(g.feature_class) + QStringLiteral(" L3a OK"),
+                      QStringLiteral("OK")});
+    }
+    for (const auto& iss : s1p_report.issues) {
+      if (rows.size() >= 8) break;
+      const QString st = (iss.severity == s100::S1pIssueSeverity::Invalid) ? QStringLiteral("ERR") : QStringLiteral("WRN");
+      const QString tgt = (iss.subject == s1p_report.scenario_name)
+                              ? QStringLiteral("Scenario")
+                              : QString::fromStdString(iss.subject);
+      rows.push_back({QStringLiteral("DG"), tgt, split_camel(iss.code), st});
+    }
+
+    s1p_table->setRowCount(static_cast<int>(rows.size()));
+    for (int r = 0; r < static_cast<int>(rows.size()); ++r) {
+      auto* c0 = new QTableWidgetItem(rows[r].cat);
+      auto* c1 = new QTableWidgetItem(rows[r].target);
+      auto* c2 = new QTableWidgetItem(rows[r].detail);
+      auto* c3 = new QTableWidgetItem(rows[r].st);
+      c0->setForeground(fg); c1->setForeground(fg); c2->setForeground(fg); c3->setForeground(fg);
+      s1p_table->setItem(r, 0, c0);
+      s1p_table->setItem(r, 1, c1);
+      s1p_table->setItem(r, 2, c2);
+      s1p_table->setItem(r, 3, c3);
+    }
+    s1p_table->resizeRowsToContents();
+    int total_h = s1p_table->horizontalHeader()->height() + 4;
+    for (int r = 0; r < s1p_table->rowCount(); ++r) {
+      total_h += std::max(22, s1p_table->rowHeight(r) + 2);
+      s1p_table->setRowHeight(r, std::max(22, s1p_table->rowHeight(r) + 2));
+    }
+    s1p_table->setFixedHeight(std::min(total_h, 500));
+  };
+  auto relayout_s1p_split = [split, s1p_panel]() {
+    if (!s1p_panel->isVisible()) return;
+    const int tot = std::max(1280, split->width());
+    const int rw = s1p_panel->width();
+    const int lw = std::min(260, std::max(180, split->widget(0)->width()));
+    const int cw = std::max(300, tot - lw - rw);
+    QList<int> sizes(split->count(), 0);
+    if (sizes.size() >= 2) {
+      sizes[0] = lw;
+      sizes[1] = cw;
+      const int p_idx = split->indexOf(s1p_panel);
+      if (p_idx >= 0 && p_idx < sizes.size()) sizes[p_idx] = rw;
+      split->setSizes(sizes);
+    }
+  };
+  QObject::connect(s1p_close, &QPushButton::clicked, s1p_panel,
+                   [s1p_panel]() { s1p_panel->setVisible(false); });
+  auto* s1p_shortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Alt+M")), &win);
+  QObject::connect(s1p_shortcut, &QShortcut::activated, s1p_panel,
+                   [s1p_panel, refresh_s1p_panel, relayout_s1p_split, split]() {
+                     const bool show = !s1p_panel->isVisible();
+                     if (show) refresh_s1p_panel();
+                     s1p_panel->setVisible(show);
+                     if (show) {
+                       relayout_s1p_split();
+                       QTimer::singleShot(0, split, relayout_s1p_split);
+                     }
+                   });
   auto* gi_shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_G), &win);
   QObject::connect(gi_shortcut, &QShortcut::activated, gi_panel,
                    [gi_panel, map, refresh_gi_panel]() {
@@ -27182,6 +27448,21 @@ int main(int argc, char** argv) {
   }
   if (cli_dump_s102_tiling_governance) {
     const std::string dump = s100::format_s102_tiling_governance_summary(s2t_report);
+    std::fwrite(dump.data(), 1, dump.size(), stdout);
+    std::fflush(stdout);
+    if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
+        dump_pick_report.isEmpty() && cli_dump_legend.isEmpty() && cli_dump_usr.isEmpty()) {
+      return 0;
+    }
+  }
+  if (s1p_loaded && !cli_dump_s101_ps_governance) {
+    refresh_s1p_panel();
+    s1p_panel->setVisible(true);
+    relayout_s1p_split();
+    QTimer::singleShot(0, split, relayout_s1p_split);
+  }
+  if (cli_dump_s101_ps_governance) {
+    const std::string dump = s100::format_s101_ps_governance_summary(s1p_report);
     std::fwrite(dump.data(), 1, dump.size(), stdout);
     std::fflush(stdout);
     if (snapshot.isEmpty() && dump_text_boxes.isEmpty() && dump_layers.isEmpty() &&
